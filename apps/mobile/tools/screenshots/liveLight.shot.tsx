@@ -231,6 +231,24 @@ it('lights the Carved Walnut board live from its material maps', async () => {
     );
   }
   const frames = path.join(dir, 'f%03d.png');
+  execFileSync('ffmpeg', [
+    '-y',
+    '-loglevel',
+    'error',
+    '-framerate',
+    '15',
+    '-i',
+    frames,
+    '-vf',
+    'pad=ceil(iw/2)*2:ceil(ih/2)*2',
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-crf',
+    '22',
+    path.join(OUT, 'circle.mp4'),
+  ]);
   fs.rmSync(dir, { recursive: true, force: true });
   for (const name of ['circle.mp4']) {
     const bytes = fs.statSync(path.join(OUT, name)).size;
