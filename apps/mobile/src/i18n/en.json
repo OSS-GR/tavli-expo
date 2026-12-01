@@ -580,7 +580,12 @@
         "moving": "Moving"
       },
       "reset": "Start again",
-      "phonesOnly": "The 3D board runs on phones only."
+      "phonesOnly": "The 3D board runs on phones only.",
+      "quality": "Quality",
+      "qualities": {
+        "full": "Full",
+        "light": "Light"
+      }
     },
     "online": {
       "title": "Online game (dev)",

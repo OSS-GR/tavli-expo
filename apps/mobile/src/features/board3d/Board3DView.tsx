@@ -23,28 +23,17 @@ import { sandboxMove } from './sandbox';
 
 const COLOR_MAP = require('../../../assets/board3d/carved-walnut-color.jpg');
 const BACKGROUND = '#2A1D14';
-/**
- * The iOS simulator has no phone GPU: it draws on the CPU, many seconds a
- * frame at full quality. It gets a cheaper scene; phones get the full one.
- */
-const LOW_POWER = isSimulator();
-
-/** True on a simulator. A build made before expo-device was added has no native module: a phone. */
-function isSimulator(): boolean {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Device = require('expo-device') as typeof import('expo-device');
-    return Device.isDevice === false;
-  } catch {
-    return false;
-  }
-}
 
 export interface Board3DViewProps {
   board: BoardState;
   view: BoardView;
   camera: CameraMode;
   sunMoving: boolean;
+  /**
+   * A cheaper scene (1024 px shadow map, plain materials, no MSAA). The iOS
+   * simulator draws GL on the CPU, many seconds a frame at full quality.
+   */
+  lowPower: boolean;
   onMove: (next: BoardState) => void;
   testID?: string;
 }
@@ -66,7 +55,15 @@ async function colorTexture(): Promise<THREE.Texture> {
   return texture;
 }
 
-export function Board3DView({ board, view, camera, sunMoving, onMove, testID }: Board3DViewProps) {
+export function Board3DView({
+  board,
+  view,
+  camera,
+  sunMoving,
+  lowPower,
+  onMove,
+  testID,
+}: Board3DViewProps) {
   const model = CARVED_WALNUT_MODEL;
   const geo = useMemo(
     () =>
@@ -111,11 +108,12 @@ export function Board3DView({ board, view, camera, sunMoving, onMove, testID }: 
   const start = async (gl: ExpoWebGLRenderingContext) => {
     const texture = await colorTexture();
     if (!alive.current) return;
-    const b = new Board3D(gl as unknown as GlContext, model, geo, texture, BACKGROUND, LOW_POWER);
+    const b = new Board3D(gl as unknown as GlContext, model, geo, texture, BACKGROUND, lowPower);
     b.resize(viewSize.current.width, viewSize.current.height);
     b.setPicture(latest.current.picture);
     b.setCamera(camera, true);
     b.setSunMoving(sunMoving);
+    engine.current?.dispose();
     engine.current = b;
     const loop = (time: number) => {
       if (!alive.current || engine.current !== b) return;
@@ -187,7 +185,13 @@ export function Board3DView({ board, view, camera, sunMoving, onMove, testID }: 
   return (
     <GestureDetector gesture={pan}>
       <View style={styles.fill} onLayout={onLayout} collapsable={false} testID={testID}>
-        <GLView style={GL_FILL} onContextCreate={onContextCreate} msaaSamples={LOW_POWER ? 0 : 4} />
+        <GLView
+          // A new quality needs a new GL context and scene.
+          key={lowPower ? 'light' : 'full'}
+          style={GL_FILL}
+          onContextCreate={onContextCreate}
+          msaaSamples={lowPower ? 0 : 4}
+        />
       </View>
     </GestureDetector>
   );

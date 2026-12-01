@@ -20,6 +20,7 @@ import { Board3DView } from './Board3DView';
 
 const VIEW = { viewer: 'white', direction: SAMPLE_DIRECTIONS.start } as const;
 type Sun = 'still' | 'moving';
+type Quality = 'full' | 'light';
 
 /** The Portes start. `sandboxMove` makes a new board each move, so the sample stays as it is. */
 const start = (): BoardState => SAMPLE_POSITIONS.start;
@@ -29,6 +30,7 @@ export function Board3DScreen() {
   const [board, setBoard] = useState<BoardState>(start);
   const [camera, setCamera] = useState<CameraMode>('top');
   const [sun, setSun] = useState<Sun>('still');
+  const [quality, setQuality] = useState<Quality>('full');
 
   return (
     <View style={styles.root}>
@@ -39,6 +41,7 @@ export function Board3DScreen() {
           view={VIEW}
           camera={camera}
           sunMoving={sun === 'moving'}
+          lowPower={quality === 'light'}
           onMove={setBoard}
           testID="board3d"
         />
@@ -62,6 +65,16 @@ export function Board3DScreen() {
           options={(['still', 'moving'] as const).map((value) => ({
             value,
             label: t(`dev.board3d.suns.${value}`),
+          }))}
+        />
+        <SegmentedControl
+          testID="board3d-quality"
+          label={t('dev.board3d.quality')}
+          value={quality}
+          onChange={setQuality}
+          options={(['full', 'light'] as const).map((value) => ({
+            value,
+            label: t(`dev.board3d.qualities.${value}`),
           }))}
         />
         <ActionButton

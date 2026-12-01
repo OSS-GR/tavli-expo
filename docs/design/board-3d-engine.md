@@ -49,8 +49,10 @@ expo-gl notes:
   still board costs no GPU time.
 - **The iOS simulator draws on the CPU.** At full quality one frame takes many seconds there (the
   first, with the shader compile, about 16 s), and a sync GL call such as `getError()` stalls the JS
-  thread until the queue drains. On the simulator (`expo-device`: `!Device.isDevice`) the screen uses
-  a 1024 px shadow map, plain materials and no MSAA. Judge looks and speed on a phone.
+  thread until the queue drains. **Quality → Light** uses a 1024 px shadow map, plain materials and
+  no MSAA, so the simulator stays usable. Judge looks and speed on a phone at Full.
+- No `expo-device`: PostHog loads it when it is installed, and a build without its native part
+  then crashes at start.
 
 ## Compared with the Skia board
 
@@ -66,6 +68,8 @@ expo-gl notes:
 ## Open
 
 - Not timed on a phone yet.
+- In Tilted and Seated, the checkers in the far row of each half show only as faint outlines
+  (seen on the simulator, Light). Not found yet.
 - One layout (portrait); no dice yet; no count badges for stacks over 5.
 - Moving it into the game means the game's touch, flights, hints and screen-reader move list on top
   of `Board3D`, behind a setting. That is the real cost, and a decision for the owner after trying it.
