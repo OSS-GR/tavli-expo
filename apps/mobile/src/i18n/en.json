@@ -574,18 +574,19 @@
         "tilt": "Tilted",
         "seat": "Seated"
       },
-      "sun": "Sun",
-      "suns": {
-        "still": "Still",
-        "moving": "Moving"
-      },
       "reset": "Start again",
       "phonesOnly": "The 3D board runs on phones only.",
       "quality": "Quality",
       "qualities": {
         "full": "Full",
         "light": "Light"
-      }
+      },
+      "light": "Light",
+      "play": "Play",
+      "pause": "Pause",
+      "roll": "Roll",
+      "fullView": "Full view",
+      "exitFull": "Exit"
     },
     "online": {
       "title": "Online game (dev)",

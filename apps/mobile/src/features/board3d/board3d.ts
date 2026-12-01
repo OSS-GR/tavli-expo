@@ -14,7 +14,24 @@ import * as THREE from 'three';
 import type { BoardPicture } from '@/features/board/boardModel';
 import type { BoardGeometry } from '@/features/board/geometry';
 
+import { boardDiceBox, settleTargets } from '@/features/board/boardDice';
+
 import { CHECKER_THICKNESS, checkerProfile } from './checkerProfile';
+import { spinAt, spinPlan, type DieSpin } from '@/features/dice-throw/dieOrientation';
+import { boardThrowBox, throwBar, throwDieSize } from '@/features/dice-throw/throwField';
+import {
+  buttonThrow,
+  hitCues,
+  planThrow,
+  restPlan,
+  sampleAt,
+  settlePlan,
+  type ThrowPlan,
+  type ThrowStart,
+} from '@/features/dice-throw/throwPath';
+
+import { createDie, type Die3D } from './dice3d';
+import { flightHeight, sceneTurn } from './diceMath';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
 
 export type CameraMode = 'top' | 'tilt' | 'seat';
@@ -65,7 +82,16 @@ export class Board3D {
   private mode: CameraMode = 'top';
   private readonly sun: THREE.DirectionalLight;
   private sunAngle = BOARD_SUN.azimuth;
+  private sunElevation = BOARD_SUN.elevation;
   private sunMoving = false;
+  /** The two dice, once rolled. */
+  private readonly dice: Die3D[] = [];
+  /** The throw that plays: the game's plan and tumble (`features/dice-throw`). */
+  private throw: { plan: ThrowPlan; spins: [DieSpin, DieSpin]; flightMs: number } | null = null;
+  private throwStart = -1;
+  private throwDone = true;
+  /** Button throws alternate their slight sideways angle, as in the game. */
+  private buttonTurns = 0;
   private readonly pieces: Piece[] = [];
   private readonly radius: number;
   private dragged: Piece | null = null;
@@ -215,7 +241,7 @@ export class Board3D {
 
   private placeSun() {
     const { width: W, height: H } = this.model;
-    const e = BOARD_SUN.elevation;
+    const e = this.sunElevation;
     const a = this.sunAngle;
     const d = 1600;
     // Azimuth in the table's plane: x right, z toward the player.
@@ -268,10 +294,80 @@ export class Board3D {
   setSunMoving(moving: boolean) {
     this.sunMoving = moving;
     this.dirty = true;
-    if (!moving) {
-      this.sunAngle = BOARD_SUN.azimuth;
-      this.placeSun();
+  }
+
+  /** Puts the sun at `azimuth` (radians, in the table plane) and `elevation` above it. */
+  setSun(azimuth: number, elevation: number) {
+    this.sunAngle = azimuth;
+    this.sunElevation = elevation;
+    this.placeSun();
+    this.dirty = true;
+  }
+
+  /** Where the sun is now (it moves while `setSunMoving(true)`). */
+  getSun(): { azimuth: number; elevation: number } {
+    return { azimuth: this.sunAngle, elevation: this.sunElevation };
+  }
+
+  /** The box the dice roll in, in board points (the game's `boardThrowBox`). */
+  throwBox() {
+    return {
+      box: boardThrowBox(this.geo),
+      dieSize: throwDieSize(this.geo),
+      bar: throwBar(this.geo),
+    };
+  }
+
+  /**
+   * Throws the dice exactly as the game does (docs/design/dice-throw-spike.md):
+   * the values come first; `planThrow` finds a path from `start` (a swipe, a
+   * tap, or the button's throw when `null`) that bounces off the field walls
+   * and hops the bar; `spinPlan` tumbles each die so it lands with its value on
+   * top at the theme's tilt; `settlePlan` glides it into its dice slot. With
+   * `still` (Reduce Motion) the dice show at rest. Returns when to play a knock
+   * and when the dice are still (ms).
+   */
+  rollDice(
+    values: readonly [number, number],
+    start: ThrowStart | null,
+    still = false,
+  ): { cues: number[]; durationMs: number } {
+    const { box, dieSize, bar } = this.throwBox();
+    const tilt = this.geo.layout.dice.tilt;
+    const input = {
+      box,
+      bar,
+      start: start ?? buttonThrow(box, this.buttonTurns++),
+      dieSize,
+      values,
+      tilts: [tilt[0], tilt[1]] as const,
+    };
+    const flight = still ? restPlan(input) : planThrow(input);
+    const plan = settlePlan(flight, settleTargets(boardDiceBox(this.geo, 2), 2, tilt), dieSize);
+    const spins = spinPlan(plan, dieSize, values);
+    for (let i = 0; i < 2; i += 1) {
+      let die = this.dice[i];
+      if (!die) {
+        die = createDie(dieSize);
+        this.dice.push(die);
+        this.scene.add(die.group);
+      }
+      die.setFaces(spins[i]!.faces, spins[i]!.pipTurns);
+      die.group.visible = true;
     }
+    this.throw = { plan, spins, flightMs: flight.durationMs };
+    this.throwStart = -1;
+    this.throwDone = false;
+    this.dirty = true;
+    return { cues: still ? [] : hitCues(flight.hits), durationMs: plan.durationMs };
+  }
+
+  /** Takes the dice off the board. */
+  clearDice() {
+    for (const die of this.dice) die.group.visible = false;
+    this.throw = null;
+    this.throwDone = true;
+    this.dirty = true;
   }
 
   private get camera(): THREE.Camera {
@@ -390,6 +486,27 @@ export class Board3D {
       this.persp.up.set(0, 1, 0);
       this.persp.lookAt(this.look);
       if (this.eye.distanceToSquared(this.eyeTarget) > 0.25) moving = true;
+    }
+    if (this.throw && !this.throwDone) {
+      if (this.throwStart < 0) this.throwStart = time;
+      const { plan, spins, flightMs } = this.throw;
+      const ms = Math.min(plan.durationMs, time - this.throwStart);
+      const dieSize = throwDieSize(this.geo);
+      const floor = restHeight(this.model, 'point');
+      plan.dice.forEach((track, i) => {
+        const die = this.dice[i];
+        if (!die) return;
+        const pose = sampleAt(track, plan.sampleMs, ms);
+        // In flight the 2D scale means "in the air": here it is height. In the
+        // glide to the dice slot it is the slot's size.
+        const size = ms > flightMs ? pose.scale : 1;
+        const lift = ms > flightMs ? 0 : flightHeight(pose.scale, dieSize);
+        die.group.scale.setScalar(size);
+        die.group.position.set(pose.x, floor + (dieSize * size) / 2 + lift, pose.y);
+        die.group.quaternion.copy(sceneTurn(spinAt(spins[i]!, plan.sampleMs, ms)));
+      });
+      if (ms >= plan.durationMs) this.throwDone = true;
+      moving = true;
     }
     if (this.sunMoving) {
       this.sunAngle += dt * 0.45;

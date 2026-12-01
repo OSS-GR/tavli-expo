@@ -19,8 +19,20 @@ Open it in a development build: `tavlaki://dev/board3d`.
 - **Touch:** drag any top checker. It lifts 34 pt and grows a little; its shadow falls on the board
   and over other checkers, live. A drop moves it by `sandboxMove` (no turns or dice: any point that
   is empty, yours or has one opposing checker, a hit goes to the bar; your own tray bears off).
-- **Views:** Top (orthographic, the game board's frame), Tilted, Seated. **Sun → Moving** takes the
-  sun around the board, to show the shadows are cast live.
+- **Dice:** real 3D dice (`dice3d.ts`, the Carved Walnut die style), not the Blender sprites (those
+  are pictures for the Skia board). They follow the throw rules of
+  [the dice throw spike](dice-throw-spike.md) by playing the game's own plan: the engine's RNG rolls
+  first (`rollDice`), `planThrow` makes the path (walls, bounces, the hop over the raised bar),
+  `spinPlan` the tumble that lands on the value at the theme's tilt, `settlePlan` the glide into the
+  dice slots. `diceMath.ts` carries a plan pose into the scene, and the 2D "in the air" scale becomes
+  real height. A swipe that does not start on a checker throws (`swipeToThrow`), a tap throws from
+  your wall (`tapThrow`), **Roll** throws like the game's button (`buttonThrow`). Knocks play the
+  theme's sound (`hitCues`), Reduce Motion shows the dice at rest, and the result is read out.
+- **Views:** Top (orthographic, the game board's frame), Tilted, Seated. **Full view** hides the
+  header and the controls, so the board fills the screen as in a game (Roll and Exit under it).
+- **Light:** the dial is the board seen from above, with the sun as a dot: drag it round to turn the
+  sun, toward the middle to raise it. **Play** sends it round the board; **Pause** stops it where it
+  is.
 - **Web:** `Board3DScreen.web.tsx` says it is phones only, so three.js stays out of the web build.
 
 ## How it is built
@@ -43,6 +55,9 @@ expo-gl notes:
   only the two expo-gl has.
 - `GLView` is not a React Native view, so a Unistyles style does nothing on it (it got no size and
   never made a context). It takes a plain style object.
+- expo-gl keeps the drawing buffer of the size it was made at. A new size (Full view) or quality
+  gets a new surface (the `GLView` key), and a surface replaced while its texture loads does not
+  build its scene (the screen lays out twice at start).
 - A pan activates only after the finger moves, so the pick-up reads where the touch began
   (`e.x - e.translationX`), not where the finger is at activation.
 - It draws only while something moves (a drag, a checker easing in, the camera, the moving sun). A
@@ -70,6 +85,6 @@ expo-gl notes:
 - Not timed on a phone yet.
 - In Tilted and Seated, the checkers in the far row of each half show only as faint outlines
   (seen on the simulator, Light). Not found yet.
-- One layout (portrait); no dice yet; no count badges for stacks over 5.
+- One layout (portrait); no count badges for stacks over 5; no doubles grid for the dice.
 - Moving it into the game means the game's touch, flights, hints and screen-reader move list on top
   of `Board3D`, behind a setting. That is the real cost, and a decision for the owner after trying it.

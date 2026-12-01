@@ -1,21 +1,37 @@
 /**
- * The 3D board view (a try-out): an expo-gl surface that `Board3D` draws on,
- * and a pan gesture to pick up and move checkers. A move follows
- * `sandboxMove` (no turns or dice).
+ * The 3D board view (a try-out): an expo-gl surface that `Board3D` draws on.
+ * A pan and a tap race, like on the game board (#174):
+ *
+ * - A pan that starts on a checker picks it up and moves it (`sandboxMove`:
+ *   no turns). A pan that starts anywhere else is a swipe: it throws the dice
+ *   the game's way (`swipeToThrow`: in from the wall nearest the touch, as
+ *   fast as the finger).
+ * - A tap throws from the player's wall, at the point under the tap (`tapThrow`).
+ *
+ * The values come first (the screen rolls them); the throw lands on them.
  */
 import type { BoardState, PlayerId } from '@tavli/engine';
 import { getLayout, getTheme } from '@tavli/themes';
 import { Asset } from 'expo-asset';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import {
+  GestureDetector,
+  useCompetingGestures,
+  usePanGesture,
+  useTapGesture,
+} from 'react-native-gesture-handler';
+import { useReducedMotion } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { StyleSheet } from 'react-native-unistyles';
 import * as THREE from 'three';
 
 import { countIn, layoutBoard, topCheckerKey, type BoardView } from '@/features/board/boardModel';
 import { fitBoard, hitAreas, hitTest, type Slot } from '@/features/board/geometry';
+import { BOARD_GESTURES } from '@/features/board/interaction';
+import { swipeToThrow, tapThrow, type ThrowStart } from '@/features/dice-throw/throwPath';
+import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
 
 import { Board3D, type CameraMode, type GlContext } from './board3d';
 import { CARVED_WALNUT_MODEL } from './model';
@@ -28,7 +44,21 @@ export interface Board3DViewProps {
   board: BoardState;
   view: BoardView;
   camera: CameraMode;
-  sunMoving: boolean;
+  /** Where the sun is: azimuth in the table plane, elevation above it (radians). */
+  sun: { azimuth: number; elevation: number };
+  /** The sun turns around the board while playing. */
+  sunPlaying: boolean;
+  /** Where the sun has got to, about 10 times a second while it plays. */
+  onSunMoved?: (sun: { azimuth: number; elevation: number }) => void;
+  /**
+   * A dice throw: a new `key` throws again. `start` is the swipe or tap
+   * that asked for it, `null` the Roll button. `null` clears the dice.
+   */
+  roll: { key: number; values: readonly [number, number]; start: ThrowStart | null } | null;
+  /** A swipe or a tap on the board asks for a throw (the screen rolls the values). */
+  onThrowAsked: (start: ThrowStart) => void;
+  /** The dice of throw `key` are still. */
+  onRolled?: (key: number) => void;
   /**
    * A cheaper scene (1024 px shadow map, plain materials, no MSAA). The iOS
    * simulator draws GL on the CPU, many seconds a frame at full quality.
@@ -59,7 +89,12 @@ export function Board3DView({
   board,
   view,
   camera,
-  sunMoving,
+  sun,
+  sunPlaying,
+  onSunMoved,
+  roll,
+  onThrowAsked,
+  onRolled,
   lowPower,
   onMove,
   testID,
@@ -80,6 +115,18 @@ export function Board3DView({
   const viewSize = useRef({ width: 1, height: 1 });
   const latest = useRef({ board, view, picture, onMove });
   const drag = useRef<{ from: Slot; owner: PlayerId } | null>(null);
+  /** A pan that did not start on a checker: a swipe to throw, from this board point. */
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const reduceMotion = useReducedMotion();
+  const theme = useMemo(() => getTheme('carved-walnut'), []);
+  const feedback = useMemo(() => createGameFeedback({ theme }), [theme]);
+  useEffect(() => {
+    loadThemeSounds(theme);
+  }, [theme]);
+  const latestRoll = useRef(roll);
+  useEffect(() => {
+    latestRoll.current = roll;
+  }, [roll]);
 
   useEffect(() => {
     latest.current = { board, view, picture, onMove };
@@ -89,8 +136,37 @@ export function Board3DView({
     engine.current?.setCamera(camera);
   }, [camera]);
   useEffect(() => {
-    engine.current?.setSunMoving(sunMoving);
-  }, [sunMoving]);
+    engine.current?.setSunMoving(sunPlaying);
+  }, [sunPlaying]);
+  useEffect(() => {
+    if (!sunPlaying) engine.current?.setSun(sun.azimuth, sun.elevation);
+  }, [sun.azimuth, sun.elevation, sunPlaying]);
+  useEffect(() => {
+    if (!sunPlaying || !onSunMoved) return;
+    const id = setInterval(() => {
+      const now = engine.current?.getSun();
+      if (now) onSunMoved(now);
+    }, 100);
+    return () => clearInterval(id);
+  }, [sunPlaying, onSunMoved]);
+  const throwNow = (b: Board3D, r: NonNullable<typeof roll>) => {
+    const { cues, durationMs } = b.rollDice(r.values, r.start, reduceMotion);
+    if (!reduceMotion) feedback.event('diceRoll');
+    const timers = cues.map((ms) => setTimeout(() => feedback.event('diceLand'), ms));
+    timers.push(setTimeout(() => onRolled?.(r.key), durationMs));
+    return () => timers.forEach(clearTimeout);
+  };
+  useEffect(() => {
+    const b = engine.current;
+    if (!b) return;
+    if (!roll) {
+      b.clearDice();
+      return;
+    }
+    return throwNow(b, roll);
+    // One throw per roll key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roll?.key, roll === null]);
 
   const alive = useRef(true);
   useEffect(() => {
@@ -102,17 +178,31 @@ export function Board3DView({
     };
   }, []);
 
+  // expo-gl keeps the drawing buffer of the size it was made at, so a new
+  // size (Full view) or quality gets a new surface.
+  const [surface, setSurface] = useState('');
+  /** The surface that is on screen; a replaced one must not build its scene. */
+  const surfaceKey = `${lowPower ? 'light' : 'full'}-${surface}`;
+  const currentSurface = useRef('');
+  useEffect(() => {
+    currentSurface.current = surfaceKey;
+  }, [surfaceKey]);
   const onContextCreate = (gl: ExpoWebGLRenderingContext) => {
-    start(gl).catch((e: unknown) => console.error('[board3d] start failed', e));
+    const mine = currentSurface.current;
+    start(gl, mine).catch((e: unknown) => console.error('[board3d] start failed', e));
   };
-  const start = async (gl: ExpoWebGLRenderingContext) => {
+  const start = async (gl: ExpoWebGLRenderingContext, mine: string) => {
     const texture = await colorTexture();
-    if (!alive.current) return;
+    // The view changed size while the texture loaded: this surface is gone.
+    if (!alive.current || mine !== currentSurface.current) return;
     const b = new Board3D(gl as unknown as GlContext, model, geo, texture, BACKGROUND, lowPower);
     b.resize(viewSize.current.width, viewSize.current.height);
     b.setPicture(latest.current.picture);
     b.setCamera(camera, true);
-    b.setSunMoving(sunMoving);
+    b.setSun(sun.azimuth, sun.elevation);
+    b.setSunMoving(sunPlaying);
+    // A throw asked for before the scene was ready shows at rest.
+    if (latestRoll.current) b.rollDice(latestRoll.current.values, null, true);
     engine.current?.dispose();
     engine.current = b;
     const loop = (time: number) => {
@@ -127,6 +217,7 @@ export function Board3DView({
     const { width, height } = e.nativeEvent.layout;
     viewSize.current = { width, height };
     engine.current?.resize(width, height);
+    setSurface(`${Math.round(width)}x${Math.round(height)}`);
   };
 
   const down = (x: number, y: number) => {
@@ -135,10 +226,14 @@ export function Board3DView({
     const { board: now, view: v, picture: pic } = latest.current;
     const p = b.pointAt(x, y, b.touchHeight());
     const slot = p ? hitTest(areas, p.x, p.y) : null;
-    if (!slot || slot.kind === 'tray') return;
-    const key = topCheckerKey(geo, slot, countIn(now, slot, v));
-    const owner = pic.checkers.find((c) => c.key === key)?.owner;
-    if (!key || !owner || !b.pickUp(key)) return;
+    const key =
+      slot && slot.kind !== 'tray' ? topCheckerKey(geo, slot, countIn(now, slot, v)) : null;
+    const owner = key ? pic.checkers.find((c) => c.key === key)?.owner : undefined;
+    if (!slot || !key || !owner || !b.pickUp(key)) {
+      // Not on a checker: a swipe to throw the dice.
+      swipe.current = b.pointAt(x, y, b.touchHeight());
+      return;
+    }
     drag.current = { from: slot, owner };
     if (p) b.dragTo(p);
   };
@@ -148,10 +243,35 @@ export function Board3DView({
     const p = b.pointAt(x, y, b.touchHeight());
     if (p) b.dragTo(p);
   };
-  const up = (x: number, y: number) => {
+  const up = (x: number, y: number, dx: number, dy: number, vx: number, vy: number) => {
     const b = engine.current;
     const d = drag.current;
     drag.current = null;
+    const from = swipe.current;
+    swipe.current = null;
+    if (b && from) {
+      // The swipe in board points: where it ended, and the finger speed
+      // scaled by the board points per screen point along the swipe.
+      const to = b.pointAt(x, y, b.touchHeight());
+      if (!to) return;
+      const moved = { x: to.x - from.x, y: to.y - from.y };
+      const onScreen = Math.hypot(dx, dy);
+      const k = onScreen > 0 ? Math.hypot(moved.x, moved.y) / onScreen : 1;
+      const len = Math.hypot(moved.x, moved.y) || 1;
+      const speed = Math.hypot(vx, vy) * k;
+      const { box, dieSize, bar } = b.throwBox();
+      onThrowAsked(
+        swipeToThrow(
+          from,
+          moved,
+          { x: (moved.x / len) * speed, y: (moved.y / len) * speed },
+          box,
+          dieSize,
+          bar,
+        ),
+      );
+      return;
+    }
     if (!b || !d) return;
     const p = b.pointAt(x, y, b.touchHeight());
     b.drop();
@@ -162,9 +282,26 @@ export function Board3DView({
     else b.setPicture(pic); // back to where it was
   };
 
+  /** A touch the system took away (a call, the notification shade) throws nothing. */
+  const cancel = () => {
+    swipe.current = null;
+    if (drag.current) {
+      drag.current = null;
+      engine.current?.drop();
+      engine.current?.setPicture(latest.current.picture);
+    }
+  };
+  const tapped = (x: number, y: number) => {
+    const b = engine.current;
+    if (!b) return;
+    const p = b.pointAt(x, y, b.touchHeight());
+    const { box, dieSize } = b.throwBox();
+    onThrowAsked(tapThrow(p ?? undefined, box, dieSize));
+  };
+
   // No spread in the config: the Worklets Babel plugin does not allow one (#174).
   const pan = usePanGesture({
-    minDistance: 2,
+    minDistance: BOARD_GESTURES.pan.minDistance,
     testID: testID ? `${testID}-pan` : 'board3d-pan',
     onActivate: (e) => {
       'worklet';
@@ -178,20 +315,36 @@ export function Board3DView({
     },
     onDeactivate: (e) => {
       'worklet';
-      scheduleOnRN(up, e.x, e.y);
+      if (e.canceled) scheduleOnRN(cancel);
+      else scheduleOnRN(up, e.x, e.y, e.translationX, e.translationY, e.velocityX, e.velocityY);
     },
   });
 
+  const tap = useTapGesture({
+    maxDistance: BOARD_GESTURES.tap.maxDistance,
+    maxDuration: BOARD_GESTURES.tap.maxDuration,
+    testID: testID ? `${testID}-tap` : 'board3d-tap',
+    onDeactivate: (e) => {
+      'worklet';
+      if (!e.canceled) scheduleOnRN(tapped, e.x, e.y);
+    },
+  });
+
+  // Race: the first gesture to activate cancels the other.
+  const gesture = useCompetingGestures(pan, tap);
+
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={gesture}>
       <View style={styles.fill} onLayout={onLayout} collapsable={false} testID={testID}>
-        <GLView
-          // A new quality needs a new GL context and scene.
-          key={lowPower ? 'light' : 'full'}
-          style={GL_FILL}
-          onContextCreate={onContextCreate}
-          msaaSamples={lowPower ? 0 : 4}
-        />
+        {surface === '' ? null : (
+          <GLView
+            // A new quality or size needs a new GL context and scene.
+            key={surfaceKey}
+            style={GL_FILL}
+            onContextCreate={onContextCreate}
+            msaaSamples={lowPower ? 0 : 4}
+          />
+        )}
       </View>
     </GestureDetector>
   );

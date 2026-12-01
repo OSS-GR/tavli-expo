@@ -1,11 +1,19 @@
 import { createBoard } from '@tavli/engine';
+import { getLayout, getTheme } from '@tavli/themes';
+import * as THREE from 'three';
 
 import { countIn, layoutIndexOf, type BoardView } from '@/features/board/boardModel';
+import { fitBoard } from '@/features/board/geometry';
 import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
+import { CUBE_FACES, spinAt, spinPlan } from '@/features/dice-throw/dieOrientation';
+import { boardThrowBox, throwBar, throwDieSize } from '@/features/dice-throw/throwField';
+import { buttonThrow, planThrow } from '@/features/dice-throw/throwPath';
 
 import { CHECKER_THICKNESS, checkerProfile } from './checkerProfile';
+import { flightHeight, planVector, sceneTurn } from './diceMath';
 import { CARVED_WALNUT_MODEL, decodePart, restHeight } from './model';
 import { sandboxMove } from './sandbox';
+import { dialPoint, MAX_ELEVATION, MIN_ELEVATION, sunAt } from './SunDial';
 
 const view: BoardView = { viewer: 'white', direction: SAMPLE_DIRECTIONS.start };
 const point = (absolute: number) =>
@@ -100,5 +108,80 @@ describe('sandboxMove', () => {
   it("bears off into the mover's own tray", () => {
     const next = sandboxMove(start, point(6), { kind: 'tray', side: 'player' }, 'white', view);
     expect(next?.off.white).toBe(1);
+  });
+});
+
+describe('the 3D dice', () => {
+  it("turns the plan world into the scene: up is up, the screen's down is toward the player", () => {
+    // The plan's up (toward the viewer) is -z; the scene's is +y.
+    const close = (v: THREE.Vector3, x: number, y: number, z: number) => {
+      expect(v.x).toBeCloseTo(x, 6);
+      expect(v.y).toBeCloseTo(y, 6);
+      expect(v.z).toBeCloseTo(z, 6);
+    };
+    close(planVector([0, 0, -1]), 0, 1, 0);
+    close(planVector([0, 1, 0]), 0, 0, 1);
+    // A die with no turn in the plan shows its plan top (-z) up in the scene.
+    const up = new THREE.Vector3(0, 0, -1).applyQuaternion(sceneTurn([1, 0, 0, 0]));
+    expect(up.y).toBeCloseTo(1, 6);
+  });
+
+  it("lands each value on top through the game's throw plan", () => {
+    const geo = fitBoard(getLayout(getTheme('carved-walnut'), 'portrait-rotated'), {
+      width: CARVED_WALNUT_MODEL.width,
+      height: CARVED_WALNUT_MODEL.height,
+    });
+    const box = boardThrowBox(geo);
+    const dieSize = throwDieSize(geo);
+    const tilt = geo.layout.dice.tilt;
+    for (const values of [
+      [1, 6],
+      [3, 5],
+      [2, 2],
+    ] as const) {
+      const plan = planThrow({
+        box,
+        bar: throwBar(geo),
+        start: buttonThrow(box, 0),
+        dieSize,
+        values,
+        tilts: [tilt[0], tilt[1]],
+      });
+      const spins = spinPlan(plan, dieSize, values);
+      spins.forEach((spin, i) => {
+        const end = spinAt(spin, plan.sampleMs, plan.durationMs);
+        const turn = sceneTurn(end);
+        // The face whose normal ends up pointing up in the scene has the value.
+        const top = CUBE_FACES.findIndex(
+          (f) => new THREE.Vector3(...f.normal).applyQuaternion(turn).y > 0.99,
+        );
+        expect(spin.faces[top]).toBe(values[i]);
+      });
+    }
+  });
+
+  it('flies higher the more the 2D throw would grow the die', () => {
+    expect(flightHeight(1, 30)).toBe(0);
+    expect(flightHeight(0.9, 30)).toBe(0);
+    expect(flightHeight(1.3, 30)).toBeGreaterThan(flightHeight(1.16, 30));
+  });
+});
+
+describe('the sun dial', () => {
+  it('maps a touch to a sun and back', () => {
+    for (const [x, y] of [
+      [0.5, 0],
+      [-0.3, 0.6],
+      [0, -0.9],
+    ] as const) {
+      const p = dialPoint(sunAt(x, y));
+      expect(p.x).toBeCloseTo(x, 5);
+      expect(p.y).toBeCloseTo(y, 5);
+    }
+  });
+
+  it('keeps the sun between its lowest and highest', () => {
+    expect(sunAt(0, 0).elevation).toBe(MAX_ELEVATION);
+    expect(sunAt(5, 5).elevation).toBeCloseTo(MIN_ELEVATION, 5);
   });
 });
