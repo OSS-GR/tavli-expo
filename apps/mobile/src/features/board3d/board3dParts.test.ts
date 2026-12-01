@@ -5,13 +5,23 @@ import * as THREE from 'three';
 import { countIn, layoutIndexOf, type BoardView } from '@/features/board/boardModel';
 import { fitBoard } from '@/features/board/geometry';
 import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
-import { CUBE_FACES, spinAt, spinPlan } from '@/features/dice-throw/dieOrientation';
+import { CUBE_FACES, spinAt, spinPlan, type Quat } from '@/features/dice-throw/dieOrientation';
 import { boardThrowBox, throwBar, throwDieSize } from '@/features/dice-throw/throwField';
 import { buttonThrow, planThrow } from '@/features/dice-throw/throwPath';
 
 import { CHECKER_THICKNESS, checkerProfile } from './checkerProfile';
-import { flightHeight, planVector, sceneTurn } from './diceMath';
+import { flightHeight, glideTurn, lowestReach, planVector, sceneTurn } from './diceMath';
 import { CARVED_WALNUT_MODEL, decodePart, restHeight } from './model';
+import {
+  dragOrbit,
+  MAX_DISTANCE,
+  MAX_PITCH,
+  MIN_DISTANCE,
+  MIN_PITCH,
+  orbitEye,
+  orbitFrom,
+  pinchOrbit,
+} from './orbit';
 import { sandboxMove } from './sandbox';
 import { dialPoint, MAX_ELEVATION, MIN_ELEVATION, sunAt } from './SunDial';
 
@@ -160,6 +170,23 @@ describe('the 3D dice', () => {
     }
   });
 
+  it('lifts a turned die so no corner goes into the wood', () => {
+    const flat = new THREE.Quaternion();
+    expect(lowestReach(flat, 30, 4)).toBeCloseTo(15, 6);
+    const onEdge = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 4);
+    const onCorner = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 4, 0, 0.6155));
+    expect(lowestReach(onEdge, 30, 4)).toBeGreaterThan(15);
+    expect(lowestReach(onCorner, 30, 4)).toBeGreaterThan(lowestReach(onEdge, 30, 4));
+  });
+
+  it('keeps a landed die flat on its face while it glides to its slot', () => {
+    const landed: Quat = [1, 0, 0, 0];
+    for (const yaw of [0.3, -1.2, 2]) {
+      const up = new THREE.Vector3(0, 0, -1).applyQuaternion(sceneTurn(glideTurn(landed, yaw)));
+      expect(up.y).toBeCloseTo(1, 6);
+    }
+  });
+
   it('flies higher the more the 2D throw would grow the die', () => {
     expect(flightHeight(1, 30)).toBe(0);
     expect(flightHeight(0.9, 30)).toBe(0);
@@ -183,5 +210,33 @@ describe('the sun dial', () => {
   it('keeps the sun between its lowest and highest', () => {
     expect(sunAt(0, 0).elevation).toBe(MAX_ELEVATION);
     expect(sunAt(5, 5).elevation).toBeCloseTo(MIN_ELEVATION, 5);
+  });
+});
+
+describe('the free view', () => {
+  const center = [188, 0, 315] as const;
+
+  it('puts the camera back where it was', () => {
+    const o = { yaw: 0.7, pitch: 0.9, distance: 900 };
+    const back = orbitFrom(center, orbitEye(center, o));
+    expect(back.yaw).toBeCloseTo(o.yaw, 6);
+    expect(back.pitch).toBeCloseTo(o.pitch, 6);
+    expect(back.distance).toBeCloseTo(o.distance, 6);
+  });
+
+  it("starts on the player's side and stays between low and straight down", () => {
+    const eye = orbitEye(center, { yaw: 0, pitch: 0.5, distance: 800 });
+    expect(eye[2]).toBeGreaterThan(center[2]);
+    const low = dragOrbit({ yaw: 0, pitch: 0.5, distance: 800 }, 0, 1000);
+    const high = dragOrbit({ yaw: 0, pitch: 0.5, distance: 800 }, 0, -1000);
+    expect(low.pitch).toBe(MIN_PITCH);
+    expect(high.pitch).toBe(MAX_PITCH);
+  });
+
+  it('comes nearer on a spread and keeps its distance in bounds', () => {
+    const o = { yaw: 0, pitch: 1, distance: 1000 };
+    expect(pinchOrbit(o, 2).distance).toBe(500);
+    expect(pinchOrbit(o, 100).distance).toBe(MIN_DISTANCE);
+    expect(pinchOrbit(o, 0.01).distance).toBe(MAX_DISTANCE);
   });
 });

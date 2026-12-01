@@ -30,11 +30,12 @@ import {
   type ThrowStart,
 } from '@/features/dice-throw/throwPath';
 
-import { createDie, type Die3D } from './dice3d';
-import { flightHeight, sceneTurn } from './diceMath';
+import { createDie, dieCorner, type Die3D } from './dice3d';
+import { flightHeight, glideTurn, lowestReach, REST_HOLD_MS, sceneTurn } from './diceMath';
+import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
 
-export type CameraMode = 'top' | 'tilt' | 'seat';
+export type CameraMode = 'top' | 'tilt' | 'seat' | 'free';
 
 /** The sun of the board renders: from the top left, 42° up (build_board.py). */
 export const BOARD_SUN = { azimuth: Math.atan2(-0.6, -0.55), elevation: 0.73 };
@@ -80,6 +81,8 @@ export class Board3D {
   private readonly top: THREE.OrthographicCamera;
   private readonly persp: THREE.PerspectiveCamera;
   private mode: CameraMode = 'top';
+  /** The free view's camera (two fingers turn, tilt and pinch it). */
+  private orbit: Orbit = { yaw: 0, pitch: MAX_PITCH, distance: 1000 };
   private readonly sun: THREE.DirectionalLight;
   private sunAngle = BOARD_SUN.azimuth;
   private sunElevation = BOARD_SUN.elevation;
@@ -273,12 +276,56 @@ export class Board3D {
     this.persp.updateProjectionMatrix();
   }
 
-  /** Straight down (like the game board), tilted, or from the chair. */
+  /** The board's middle, on the table. */
+  private get center(): [number, number, number] {
+    return [this.model.width / 2, 0, this.model.height / 2];
+  }
+
+  /** How far a straight-down perspective camera must be to show the whole board. */
+  private topDistance(): number {
+    const half = Math.tan(((this.persp.fov / 2) * Math.PI) / 180);
+    const aspect = this.size.width / this.size.height || 1;
+    const margin = 6;
+    return Math.max(
+      (this.model.height / 2 + margin) / half,
+      (this.model.width / 2 + margin) / (half * aspect),
+    );
+  }
+
+  /** Where the free view starts from: the view that is showing now. */
+  private orbitNow(): Orbit {
+    if (this.mode === 'top') return { yaw: 0, pitch: MAX_PITCH, distance: this.topDistance() };
+    return orbitFrom(this.center, [this.eye.x, this.eye.y, this.eye.z]);
+  }
+
+  /** The free view's camera, to keep or change. */
+  getOrbit(): Orbit {
+    return this.mode === 'free' ? this.orbit : this.orbitNow();
+  }
+
+  /** Moves the free view's camera there at once (it follows the fingers). */
+  setOrbit(o: Orbit) {
+    this.orbit = clampOrbit(o);
+    if (this.mode !== 'free') return;
+    const [x, y, z] = orbitEye(this.center, this.orbit);
+    this.eyeTarget.set(x, y, z);
+    this.lookTarget.set(...this.center);
+    this.eye.copy(this.eyeTarget);
+    this.look.copy(this.lookTarget);
+    this.dirty = true;
+  }
+
+  /** Straight down (like the game board), tilted, from the chair, or free. */
   setCamera(mode: CameraMode, now = false) {
+    if (mode === 'free' && this.mode !== 'free') this.orbit = this.orbitNow();
     this.mode = mode;
     this.dirty = true;
     const { width: W, height: H } = this.model;
-    if (mode === 'tilt') {
+    if (mode === 'free') {
+      const [x, y, z] = orbitEye(this.center, this.orbit);
+      this.eyeTarget.set(x, y, z);
+      this.lookTarget.set(...this.center);
+    } else if (mode === 'tilt') {
       this.eyeTarget.set(W / 2, 980, H / 2 + 620);
       this.lookTarget.set(W / 2, 0, H / 2 + 30);
     } else if (mode === 'seat') {
@@ -344,7 +391,9 @@ export class Board3D {
     };
     const flight = still ? restPlan(input) : planThrow(input);
     const plan = settlePlan(flight, settleTargets(boardDiceBox(this.geo, 2), 2, tilt), dieSize);
-    const spins = spinPlan(plan, dieSize, values);
+    // The tumble runs over the throw alone, so each die lands flat on its
+    // value before the glide; the glide only turns it in the flat.
+    const spins = spinPlan(flight, dieSize, values);
     for (let i = 0; i < 2; i += 1) {
       let die = this.dice[i];
       if (!die) {
@@ -359,7 +408,10 @@ export class Board3D {
     this.throwStart = -1;
     this.throwDone = false;
     this.dirty = true;
-    return { cues: still ? [] : hitCues(flight.hits), durationMs: plan.durationMs };
+    return {
+      cues: still ? [] : hitCues(flight.hits),
+      durationMs: plan.durationMs + (still ? 0 : REST_HOLD_MS),
+    };
   }
 
   /** Takes the dice off the board. */
@@ -490,22 +542,39 @@ export class Board3D {
     if (this.throw && !this.throwDone) {
       if (this.throwStart < 0) this.throwStart = time;
       const { plan, spins, flightMs } = this.throw;
-      const ms = Math.min(plan.durationMs, time - this.throwStart);
+      const hold = flightMs >= plan.durationMs ? 0 : REST_HOLD_MS;
+      const total = plan.durationMs + hold;
+      const elapsed = Math.min(total, time - this.throwStart);
+      // The flight, then a still moment where the dice landed, then the glide.
+      const flying = elapsed <= flightMs;
+      const ms = flying ? elapsed : Math.max(flightMs, elapsed - hold);
       const dieSize = throwDieSize(this.geo);
       const floor = restHeight(this.model, 'point');
       plan.dice.forEach((track, i) => {
         const die = this.dice[i];
-        if (!die) return;
+        const spin = spins[i];
+        if (!die || !spin) return;
         const pose = sampleAt(track, plan.sampleMs, ms);
+        const landed = spinAt(spin, plan.sampleMs, flightMs);
+        const landedAngle = sampleAt(track, plan.sampleMs, flightMs).angle;
+        const q = sceneTurn(
+          flying ? spinAt(spin, plan.sampleMs, ms) : glideTurn(landed, pose.angle - landedAngle),
+        );
         // In flight the 2D scale means "in the air": here it is height. In the
         // glide to the dice slot it is the slot's size.
-        const size = ms > flightMs ? pose.scale : 1;
-        const lift = ms > flightMs ? 0 : flightHeight(pose.scale, dieSize);
+        const size = flying ? 1 : pose.scale;
+        const lift = flying ? flightHeight(pose.scale, dieSize) : 0;
+        const edge = dieSize * size;
         die.group.scale.setScalar(size);
-        die.group.position.set(pose.x, floor + (dieSize * size) / 2 + lift, pose.y);
-        die.group.quaternion.copy(sceneTurn(spinAt(spins[i]!, plan.sampleMs, ms)));
+        die.group.quaternion.copy(q);
+        // Sit on the lowest corner, so none goes into the wood.
+        die.group.position.set(
+          pose.x,
+          floor + lowestReach(q, edge, dieCorner(edge)) + lift,
+          pose.y,
+        );
       });
-      if (ms >= plan.durationMs) this.throwDone = true;
+      if (elapsed >= total) this.throwDone = true;
       moving = true;
     }
     if (this.sunMoving) {

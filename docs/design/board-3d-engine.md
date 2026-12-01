@@ -25,10 +25,14 @@ Open it in a development build: `tavlaki://dev/board3d`.
   first (`rollDice`), `planThrow` makes the path (walls, bounces, the hop over the raised bar),
   `spinPlan` the tumble that lands on the value at the theme's tilt, `settlePlan` the glide into the
   dice slots. `diceMath.ts` carries a plan pose into the scene, and the 2D "in the air" scale becomes
-  real height. A swipe that does not start on a checker throws (`swipeToThrow`), a tap throws from
+  real height. The tumble runs over the flight alone, so a die lands flat on its value and lies still
+  for `REST_HOLD_MS` before the glide, which only turns it in the flat. A die sits on its lowest
+  corner at every turn (`lowestReach`), so no corner goes into the wood. A swipe that does not start on a checker throws (`swipeToThrow`), a tap throws from
   your wall (`tapThrow`), **Roll** throws like the game's button (`buttonThrow`). Knocks play the
   theme's sound (`hitCues`), Reduce Motion shows the dice at rest, and the result is read out.
-- **Views:** Top (orthographic, the game board's frame), Tilted, Seated. **Full view** hides the
+- **Views:** Top (orthographic, the game board's frame), Tilted, Seated, and **Free**: two fingers
+  on the board turn and tilt it, a pinch brings it nearer (`orbit.ts`; it starts from the view that
+  shows, and any two-finger touch switches to it). One finger still moves checkers and throws. **Full view** hides the
   header and the controls, so the board fills the screen as in a game (Roll and Exit under it).
 - **Light:** the dial is the board seen from above, with the sun as a dot: drag it round to turn the
   sun, toward the middle to raise it. **Play** sends it round the board; **Pause** stops it where it

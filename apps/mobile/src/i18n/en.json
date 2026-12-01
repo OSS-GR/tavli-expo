@@ -572,7 +572,8 @@
       "cameras": {
         "top": "Top",
         "tilt": "Tilted",
-        "seat": "Seated"
+        "seat": "Seated",
+        "free": "Free"
       },
       "reset": "Start again",
       "phonesOnly": "The 3D board runs on phones only.",
@@ -586,7 +587,8 @@
       "pause": "Pause",
       "roll": "Roll",
       "fullView": "Full view",
-      "exitFull": "Exit"
+      "exitFull": "Exit",
+      "freeHint": "Two fingers: drag to turn and tilt, pinch to zoom."
     },
     "online": {
       "title": "Online game (dev)",

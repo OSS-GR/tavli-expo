@@ -23,6 +23,11 @@ export const DIE_STYLE = {
   pipSpacing: 0.245,
 } as const;
 
+/** The rounded corner of a die of edge `size` (pt). */
+export function dieCorner(size: number): number {
+  return size * DIE_STYLE.cornerRadius * 0.6;
+}
+
 export interface Die3D {
   /** Place and turn this; its children are in the plan's die axes. */
   readonly group: THREE.Group;
@@ -34,7 +39,7 @@ export interface Die3D {
 export function createDie(size: number): Die3D {
   const group = new THREE.Group();
   const body = new THREE.Mesh(
-    new RoundedBoxGeometry(size, size, size, 4, size * DIE_STYLE.cornerRadius * 0.6),
+    new RoundedBoxGeometry(size, size, size, 4, dieCorner(size)),
     new THREE.MeshStandardMaterial({ color: DIE_STYLE.face, roughness: 0.38 }),
   );
   body.castShadow = true;

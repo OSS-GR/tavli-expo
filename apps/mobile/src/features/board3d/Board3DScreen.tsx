@@ -9,7 +9,7 @@ import { rollDice, type BoardState } from '@tavli/engine';
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 
 import { ActionButton } from '@/components/ActionButton';
@@ -61,6 +61,7 @@ export function Board3DScreen() {
     if (rollNow.current?.key === key) setRolled(rollNow.current);
   }, []);
   const onSunMoved = useCallback((s: Sun) => setSun(s), []);
+  const onFreeView = useCallback(() => setCamera('free'), []);
   const reset = () => {
     setBoard(start());
     setRoll(null);
@@ -81,6 +82,7 @@ export function Board3DScreen() {
           roll={roll}
           onThrowAsked={throwDice}
           onRolled={onRolled}
+          onFreeView={onFreeView}
           lowPower={quality === 'light'}
           onMove={setBoard}
           testID="board3d"
@@ -109,11 +111,12 @@ export function Board3DScreen() {
             label={t('dev.board3d.camera')}
             value={camera}
             onChange={setCamera}
-            options={(['top', 'tilt', 'seat'] as const).map((value) => ({
+            options={(['top', 'tilt', 'seat', 'free'] as const).map((value) => ({
               value,
               label: t(`dev.board3d.cameras.${value}`),
             }))}
           />
+          {camera === 'free' ? <Text style={styles.hint}>{t('dev.board3d.freeHint')}</Text> : null}
           <View style={styles.sunRow}>
             <View style={styles.grow}>
               <SunDial
@@ -194,5 +197,6 @@ const styles = StyleSheet.create((theme, rt) => ({
   sunButtons: { width: 150, gap: 8 },
   buttons: { flexDirection: 'row', gap: 8 },
   grow: { flex: 1 },
+  hint: { color: theme.colors.textDim, fontSize: 14, textAlign: 'center' },
   fullBar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
 }));

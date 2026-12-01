@@ -20,6 +20,8 @@ import {
   GestureDetector,
   useCompetingGestures,
   usePanGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
   useTapGesture,
 } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -35,6 +37,7 @@ import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedbac
 
 import { Board3D, type CameraMode, type GlContext } from './board3d';
 import { CARVED_WALNUT_MODEL } from './model';
+import { dragOrbit, pinchOrbit } from './orbit';
 import { sandboxMove } from './sandbox';
 
 const COLOR_MAP = require('../../../assets/board3d/carved-walnut-color.jpg');
@@ -57,6 +60,8 @@ export interface Board3DViewProps {
   roll: { key: number; values: readonly [number, number]; start: ThrowStart | null } | null;
   /** A swipe or a tap on the board asks for a throw (the screen rolls the values). */
   onThrowAsked: (start: ThrowStart) => void;
+  /** Two fingers moved the view: it is the free view now. */
+  onFreeView?: () => void;
   /** The dice of throw `key` are still. */
   onRolled?: (key: number) => void;
   /**
@@ -95,6 +100,7 @@ export function Board3DView({
   roll,
   onThrowAsked,
   onRolled,
+  onFreeView,
   lowPower,
   onMove,
   testID,
@@ -299,9 +305,55 @@ export function Board3DView({
     onThrowAsked(tapThrow(p ?? undefined, box, dieSize));
   };
 
+  /** Two fingers take the view: from what shows now, into the free view. */
+  const freeView = () => {
+    const b = engine.current;
+    if (!b) return;
+    // A one-finger drag that a second finger interrupts puts its checker back.
+    cancel();
+    b.setCamera('free');
+    onFreeView?.();
+  };
+  const turnView = (dx: number, dy: number) => {
+    const b = engine.current;
+    if (b) b.setOrbit(dragOrbit(b.getOrbit(), dx, dy));
+  };
+  const zoomView = (scale: number) => {
+    const b = engine.current;
+    if (b) b.setOrbit(pinchOrbit(b.getOrbit(), scale));
+  };
+
+  // Two fingers: drag to turn and tilt the board, pinch to bring it nearer.
+  const orbitPan = usePanGesture({
+    minPointers: 2,
+    maxPointers: 2,
+    testID: testID ? `${testID}-orbit` : 'board3d-orbit',
+    onActivate: () => {
+      'worklet';
+      scheduleOnRN(freeView);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      scheduleOnRN(turnView, e.changeX, e.changeY);
+    },
+  });
+  const pinch = usePinchGesture({
+    testID: testID ? `${testID}-pinch` : 'board3d-pinch',
+    onActivate: () => {
+      'worklet';
+      scheduleOnRN(freeView);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      scheduleOnRN(zoomView, e.scaleChange);
+    },
+  });
+  const twoFingers = useSimultaneousGestures(orbitPan, pinch);
+
   // No spread in the config: the Worklets Babel plugin does not allow one (#174).
   const pan = usePanGesture({
     minDistance: BOARD_GESTURES.pan.minDistance,
+    maxPointers: 1,
     testID: testID ? `${testID}-pan` : 'board3d-pan',
     onActivate: (e) => {
       'worklet';
@@ -331,7 +383,7 @@ export function Board3DView({
   });
 
   // Race: the first gesture to activate cancels the other.
-  const gesture = useCompetingGestures(pan, tap);
+  const gesture = useCompetingGestures(twoFingers, pan, tap);
 
   return (
     <GestureDetector gesture={gesture}>

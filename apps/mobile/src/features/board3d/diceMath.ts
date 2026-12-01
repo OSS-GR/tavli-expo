@@ -12,7 +12,7 @@
  */
 import * as THREE from 'three';
 
-import type { Quat } from '@/features/dice-throw/dieOrientation';
+import { quatAxisAngle, quatMul, type Quat } from '@/features/dice-throw/dieOrientation';
 
 /** A quarter turn about x: the plan's world into the scene's. */
 export const PLAN_TO_SCENE = new THREE.Quaternion().setFromAxisAngle(
@@ -40,4 +40,30 @@ export const LIFT_PER_SCALE = 5;
 /** The height (pt above where it rests) of a die drawn at `scale` in the 2D throw. */
 export function flightHeight(scale: number, dieSize: number): number {
   return Math.max(0, scale - 1) * LIFT_PER_SCALE * dieSize;
+}
+
+/**
+ * How long a die lies still where it landed, flat, before it glides to its
+ * dice slot (owner, 2026-12-01: the roll should be seen at rest first).
+ */
+export const REST_HOLD_MS = 450;
+
+/**
+ * How far below its centre a turned die reaches (pt): a cube of edge `size`
+ * with rounded corners of radius `corner`. Its centre sits this high above
+ * the board, so no corner or edge goes into the wood while it tumbles.
+ */
+export function lowestReach(turn: THREE.Quaternion, size: number, corner: number): number {
+  // The world's up in the die's own axes.
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(turn.clone().invert());
+  const flat = Math.max(0, size / 2 - corner);
+  return flat * (Math.abs(up.x) + Math.abs(up.y) + Math.abs(up.z)) + corner;
+}
+
+/**
+ * A die's turn in the glide to its slot: it stays flat on the face it landed
+ * on and only turns about the vertical, by `yaw` (the plan's in-plane turn).
+ */
+export function glideTurn(landed: Quat, yaw: number): Quat {
+  return quatMul(quatAxisAngle([0, 0, 1], yaw), landed);
 }
