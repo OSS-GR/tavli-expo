@@ -6,7 +6,6 @@
 import type { BoardState, PlayerId } from '@tavli/engine';
 import { getLayout, getTheme } from '@tavli/themes';
 import { Asset } from 'expo-asset';
-import * as Device from 'expo-device';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useMemo, useRef } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
@@ -28,7 +27,18 @@ const BACKGROUND = '#2A1D14';
  * The iOS simulator has no phone GPU: it draws on the CPU, many seconds a
  * frame at full quality. It gets a cheaper scene; phones get the full one.
  */
-const LOW_POWER = !Device.isDevice;
+const LOW_POWER = isSimulator();
+
+/** True on a simulator. A build made before expo-device was added has no native module: a phone. */
+function isSimulator(): boolean {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Device = require('expo-device') as typeof import('expo-device');
+    return Device.isDevice === false;
+  } catch {
+    return false;
+  }
+}
 
 export interface Board3DViewProps {
   board: BoardState;
