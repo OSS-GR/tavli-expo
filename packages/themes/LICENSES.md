@@ -80,6 +80,20 @@ Each image ships as `name.webp` (@1x), `name@2x.webp` and `name@3x.webp`. All ar
 
 The brass work is drawn in code. No maker's design is copied.
 
+## Theme `carved-walnut`
+
+The board and the shade are rendered in Blender (Cycles) by `tools/carved-walnut/build_board.py`, from a 3D model built from the shared geometry. Each image ships as `name.webp` (@1x), `name@2x.webp` and `name@3x.webp`.
+
+| Files in `carved-walnut/` | What                                                                                                           | Made from                                                                      | License                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------- |
+| `theme.json`              | Manifest                                                                                                       | Our own work (a copy of the Walnut Kafeneio manifest with its own id)          | Project                   |
+| `board-*.webp`            | The walnut box: frame, carved fields and trays, rounded and worn corners, brass hinges, clasps and corner caps | Our own 3D model, textured with `field-walnut.jpg` and `frame-worn-walnut.jpg` | Project; textures CC0 1.0 |
+| `shade-*.webp`            | The shadows the frame casts into the fields and trays (over the points)                                        | The same model, rendered with a shadow catcher                                 | Project                   |
+| `point-*.webp`            | Point tiles                                                                                                    | Copies of the Walnut Kafeneio tiles                                            | CC0 1.0                   |
+| `sounds/*.m4a`            | The game sounds                                                                                                | Copies of the Walnut Kafeneio sounds (see [Sounds](#sounds))                   | CC0 1.0                   |
+
+The die sprites for the 3D dice (`apps/mobile/assets/dice/carved-walnut.webp`) are rendered by `tools/carved-walnut/build_dice.py`: our own model, no third-party pixels. License: project.
+
 ## Previews
 
 `preview/*.png` are renders of the themes made by `tools/preview.mjs`. They are not shipped in the app. Same sources and licenses as the theme.

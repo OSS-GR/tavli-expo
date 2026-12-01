@@ -73,7 +73,7 @@ describe('WelcomeBoardScreen', () => {
     expect(screen.getByText(/You can change it later in Settings/)).toBeOnTheScreen();
 
     const themes = within(screen.getByTestId('welcome-board-theme')).getAllByRole('radio');
-    expect(themes).toHaveLength(3);
+    expect(themes).toHaveLength(4); // the four boards, Carved Walnut last
     expect(screen.getByRole('radio', { name: 'Walnut Kafeneio' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Bottom right' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Bottom left' })).not.toBeChecked();

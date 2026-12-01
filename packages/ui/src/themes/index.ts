@@ -1,10 +1,11 @@
+import { carvedWalnut } from './carved-walnut';
 import { kafeneioNight } from './kafeneio-night';
 import { oliveInlay } from './olive-inlay';
 import type { AppTheme } from './types';
 import { walnutKafeneio } from './walnut-kafeneio';
 
 export type * from './types';
-export { kafeneioNight, oliveInlay, walnutKafeneio };
+export { carvedWalnut, kafeneioNight, oliveInlay, walnutKafeneio };
 
 /**
  * All themes, keyed by id. To add a theme:
@@ -19,6 +20,7 @@ export const themes = {
   'walnut-kafeneio': walnutKafeneio,
   'olive-inlay': oliveInlay,
   'kafeneio-night': kafeneioNight,
+  'carved-walnut': carvedWalnut,
 } as const satisfies Record<string, AppTheme>;
 
 export type ThemeId = keyof typeof themes;

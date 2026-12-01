@@ -68,6 +68,7 @@
 | [Wireframes](design/wireframes.md) | MVP1 screens, user flow, portrait board layout |
 | [Game screen layout proposals](design/game-layout-proposals.md) | Portrait A and B, landscape, today's layout, for the owner to pick (#184, #185) |
 | [Dice throw spike](design/dice-throw-spike.md) | Swipe to throw the dice onto the board: prototype, cost, risks, recommendation (#183) |
+| [Carved Walnut and the Blender work](design/carved-walnut-prototype.md) | The Blender board, 3D dice, intro video, 3D checkers and live light: what is in the app, what is a preview, decisions, how to rebuild |
 | [App icon and splash](design/app-icon.md) | Three icon concepts, the pick, files and rebuild |
 
 ## Decisions (ADRs)

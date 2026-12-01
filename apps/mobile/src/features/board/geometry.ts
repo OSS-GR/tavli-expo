@@ -158,13 +158,13 @@ export function checkerRadius(geo: BoardGeometry): number {
 }
 
 /**
- * Checker radius on the bar, in points. The bar can be thinner than a
- * checker (Walnut Kafeneio: 34 pt bar, 40 pt checker), so bar checkers
- * shrink to fit it, with a small gap.
+ * Checker radius on the bar, in points: the same as on the points (owner,
+ * 2026-12-01: a hit checker must not look smaller). The bar can be thinner
+ * than a checker (34 pt bar, 40 pt checker in portrait), so a bar checker
+ * sits over the bar's edges a little, as a real one does.
  */
 export function barCheckerRadius(geo: BoardGeometry): number {
-  const barHeight = geo.layout.bar.rect.h * geo.height;
-  return Math.min(checkerRadius(geo), (barHeight / 2) * 0.94);
+  return checkerRadius(geo);
 }
 
 /** The layout, with smaller checkers for the bar (`stackCenters` reads the radius from it). */

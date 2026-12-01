@@ -63,7 +63,10 @@ import {
   type ThrowPlan,
   type ThrowStart,
 } from './throwPath';
+import { spinPlan, type DieSpin } from './dieOrientation';
 import { ThrownDie } from './ThrownDie';
+import { dieRendererFor } from './SpriteDie';
+import { ThrownDie3D } from './ThrownDie3D';
 
 export interface DiceThrowBoardProps {
   board: BoardState;
@@ -79,6 +82,8 @@ export interface DiceThrowBoardProps {
   feedback?: GameFeedback;
   /** More controls under the Roll row. A swipe that starts on them throws too. */
   children?: ReactNode;
+  /** Tumble the dice in 3D (3D dice prototype). */
+  dice3d?: boolean;
   testID?: string;
 }
 
@@ -96,6 +101,8 @@ interface Thrown {
   readonly key: number;
   readonly values: Dice;
   readonly plan: ThrowPlan;
+  /** The 3D tumble, with `dice3d`. */
+  readonly spins: readonly [DieSpin, DieSpin] | null;
 }
 
 export function DiceThrowBoard({
@@ -107,6 +114,7 @@ export function DiceThrowBoard({
   layout: layoutProp,
   feedback: feedbackProp,
   children,
+  dice3d = false,
   testID = 'dice-throw',
 }: DiceThrowBoardProps) {
   const { t } = useTranslation();
@@ -153,10 +161,12 @@ export function DiceThrowBoard({
     };
     turns.current += 1;
     setResting(false);
+    const plan = reduceMotion ? restPlan(input) : planThrow(input);
     setThrown({
       key: turns.current,
       values,
-      plan: reduceMotion ? restPlan(input) : planThrow(input),
+      plan,
+      spins: dice3d ? spinPlan(plan, dieSize, values) : null,
     });
   };
 
@@ -268,16 +278,29 @@ export function DiceThrowBoard({
                 picture={layoutBoard(geo, board, view, marks)}
                 testID={`${testID}-canvas`}>
                 {thrown
-                  ? thrown.plan.dice.map((track, i) => (
-                      <ThrownDie
-                        key={`${thrown.key}-${i}`}
-                        style={theme.dice}
-                        track={track}
-                        sampleMs={thrown.plan.sampleMs}
-                        size={dieSize}
-                        clock={clock}
-                      />
-                    ))
+                  ? thrown.plan.dice.map((track, i) =>
+                      thrown.spins ? (
+                        <ThrownDie3D
+                          key={`${thrown.key}-${i}`}
+                          style={theme.dice}
+                          track={track}
+                          spin={thrown.spins[i] as DieSpin}
+                          sampleMs={thrown.plan.sampleMs}
+                          size={dieSize}
+                          clock={clock}
+                          renderer={dieRendererFor(theme.id)}
+                        />
+                      ) : (
+                        <ThrownDie
+                          key={`${thrown.key}-${i}`}
+                          style={theme.dice}
+                          track={track}
+                          sampleMs={thrown.plan.sampleMs}
+                          size={dieSize}
+                          clock={clock}
+                        />
+                      ),
+                    )
                   : null}
               </BoardCanvas>
             ) : null}

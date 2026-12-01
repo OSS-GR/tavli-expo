@@ -89,7 +89,7 @@ The reasons and the numbers are in [the web plan](web-app.md), "The Safari freez
   - A board draws an unpacked copy (`makeNonTextureImage`). Skia unpacks a packed image each time it draws it, which held a new board back after a theme change. Unpacked copies are large (about 8 MB for a board), so only the last `UNPACKED_CACHE_SIZE` (12) stay.
   - In a dev build a theme change still shows the new app colors before the new board: Unistyles changes the colors at once, while the board waits for React to render every screen again, which dev mode makes slow. A production bundle (`expo start --no-dev --minify`) changes both on the same frame.
 - A stack shows at most `checker.maxVisible` (5) checkers. The last one carries a count badge.
-- **Bar checkers shrink to fit the bar.** In Walnut Kafeneio the bar is 34 pt and a checker 40 pt, so bar checkers get a radius of 94% of half the bar height.
+- **Bar checkers are as big as the others** (owner, 2026-12-01; until then they shrank to fit the bar). The bar is thinner than a checker (34 pt bar, 40 pt checker in portrait), so a bar checker sits a little over the bar's edges, as a real one does.
 - Checker colors stay with the player: White uses the theme's `light` style, Black the `dark` style.
 
 ## Board layouts (#184)

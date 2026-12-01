@@ -534,7 +534,8 @@
   "themes": {
     "walnut-kafeneio": "Walnut Kafeneio",
     "olive-inlay": "Olive Inlay",
-    "kafeneio-night": "Kafeneio Night"
+    "kafeneio-night": "Kafeneio Night",
+    "carved-walnut": "Carved Walnut"
   },
   "dev": {
     "board": {
@@ -557,6 +558,7 @@
       "dice": "Dice",
       "diceOff": "No dice",
       "diceThrow": "Throw on the board",
+      "diceThrow3d": "3D dice",
       "throw": {
         "roll": "Roll",
         "hint": "Swipe anywhere to throw the dice.",

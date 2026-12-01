@@ -330,7 +330,7 @@ export function geometries() {
 
 // ------------------------------------------------------------------ SVG ---
 
-function defs(g, tex) {
+export function defs(g, tex) {
   const portrait = g.orientation === 'portrait';
   // Field grain runs along the long side of the board; tray grain along the tray.
   return `
@@ -461,6 +461,26 @@ export function boardSVG(g, tex) {
   return svgDoc(g, defs(g, tex), s.join('\n'));
 }
 
+/**
+ * The wear on one field: darker grime toward the edges, lighter rubs where
+ * hands slide checkers, fine scratches. Carved Walnut draws it too
+ * (`tools/carved-walnut/field_wear.mjs`).
+ */
+export function fieldWear(g, r, field) {
+  const wear = [`<rect ${rectAttrs(r)} fill="url(#grime)"/>`];
+  for (const e of g.wear.fieldRubs[field]) {
+    wear.push(
+      `<ellipse cx="${f2(e.cx)}" cy="${f2(e.cy)}" rx="${f2(e.rx)}" ry="${f2(e.ry)}" fill="url(#rub)" opacity="0.5"/>`,
+    );
+  }
+  for (const q of g.wear.fieldScratches[field]) {
+    wear.push(
+      `<path d="M${f2(q.a[0])} ${f2(q.a[1])} Q${f2(q.c[0])} ${f2(q.c[1])} ${f2(q.b[0])} ${f2(q.b[1])}" fill="none" stroke="#F5E3C0" stroke-opacity="${f2(q.opacity)}" stroke-width="${f2(q.width)}"/>`,
+    );
+  }
+  return wear.join('');
+}
+
 /** Layer 2: wear and shadows over the points (transparent elsewhere). */
 export function shadeSVG(g, tex) {
   const s = [];
@@ -471,21 +491,7 @@ export function shadeSVG(g, tex) {
   ];
   recesses.forEach(({ r, field }, i) => {
     s.push(`<clipPath id="rc${i}"><rect ${rectAttrs(r)}/></clipPath>`);
-    if (field >= 0) {
-      // Darker grime toward the edges, lighter rubs where hands slide checkers.
-      const wear = [`<rect ${rectAttrs(r)} fill="url(#grime)"/>`];
-      for (const e of g.wear.fieldRubs[field]) {
-        wear.push(
-          `<ellipse cx="${f2(e.cx)}" cy="${f2(e.cy)}" rx="${f2(e.rx)}" ry="${f2(e.ry)}" fill="url(#rub)" opacity="0.5"/>`,
-        );
-      }
-      for (const q of g.wear.fieldScratches[field]) {
-        wear.push(
-          `<path d="M${f2(q.a[0])} ${f2(q.a[1])} Q${f2(q.c[0])} ${f2(q.c[1])} ${f2(q.b[0])} ${f2(q.b[1])}" fill="none" stroke="#F5E3C0" stroke-opacity="${f2(q.opacity)}" stroke-width="${f2(q.width)}"/>`,
-        );
-      }
-      s.push(`<g clip-path="url(#rc${i})">${wear.join('')}</g>`);
-    }
+    if (field >= 0) s.push(`<g clip-path="url(#rc${i})">${fieldWear(g, r, field)}</g>`);
     // Inner shadow cast by the frame (light from the top-left of the screen).
     s.push(`<g clip-path="url(#rc${i})">
       <rect x="${f2(r.x - 2)}" y="${f2(r.y - 2)}" width="${f2(r.w + 2)}" height="${f2(r.h + 2)}" fill="none" stroke="#000" stroke-opacity="0.7" stroke-width="9" filter="url(#blur3)" transform="translate(1.5 2.2)"/>

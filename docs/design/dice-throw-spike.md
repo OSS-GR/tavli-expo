@@ -78,28 +78,28 @@ The dev screen's throw now plays in real games (`BoardThrow.tsx`, `features/dice
 
 ## Numbers
 
-| What                                        | Value                                    |
-| ------------------------------------------- | ---------------------------------------- |
-| One throw, slowest to fastest               | about 0.9 s to 1.5 s                     |
-| Wall hits on a hard throw                   | 0 to 4, the first after about 0.5–0.7 s |
-| Plan size                                   | about 70 samples, about 11 KB as JSON    |
-| Planning time (Node on a laptop)            | about 0.5 ms                             |
-| Work per frame on the UI thread             | 2 transforms, 12 face opacities          |
+| What                             | Value                                   |
+| -------------------------------- | --------------------------------------- |
+| One throw, slowest to fastest    | about 0.9 s to 1.5 s                    |
+| Wall hits on a hard throw        | 0 to 4, the first after about 0.5–0.7 s |
+| Plan size                        | about 70 samples, about 11 KB as JSON   |
+| Planning time (Node on a laptop) | about 0.5 ms                            |
+| Work per frame on the UI thread  | 2 transforms, 12 face opacities         |
 
 ## Cost to build for real
 
 About **6 to 9 days** (size L), in this order:
 
-| Step                                                                                                                                                                                    | Days  |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| Draw the thrown dice on their own canvas over the board, like `DiceRow` does now. Then the board picture does not redraw on every frame of the throw.                                  | 1     |
-| ~~Hand over at rest: the dice glide into the dice area (`boardDiceBox`), then `DiceRow` takes over (used dice, the 2 × 2 grid for a double).~~ Done in portrait (2026-10-30, `settlePlan` glides each die into its row slot). In landscape the dice row sits outside the board canvas, so the dice still appear there without the glide. | — |
-| ~~The swipe on the game board when it is your roll. The board pan moves checkers; before the roll there is nothing to move, so a swipe can throw. Keep tap-to-roll and the Roll button.~~ Done (2026-10-30, with the throw itself, see "In the game"). | — |
-| The other player's throw (bot, pass-and-play, online): a fixed throw from the far wall (`buttonThrow`). The bot throws from the near wall since 2026-10-30; the far wall and online remain. | 0.5 |
-| Online games: the dice come from the server state (see below).                                                                                                                          | 0.5–1 |
-| A wooden rattle sound per theme, louder for a harder hit (the feedback port has no volume yet).                                                                                         | 0.5–1 |
-| Look: a squash at each face change so the roll reads as 3D, not as a flicker. Tune on phones.                                                                                           | 1     |
-| A setting to turn the throw off, and checks on a low-end Android phone.                                                                                                                 | 1     |
+| Step                                                                                                                                                                                                                                                                                                                                     | Days  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| Draw the thrown dice on their own canvas over the board, like `DiceRow` does now. Then the board picture does not redraw on every frame of the throw.                                                                                                                                                                                    | 1     |
+| ~~Hand over at rest: the dice glide into the dice area (`boardDiceBox`), then `DiceRow` takes over (used dice, the 2 × 2 grid for a double).~~ Done in portrait (2026-10-30, `settlePlan` glides each die into its row slot). In landscape the dice row sits outside the board canvas, so the dice still appear there without the glide. | —     |
+| ~~The swipe on the game board when it is your roll. The board pan moves checkers; before the roll there is nothing to move, so a swipe can throw. Keep tap-to-roll and the Roll button.~~ Done (2026-10-30, with the throw itself, see "In the game").                                                                                   | —     |
+| The other player's throw (bot, pass-and-play, online): a fixed throw from the far wall (`buttonThrow`). The bot throws from the near wall since 2026-10-30; the far wall and online remain.                                                                                                                                              | 0.5   |
+| Online games: the dice come from the server state (see below).                                                                                                                                                                                                                                                                           | 0.5–1 |
+| A wooden rattle sound per theme, louder for a harder hit (the feedback port has no volume yet).                                                                                                                                                                                                                                          | 0.5–1 |
+| Look: a squash at each face change so the roll reads as 3D, not as a flicker. Tune on phones.                                                                                                                                                                                                                                            | 1     |
+| A setting to turn the throw off, and checks on a low-end Android phone.                                                                                                                                                                                                                                                                  | 1     |
 
 The pure parts (`throwPath.ts`, `throwField.ts`) and their tests can stay as they are.
 
@@ -139,3 +139,36 @@ The pure parts (`throwPath.ts`, `throwField.ts`) and their tests can stay as the
 1. Owner: try `/dev/board` on a phone, and on a cheap Android phone if you can. Say yes or no to the look.
 2. If yes: open one issue (size L) for the steps in the cost table, local and bot games first, online after.
 3. Keep a setting to turn the throw off. Keep the Roll button and tap-to-roll as they are.
+
+## 3D dice prototype
+
+A prototype, on the dev board only (Dev → Board → Dice: **3D dice**). The
+path is the same `planThrow`; only the die's turn and its drawing change.
+
+- `dieOrientation.ts` (`spinPlan`): one quaternion per sample. The die rolls
+  about the axis at right angles to its path (a quarter turn per `faceEvery`
+  die sizes) and keeps the plan's spin in the plane. Over the last part of
+  the throw (`landShare`) it turns flat, with its top square at the theme
+  tilt. Then the faces get their numbers (`numberFaces`, a real die: opposite
+  faces add up to 7), so the rolled value is on top. Pure and deterministic.
+- `cubeView.ts`: what the turned cube looks like from straight above: its
+  outline and one 2D matrix per face. A flat face maps with one affine
+  matrix, so the 2D face and pips are reused as they are.
+- `CubeDie.tsx` (played by Reanimated) and `CubeDieArt.tsx` (still, for the
+  headless shots): the vector renderer. `ThrownDie3D` takes any
+  `DieRenderer`, which gets only the turn and the numbers. A sprite renderer
+  (Blender frames of the die from many turns, the nearest one picked from
+  the turn) can take its place with no change to the plan.
+- Preview: `tools/screenshots/dice3d.shot.tsx` writes `throw3d-strip.png`
+  and `throw3d.gif` here.
+
+### Carved Walnut and the sprite renderer (2026-11-30)
+
+The owner asked for a board that matches the shaded 3D dice. Two parts:
+
+- **Carved Walnut** (`packages/themes/carved-walnut`), a board theme rendered in Blender by `packages/themes/tools/carved-walnut/build_board.py`. The script builds a 3D walnut box from the shared geometry (two hinged halves, each 36 pt tall like a real tavli box, with fields 25 pt deep and trays 21 pt deep, rounded outer corners with a worn, lighter edge, brass hinges, clasps and corner caps) and renders two passes per layout: the board, and the frame's shadow on the fields (a shadow catcher), which the app draws over the points. Under that shadow go Walnut Kafeneio's field grime, rubs and scratches (`fieldWear` in its design.mjs, drawn by `field_wear.mjs`). It is a fourth board in Settings → Board; it is not the default.
+- **The sprite renderer** (`SpriteDie.tsx`, `SpriteDieArt.tsx`, `spriteView.ts`), used on Carved Walnut. `build_dice.py` renders 73 blank die bodies in Blender into one atlas (`apps/mobile/assets/dice/carved-walnut.webp`, 143 KB). A blank cube looks the same after any of its 48 turns and mirrors, and the light comes straight down the view, so one sprite per view direction in a 48th of the sphere (4° apart) covers every turn: `pickSprite` finds the nearest one and the 2D turn or mirror that draws it. The pips stay vector, drawn on each face that looks up, so one sheet covers every number. Other boards keep the vector cube (`dieRendererFor`).
+
+Preview: `pnpm --filter @tavli/mobile screenshots` writes `dice-throw/throw3d-sprite-strip.png` and `throw3d-sprite.gif`.
+
+Open points: the light on the board comes from the top left, so a mirrored classic board (Home board on the left) has its shadows on the other side; the sprite bodies have no light from the side, so the faces of a tumbling die are all equally bright.

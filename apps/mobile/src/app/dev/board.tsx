@@ -25,7 +25,7 @@ import { StaticBoard } from '@/features/board/StaticBoard';
 import { DiceThrowBoard } from '@/features/dice-throw/DiceThrowBoard';
 import { createLocalRng } from '@/services';
 
-type DiceMode = 'off' | 'throw';
+type DiceMode = 'off' | 'throw' | 'throw3d';
 
 export default function DevBoardRoute() {
   const { t } = useTranslation();
@@ -73,6 +73,7 @@ export default function DevBoardRoute() {
         options={[
           { value: 'off', label: t('dev.board.diceOff') },
           { value: 'throw', label: t('dev.board.diceThrow') },
+          { value: 'throw3d', label: t('dev.board.diceThrow3d') },
         ]}
       />
     </View>
@@ -81,9 +82,16 @@ export default function DevBoardRoute() {
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: true, title: t('dev.board.title') }} />
-      {dice === 'throw' ? (
+      {dice !== 'off' ? (
         // The controls go inside the throw view: a swipe that starts on them throws too.
-        <DiceThrowBoard testID="dev-throw" board={board} view={view} marks={marks} rng={rng}>
+        <DiceThrowBoard
+          key={dice}
+          testID="dev-throw"
+          board={board}
+          view={view}
+          marks={marks}
+          rng={rng}
+          dice3d={dice === 'throw3d'}>
           {controls}
         </DiceThrowBoard>
       ) : (

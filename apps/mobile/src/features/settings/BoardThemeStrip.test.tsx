@@ -49,7 +49,7 @@ describe('Settings → Board & look → Board', () => {
 
     expect(screen.getByRole('header', { name: 'Board' })).toBeOnTheScreen();
     expect(within(screen.getByTestId('settings-board-theme')).getAllByRole('radio')).toHaveLength(
-      3,
+      4,
     );
     // The app colors below name the same themes (#528), so look in the strip.
     const strip = () => within(screen.getByTestId('settings-board-theme'));

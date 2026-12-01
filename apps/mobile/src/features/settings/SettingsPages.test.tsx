@@ -274,6 +274,7 @@ describe('Settings → Board & look', () => {
       'Walnut Kafeneio',
       'Olive Inlay',
       'Kafeneio Night',
+      'Carved Walnut',
     ]);
     expect(list.getByRole('radio', { name: 'Match the board' })).toBeChecked();
   });

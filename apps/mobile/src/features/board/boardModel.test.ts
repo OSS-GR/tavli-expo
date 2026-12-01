@@ -138,7 +138,7 @@ describe('layoutBoard', () => {
     expect(picture.badges).toEqual([expect.objectContaining({ key: 'p6', count: 7 })]);
     const bar = picture.checkers.filter((c) => c.key.startsWith('bar:player'));
     expect(bar).toHaveLength(1);
-    expect(bar[0]!.r).toBeLessThan(picture.checkers[0]!.r);
+    expect(bar[0]!.r).toBeCloseTo(picture.checkers[0]!.r, 6); // as big as the others
     expect(picture.trays).toEqual([
       expect.objectContaining({ owner: 'black', side: 'opponent', rects: expect.any(Array) }),
     ]);

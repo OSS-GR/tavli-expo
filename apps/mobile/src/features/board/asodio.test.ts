@@ -248,7 +248,7 @@ describe('entering by tap', () => {
     const barTop = stackGeometry(geo, { kind: 'bar', side: 'player' }, 15);
     expect(flight!.from).toMatchObject(barTop.centers[barTop.centers.length - 1]!);
     // Bar checkers are smaller: the checker grows on its way in.
-    expect(flight!.fromR).toBeLessThan(flight!.toR);
+    expect(flight!.fromR).toBeCloseTo(flight!.toR, 6); // bar checkers are full size
     const spot = stackGeometry(geo, { kind: 'point', index: 24 }, 1).centers[0]!;
     expect(flight!.to).toMatchObject(spot);
     const [back] = moveFlights(geo, WHITE, 'white', move, after, before, { id: 'u', undo: true });

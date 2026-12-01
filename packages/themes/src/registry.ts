@@ -4,6 +4,7 @@
  * To add a theme, import its `theme.json` here and add it to `BUNDLED`.
  */
 
+import carvedWalnut from '../carved-walnut/theme.json';
 import kafeneioNight from '../kafeneio-night/theme.json';
 import oliveInlay from '../olive-inlay/theme.json';
 import walnutKafeneio from '../walnut-kafeneio/theme.json';
@@ -15,6 +16,7 @@ const BUNDLED: Readonly<Record<string, unknown>> = {
   'walnut-kafeneio': walnutKafeneio,
   'olive-inlay': oliveInlay,
   'kafeneio-night': kafeneioNight,
+  'carved-walnut': carvedWalnut,
 };
 
 /** The theme a new install uses. */
