@@ -2,16 +2,18 @@
  * The 3D board view (a try-out): an expo-gl surface that `Board3D` draws on.
  * A pan and a tap race, like on the game board (#174):
  *
- * - A pan that starts on a checker picks it up and moves it (`sandboxMove`:
- *   no turns). A pan that starts anywhere else is a swipe: it throws the dice
- *   the game's way (`swipeToThrow`: in from the wall nearest the touch, as
- *   fast as the finger).
- * - A tap throws from the player's wall, at the point under the tap (`tapThrow`).
+ * - A pan that starts on a checker the screen lets move (`BoardTouch`)
+ *   picks it up and moves it: the sandbox's rule or the game's. A pan that
+ *   starts anywhere else is a swipe: it throws the dice the game's way
+ *   (`swipeToThrow`: in from the wall nearest the touch, as fast as the
+ *   finger), when the screen allows a throw.
+ * - A tap goes to the screen first (select a checker, pick a target); if it
+ *   does nothing there, it throws from the player's wall (`tapThrow`).
  *
  * The values come first (the screen rolls them); the throw lands on them.
  */
 import type { BoardState, PlayerId } from '@tavli/engine';
-import { getLayout, getTheme } from '@tavli/themes';
+import { getTheme } from '@tavli/themes';
 import { Asset } from 'expo-asset';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -30,15 +32,22 @@ import { StyleSheet } from 'react-native-unistyles';
 import * as THREE from 'three';
 
 import { countIn, layoutBoard, topCheckerKey, type BoardView } from '@/features/board/boardModel';
-import { fitBoard, hitAreas, hitTest, type Slot } from '@/features/board/geometry';
+import { hitAreas, hitTest, type Slot } from '@/features/board/geometry';
 import { BOARD_GESTURES } from '@/features/board/interaction';
 import { swipeToThrow, tapThrow, type ThrowStart } from '@/features/dice-throw/throwPath';
-import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
+import { createGameFeedback } from '@/features/feedback/feedback';
 
-import { Board3D, type CameraMode, type GlContext } from './board3d';
+import {
+  Board3D,
+  type BoardMarks3D,
+  type CameraMode,
+  type GlContext,
+  type WoodFinish,
+} from './board3d';
+import { BOARD3D_GEO } from './geometry3d';
+import { loadMoveSounds } from './moveFeel';
 import { CARVED_WALNUT_MODEL } from './model';
 import { dragOrbit, pinchOrbit } from './orbit';
-import { sandboxMove } from './sandbox';
 
 const COLOR_MAP = require('../../../assets/board3d/carved-walnut-color.jpg');
 const BACKGROUND = '#2A1D14';
@@ -69,8 +78,25 @@ export interface Board3DViewProps {
    * simulator draws GL on the CPU, many seconds a frame at full quality.
    */
   lowPower: boolean;
-  onMove: (next: BoardState) => void;
+  /** The wood's sheen. */
+  finish?: WoodFinish;
+  /** What a touch does: the sandbox's rules or a real game's (`BoardTouch`). */
+  touch: BoardTouch;
+  /** The move highlights: the picked checker and where it may go. */
+  marks?: BoardMarks3D;
   testID?: string;
+}
+
+/** What touches on the board do. The screen decides: the sandbox or the game rules. */
+export interface BoardTouch {
+  /** May the top checker of `slot` (of `owner`) be picked up and dragged? */
+  canPick(slot: Slot, owner: PlayerId): boolean;
+  /** A checker picked up on `from` was let go over `to` (`null`: off the board). True if it moved. */
+  drop(from: Slot, to: Slot | null, owner: PlayerId): boolean;
+  /** A tap on `slot` (`null`: not on a point). True if the tap did something (then it does not throw). */
+  tap(slot: Slot | null): boolean;
+  /** May a swipe or a tap throw the dice now? */
+  canThrow(): boolean;
 }
 
 /** Loads the color map as an expo-gl texture (expo-gl reads the file itself). */
@@ -102,24 +128,19 @@ export function Board3DView({
   onRolled,
   onFreeView,
   lowPower,
-  onMove,
+  finish = 'satin',
+  touch,
+  marks,
   testID,
 }: Board3DViewProps) {
   const model = CARVED_WALNUT_MODEL;
-  const geo = useMemo(
-    () =>
-      fitBoard(getLayout(getTheme('carved-walnut'), 'portrait-rotated'), {
-        width: model.width,
-        height: model.height,
-      }),
-    [model],
-  );
+  const geo = BOARD3D_GEO;
   const areas = useMemo(() => hitAreas(geo), [geo]);
   const picture = useMemo(() => layoutBoard(geo, board, view), [geo, board, view]);
 
   const engine = useRef<Board3D | null>(null);
   const viewSize = useRef({ width: 1, height: 1 });
-  const latest = useRef({ board, view, picture, onMove });
+  const latest = useRef({ board, view, picture, touch });
   const drag = useRef<{ from: Slot; owner: PlayerId } | null>(null);
   /** A pan that did not start on a checker: a swipe to throw, from this board point. */
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -127,17 +148,25 @@ export function Board3DView({
   const theme = useMemo(() => getTheme('carved-walnut'), []);
   const feedback = useMemo(() => createGameFeedback({ theme }), [theme]);
   useEffect(() => {
-    loadThemeSounds(theme);
+    loadMoveSounds(theme);
   }, [theme]);
+  useEffect(() => {
+    engine.current?.setFinish(finish);
+  }, [finish]);
   const latestRoll = useRef(roll);
   useEffect(() => {
     latestRoll.current = roll;
   }, [roll]);
 
   useEffect(() => {
-    latest.current = { board, view, picture, onMove };
+    latest.current = { board, view, picture, touch };
     engine.current?.setPicture(picture);
-  }, [board, view, picture, onMove]);
+  }, [board, view, picture, touch]);
+  const latestMarks = useRef(marks);
+  useEffect(() => {
+    latestMarks.current = marks;
+    engine.current?.setMarks(marks ?? null);
+  }, [marks]);
   useEffect(() => {
     engine.current?.setCamera(camera);
   }, [camera]);
@@ -204,8 +233,10 @@ export function Board3DView({
     const b = new Board3D(gl as unknown as GlContext, model, geo, texture, BACKGROUND, lowPower);
     b.resize(viewSize.current.width, viewSize.current.height);
     b.setPicture(latest.current.picture);
+    b.setMarks(latestMarks.current ?? null);
     b.setCamera(camera, true);
     b.setSun(sun.azimuth, sun.elevation);
+    b.setFinish(finish);
     b.setSunMoving(sunPlaying);
     // A throw asked for before the scene was ready shows at rest.
     if (latestRoll.current) b.rollDice(latestRoll.current.values, null, true);
@@ -235,9 +266,10 @@ export function Board3DView({
     const key =
       slot && slot.kind !== 'tray' ? topCheckerKey(geo, slot, countIn(now, slot, v)) : null;
     const owner = key ? pic.checkers.find((c) => c.key === key)?.owner : undefined;
-    if (!slot || !key || !owner || !b.pickUp(key)) {
-      // Not on a checker: a swipe to throw the dice.
-      swipe.current = b.pointAt(x, y, b.touchHeight());
+    const t = latest.current.touch;
+    if (!slot || !key || !owner || !t.canPick(slot, owner) || !b.pickUp(key)) {
+      // Not on a checker that may move: a swipe to throw the dice.
+      if (t.canThrow()) swipe.current = b.pointAt(x, y, b.touchHeight());
       return;
     }
     drag.current = { from: slot, owner };
@@ -281,11 +313,9 @@ export function Board3DView({
     if (!b || !d) return;
     const p = b.pointAt(x, y, b.touchHeight());
     b.drop();
-    const { board: now, view: v, picture: pic } = latest.current;
+    const { picture: pic, touch: t } = latest.current;
     const to = p ? hitTest(areas, p.x, p.y) : null;
-    const next = to ? sandboxMove(now, d.from, to, d.owner, v) : null;
-    if (next) latest.current.onMove(next);
-    else b.setPicture(pic); // back to where it was
+    if (!t.drop(d.from, to, d.owner)) b.setPicture(pic); // back to where it was
   };
 
   /** A touch the system took away (a call, the notification shade) throws nothing. */
@@ -301,6 +331,8 @@ export function Board3DView({
     const b = engine.current;
     if (!b) return;
     const p = b.pointAt(x, y, b.touchHeight());
+    const t = latest.current.touch;
+    if (t.tap(p ? hitTest(areas, p.x, p.y) : null) || !t.canThrow()) return;
     const { box, dieSize } = b.throwBox();
     onThrowAsked(tapThrow(p ?? undefined, box, dieSize));
   };

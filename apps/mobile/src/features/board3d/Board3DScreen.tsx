@@ -1,46 +1,66 @@
 /**
  * Dev only: the 3D board try-out (owner, 2026-12-01). The Carved Walnut box,
  * 3D checkers and 3D dice in a real 3D engine (three.js on expo-gl) with a
- * shadow map: drag any checker to see it lift and cast its shadow live, roll
- * the dice, set the sun with the dial or let it go round, and see the board
- * alone as in a game (Full view). See docs/design/board-3d-engine.md.
+ * shadow map. Two modes:
+ *
+ * - Sandbox: drag any checker anywhere (`sandboxMove`), throw the dice.
+ * - Play: a real Portes game, both sides on this phone (`useGame3D`): roll,
+ *   tap a checker to light its moves, tap or drag it there, Undo, Confirm.
+ *
+ * Set the sun with the dial or let it go round, pick the wood's finish, look
+ * from any angle (two fingers), and see the board alone as in a game (Full
+ * view). See docs/design/board-3d-engine.md.
  */
 import { rollDice, type BoardState } from '@tavli/engine';
 import { Stack } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 
 import { ActionButton } from '@/components/ActionButton';
 import { SegmentedControl } from '@/components/settings/SegmentedControl';
+import { countIn, type BoardView } from '@/features/board/boardModel';
 import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
 import type { ThrowStart } from '@/features/dice-throw/throwPath';
 import { useAnnouncement } from '@/features/game/useAnnouncement';
 import { createLocalRng } from '@/services';
 
-import { BOARD_SUN, type CameraMode } from './board3d';
-import { Board3DView } from './Board3DView';
+import type { CameraMode, WoodFinish } from './board3d';
+import { Board3DView, type BoardTouch } from './Board3DView';
+import { landingFeel, playFeel } from './moveFeel';
+import { sandboxMove } from './sandbox';
 import { SunDial, type Sun } from './SunDial';
+import { useGame3D } from './useGame3D';
 
-const VIEW = { viewer: 'white', direction: SAMPLE_DIRECTIONS.start } as const;
+const SANDBOX_VIEW: BoardView = { viewer: 'white', direction: SAMPLE_DIRECTIONS.start };
+type Mode = 'sandbox' | 'play';
 type Quality = 'full' | 'light';
 type Roll = { key: number; values: readonly [number, number]; start: ThrowStart | null };
+
+/**
+ * The owner's pick (2026-12-01): the sun low from the bottom left, 54° up,
+ * "closer to the table". The dial's bottom left is the player's left.
+ */
+const DEFAULT_SUN: Sun = { azimuth: (3 * Math.PI) / 4, elevation: (54 * Math.PI) / 180 };
 
 /** The Portes start. `sandboxMove` makes a new board each move, so the sample stays as it is. */
 const start = (): BoardState => SAMPLE_POSITIONS.start;
 
 export function Board3DScreen() {
   const { t } = useTranslation();
+  const [mode, setMode] = useState<Mode>('play');
   const [board, setBoard] = useState<BoardState>(start);
   const [camera, setCamera] = useState<CameraMode>('top');
-  const [sun, setSun] = useState<Sun>(BOARD_SUN);
+  const [sun, setSun] = useState<Sun>(DEFAULT_SUN);
   const [playing, setPlaying] = useState(false);
   const [quality, setQuality] = useState<Quality>('full');
+  const [finish, setFinish] = useState<WoodFinish>('satin');
   const [roll, setRoll] = useState<Roll | null>(null);
   const [full, setFull] = useState(false);
   // The game's dice: the injected RNG rolls first, the throw only shows it.
   const [rng] = useState(createLocalRng);
+  const game = useGame3D(rng);
   const [rolled, setRolled] = useState<Roll | null>(null);
   useAnnouncement(
     rolled
@@ -50,31 +70,111 @@ export function Board3DScreen() {
   );
 
   const throwDice = (start: ThrowStart | null = null) => {
-    const dice = rollDice(rng);
-    setRoll((r) => ({ key: (r?.key ?? 0) + 1, values: [dice[0], dice[1]], start }));
+    const values = mode === 'play' ? game.roll() : rollDice(rng);
+    if (!values) return;
+    setRoll((r) => ({ key: (r?.key ?? 0) + 1, values: [values[0], values[1]], start }));
   };
   const rollNow = useRef(roll);
   useEffect(() => {
     rollNow.current = roll;
   }, [roll]);
-  const onRolled = useCallback((key: number) => {
-    if (rollNow.current?.key === key) setRolled(rollNow.current);
-  }, []);
+  const { rolled: gameRolled } = game;
+  const onRolled = useCallback(
+    (key: number) => {
+      if (rollNow.current?.key === key) setRolled(rollNow.current);
+      gameRolled();
+    },
+    [gameRolled],
+  );
   const onSunMoved = useCallback((s: Sun) => setSun(s), []);
   const onFreeView = useCallback(() => setCamera('free'), []);
+
+  // The sandbox: any checker anywhere, a normal landing sound.
+  const sandboxTouch = useMemo<BoardTouch>(
+    () => ({
+      canPick: () => true,
+      drop: (from, to, owner) => {
+        const next = to ? sandboxMove(board, from, to, owner, SANDBOX_VIEW) : null;
+        if (!next) return false;
+        playFeel(landingFeel(1));
+        setBoard(next);
+        return true;
+      },
+      tap: () => false,
+      canThrow: () => true,
+    }),
+    [board],
+  );
+
   const reset = () => {
-    setBoard(start());
+    if (mode === 'play') game.restart();
+    else setBoard(start());
     setRoll(null);
     setRolled(null);
   };
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setRoll(null);
+    setRolled(null);
+  };
+
+  const side = (p: 'white' | 'black') => t(`dev.board3d.sides.${p}`);
+  const status =
+    mode !== 'play'
+      ? null
+      : game.flow.phase === 'game-over'
+        ? t('dev.board3d.status.won', { side: side(game.flow.result?.winner ?? game.mover) })
+        : game.flow.phase === 'awaiting-roll'
+          ? t('dev.board3d.status.toRoll', { side: side(game.mover) })
+          : game.canConfirm
+            ? t('dev.board3d.status.toConfirm', { side: side(game.mover) })
+            : t('dev.board3d.status.toMove', { side: side(game.mover) });
+  // A finished game shows its last board.
+  const shown = mode === 'play' ? game.board : board;
+  const borneOff = mode === 'play' && countIn(shown, { kind: 'tray', side: 'player' }, game.view);
+
+  const playButtons = (
+    <>
+      {game.canConfirm ? (
+        <View style={styles.grow}>
+          <ActionButton
+            testID="board3d-confirm"
+            size="small"
+            label={t('dev.board3d.confirm')}
+            onPress={game.confirm}
+          />
+        </View>
+      ) : (
+        <View style={styles.grow}>
+          <ActionButton
+            testID="board3d-roll"
+            size="small"
+            disabled={!game.canRoll}
+            label={t('dev.board3d.roll')}
+            onPress={() => throwDice()}
+          />
+        </View>
+      )}
+      <View style={styles.grow}>
+        <ActionButton
+          testID="board3d-undo"
+          kind="secondary"
+          size="small"
+          disabled={!game.canUndo}
+          label={t('dev.board3d.undo')}
+          onPress={game.undo}
+        />
+      </View>
+    </>
+  );
 
   return (
     <View style={[styles.root, full && styles.rootFull]}>
       <Stack.Screen options={{ headerShown: !full, title: t('dev.board3d.title') }} />
       <View style={styles.board}>
         <Board3DView
-          board={board}
-          view={VIEW}
+          board={shown}
+          view={mode === 'play' ? game.view : SANDBOX_VIEW}
           camera={camera}
           sun={sun}
           sunPlaying={playing}
@@ -84,28 +184,51 @@ export function Board3DScreen() {
           onRolled={onRolled}
           onFreeView={onFreeView}
           lowPower={quality === 'light'}
-          onMove={setBoard}
+          finish={finish}
+          touch={mode === 'play' ? game.touch : sandboxTouch}
+          marks={mode === 'play' ? game.marks : undefined}
           testID="board3d"
         />
       </View>
+      {status ? (
+        <Text style={styles.status} testID="board3d-status">
+          {status}
+          {borneOff ? ` · ${t('dev.board3d.status.off', { count: borneOff })}` : ''}
+        </Text>
+      ) : null}
       {full ? (
         <View style={styles.fullBar}>
-          <View style={styles.grow}>
-            <ActionButton
-              testID="board3d-roll"
-              label={t('dev.board3d.roll')}
-              onPress={() => throwDice()}
-            />
-          </View>
+          {mode === 'play' ? (
+            playButtons
+          ) : (
+            <View style={styles.grow}>
+              <ActionButton
+                testID="board3d-roll"
+                label={t('dev.board3d.roll')}
+                onPress={() => throwDice()}
+              />
+            </View>
+          )}
           <ActionButton
             testID="board3d-exit-full"
             kind="secondary"
+            size="small"
             label={t('dev.board3d.exitFull')}
             onPress={() => setFull(false)}
           />
         </View>
       ) : (
         <View style={styles.controls}>
+          <SegmentedControl
+            testID="board3d-mode"
+            label={t('dev.board3d.mode')}
+            value={mode}
+            onChange={switchMode}
+            options={(['play', 'sandbox'] as const).map((value) => ({
+              value,
+              label: t(`dev.board3d.modes.${value}`),
+            }))}
+          />
           <SegmentedControl
             testID="board3d-camera"
             label={t('dev.board3d.camera')}
@@ -149,15 +272,29 @@ export function Board3DScreen() {
               />
             </View>
           </View>
+          <SegmentedControl
+            testID="board3d-finish"
+            label={t('dev.board3d.finish')}
+            value={finish}
+            onChange={setFinish}
+            options={(['matte', 'satin', 'gloss'] as const).map((value) => ({
+              value,
+              label: t(`dev.board3d.finishes.${value}`),
+            }))}
+          />
           <View style={styles.buttons}>
-            <View style={styles.grow}>
-              <ActionButton
-                testID="board3d-roll"
-                size="small"
-                label={t('dev.board3d.roll')}
-                onPress={() => throwDice()}
-              />
-            </View>
+            {mode === 'play' ? (
+              playButtons
+            ) : (
+              <View style={styles.grow}>
+                <ActionButton
+                  testID="board3d-roll"
+                  size="small"
+                  label={t('dev.board3d.roll')}
+                  onPress={() => throwDice()}
+                />
+              </View>
+            )}
             <View style={styles.grow}>
               <ActionButton
                 testID="board3d-full"
@@ -171,7 +308,7 @@ export function Board3DScreen() {
               <ActionButton
                 kind="secondary"
                 size="small"
-                label={t('dev.board3d.reset')}
+                label={t(mode === 'play' ? 'dev.board3d.newGame' : 'dev.board3d.reset')}
                 onPress={reset}
               />
             </View>
@@ -192,11 +329,18 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   rootFull: { paddingTop: rt.insets.top },
   board: { flex: 1 },
-  controls: { gap: 10, padding: 12 },
+  controls: { gap: 8, padding: 12 },
   sunRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sunButtons: { width: 150, gap: 8 },
   buttons: { flexDirection: 'row', gap: 8 },
   grow: { flex: 1 },
   hint: { color: theme.colors.textDim, fontSize: 14, textAlign: 'center' },
+  status: {
+    color: theme.colors.text,
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+    paddingTop: 6,
+  },
   fullBar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
 }));

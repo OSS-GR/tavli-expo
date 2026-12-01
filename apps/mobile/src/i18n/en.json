@@ -583,12 +583,37 @@
         "light": "Light"
       },
       "light": "Light",
-      "play": "Play",
-      "pause": "Pause",
+      "play": "Move sun",
+      "pause": "Stop sun",
       "roll": "Roll",
       "fullView": "Full view",
       "exitFull": "Exit",
-      "freeHint": "Two fingers: drag to turn and tilt, pinch to zoom."
+      "freeHint": "Two fingers: drag to turn and tilt, pinch to zoom.",
+      "mode": "Mode",
+      "modes": {
+        "play": "Play",
+        "sandbox": "Sandbox"
+      },
+      "finish": "Wood finish",
+      "finishes": {
+        "matte": "Matte",
+        "satin": "Satin",
+        "gloss": "Gloss"
+      },
+      "sides": {
+        "white": "White",
+        "black": "Black"
+      },
+      "status": {
+        "toRoll": "{{side}} to roll",
+        "toMove": "{{side}} to move",
+        "toConfirm": "{{side}}: confirm the turn",
+        "won": "{{side}} wins",
+        "off": "{{count}} off"
+      },
+      "confirm": "Confirm",
+      "undo": "Undo",
+      "newGame": "New game"
     },
     "online": {
       "title": "Online game (dev)",

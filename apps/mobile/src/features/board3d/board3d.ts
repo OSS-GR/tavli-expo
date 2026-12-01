@@ -37,11 +37,33 @@ import { decodePart, restHeight, type BoardModel, type PartKind } from './model'
 
 export type CameraMode = 'top' | 'tilt' | 'seat' | 'free';
 
+/**
+ * How much the wood shines (owner, 2026-12-01: a low sun "reflects really
+ * harshly"). The varnish of a real board is satin: a soft sheen, no mirror.
+ */
+export type WoodFinish = 'matte' | 'satin' | 'gloss';
+const FINISH: Record<WoodFinish, { wood: number; brass: number }> = {
+  matte: { wood: 0.92, brass: 0.55 },
+  satin: { wood: 0.74, brass: 0.42 },
+  gloss: { wood: 0.5, brass: 0.3 },
+};
+
+/** The move highlights: the picked checker, and where it may go (board points, slot kind). */
+export interface BoardMarks3D {
+  readonly selected: string | null;
+  readonly targets: readonly { x: number; y: number; kind: 'point' | 'bar' | 'tray' }[];
+}
+
 /** The sun of the board renders: from the top left, 42° up (build_board.py). */
 export const BOARD_SUN = { azimuth: Math.atan2(-0.6, -0.55), elevation: 0.73 };
 
 /** How high a picked-up checker floats above the board's top (pt). */
 const LIFT = 34;
+/** A checker that travels hops: this much height per point still to go, at most `HOP_MAX`. */
+const HOP_PER_PT = 0.22;
+const HOP_MAX = 16;
+/** How far the picked checker rises (pt). */
+const PICKED_LIFT = 10;
 /** How fast a checker eases to its place (per second; bigger is quicker). */
 const EASE = 16;
 
@@ -56,6 +78,8 @@ interface Piece {
   key: string | null;
   /** Where it eases to. */
   readonly target: THREE.Vector3;
+  /** Where it is, without the hop: it eases to `target`; the hop goes on top. */
+  readonly base: THREE.Vector3;
   /** Standing on its edge (borne off, in a tray). */
   standing: boolean;
 }
@@ -96,6 +120,11 @@ export class Board3D {
   /** Button throws alternate their slight sideways angle, as in the game. */
   private buttonTurns = 0;
   private readonly pieces: Piece[] = [];
+  private readonly wood: THREE.MeshStandardMaterial;
+  private readonly brass: THREE.MeshStandardMaterial;
+  /** Gold spots where the picked checker may go. */
+  private readonly rings: THREE.Mesh[] = [];
+  private selected: string | null = null;
   private readonly radius: number;
   private dragged: Piece | null = null;
   private readonly ray = new THREE.Raycaster();
@@ -147,9 +176,15 @@ export class Board3D {
     color.colorSpace = THREE.SRGBColorSpace;
     color.flipY = false;
     color.anisotropy = 4;
+    this.wood = new THREE.MeshStandardMaterial({ map: color, roughness: FINISH.satin.wood });
+    this.brass = new THREE.MeshStandardMaterial({
+      map: color,
+      roughness: FINISH.satin.brass,
+      metalness: 0.45,
+    });
     const materials: Record<PartKind, THREE.Material> = {
-      wood: new THREE.MeshStandardMaterial({ map: color, roughness: 0.55 }),
-      brass: new THREE.MeshStandardMaterial({ map: color, roughness: 0.32, metalness: 0.45 }),
+      wood: this.wood,
+      brass: this.brass,
       brassDark: new THREE.MeshStandardMaterial({
         color: '#4A3212',
         roughness: 0.45,
@@ -212,7 +247,14 @@ export class Board3D {
         mesh.receiveShadow = true;
         mesh.visible = false;
         this.scene.add(mesh);
-        this.pieces.push({ mesh, owner, key: null, target: new THREE.Vector3(), standing: false });
+        this.pieces.push({
+          mesh,
+          owner,
+          key: null,
+          target: new THREE.Vector3(),
+          base: new THREE.Vector3(),
+          standing: false,
+        });
       }
     }
 
@@ -336,6 +378,51 @@ export class Board3D {
       this.eye.copy(this.eyeTarget);
       this.look.copy(this.lookTarget);
     }
+  }
+
+  /** The wood's sheen (`WoodFinish`). */
+  setFinish(finish: WoodFinish) {
+    this.wood.roughness = FINISH[finish].wood;
+    this.brass.roughness = FINISH[finish].brass;
+    this.dirty = true;
+  }
+
+  /** Lights where the picked checker may go, and raises it a little. */
+  setMarks(marks: BoardMarks3D | null) {
+    this.selected = marks?.selected ?? null;
+    const targets = marks?.targets ?? [];
+    while (this.rings.length < targets.length) {
+      const ring = new THREE.Mesh(
+        // A soft gold spot the size of a checker, with a brighter rim.
+        new THREE.CircleGeometry(this.radius * 0.95, 48),
+        new THREE.MeshBasicMaterial({
+          color: '#F2C866',
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(this.radius * 0.8, this.radius * 0.98, 48),
+        new THREE.MeshBasicMaterial({
+          color: '#FFE19A',
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+        }),
+      );
+      rim.position.z = 0.05;
+      ring.add(rim);
+      this.rings.push(ring);
+      this.scene.add(ring);
+    }
+    this.rings.forEach((ring, i) => {
+      const t = targets[i];
+      ring.visible = t !== undefined;
+      if (t) ring.position.set(t.x, restHeight(this.model, t.kind) + 0.6, t.y);
+    });
+    this.dirty = true;
   }
 
   setSunMoving(moving: boolean) {
@@ -469,7 +556,10 @@ export class Board3D {
       p.standing = place.standing;
       const y = restHeight(this.model, slotKindOf(p.key!)) + (place.standing ? this.radius : 0);
       p.target.set(place.x, y, place.y);
-      if (wasHidden) p.mesh.position.copy(p.target);
+      if (wasHidden) {
+        p.base.copy(p.target);
+        p.mesh.position.copy(p.target);
+      }
     }
   }
 
@@ -522,12 +612,19 @@ export class Board3D {
     let moving = this.dirty || this.sunMoving || this.dragged !== null;
     for (const p of this.pieces) {
       if (!p.mesh.visible) continue;
-      p.mesh.position.lerp(p.target, p === this.dragged ? Math.min(1, k * 1.6) : k);
+      p.base.lerp(p.target, p === this.dragged ? Math.min(1, k * 1.6) : k);
+      // A checker that travels hops along the way (not the one under the finger).
+      const away = Math.hypot(p.target.x - p.base.x, p.target.z - p.base.z);
+      const hop = p === this.dragged ? 0 : Math.min(HOP_MAX, away * HOP_PER_PT);
+      // The picked checker rises a little, so the eye finds it.
+      const raised =
+        p.key !== null && p.key === this.selected && p !== this.dragged ? PICKED_LIFT : 0;
+      p.mesh.position.set(p.base.x, p.base.y + hop + raised, p.base.z);
       const lifted = p === this.dragged ? 1.08 : 1;
       const s = p.mesh.scale.x + (lifted - p.mesh.scale.x) * k;
       p.mesh.scale.setScalar(s);
       p.mesh.rotation.z = p.standing ? Math.PI / 2 : 0;
-      if (p.mesh.position.distanceToSquared(p.target) > 0.01 || Math.abs(s - lifted) > 0.001) {
+      if (p.base.distanceToSquared(p.target) > 0.01 || Math.abs(s - lifted) > 0.001) {
         moving = true;
       }
     }

@@ -16,7 +16,22 @@ Open it in a development build: `tavlaki://dev/board3d`.
   game's points and the field wear laid in. The engine lights it; the frame shades the fields live.
 - **Checkers:** turned in the engine from the same profile as the Blender checkers
   (`checkerProfile.ts`), bone and ebony. Borne-off checkers stand on their edge in the trays.
-- **Touch:** drag any top checker. It lifts 34 pt and grows a little; its shadow falls on the board
+- **Play** (the default mode): a real Portes game, both sides on one phone (`useGame3D.ts`). The
+  engine's rules play it (`applyGameAction`); what may move and where is the game board's own
+  `buildSources`, with the one-checker "2+3" targets (`flowPaths`). Roll, tap a checker that may
+  move (it rises and gold spots light its targets), then tap a target or drag it there; Undo and
+  Confirm as in the game. **Sandbox** keeps the free drag below.
+- **Move sounds** (`moveFeel.ts`): one checker moving one step lands with the theme's tap; two steps
+  land firmer (`checker-firm`, medium haptic); three or four (a double with one checker) land heavy
+  (`checker-heavy`, a double knock, heavy haptic). On the way it hops and taps once on each stop
+  (`checker-tap`). The sounds are Carved Walnut's own takes, made by
+  `packages/themes/tools/carved-walnut/make_move_sounds.sh`. The sound player keeps only the last
+  bank it loaded, so `loadMoveSounds` loads the theme's sounds and these together.
+- **Light and finish:** the sun starts where the owner liked it (low from the bottom left, 54°). A
+  low sun shone harshly on the wood: a smooth, half-metal surface gives a sharp highlight at grazing
+  light. **Wood finish** sets the roughness: Matte, Satin (the default, like a real varnished
+  board) or Gloss.
+- **Sandbox touch:** drag any top checker. It lifts 34 pt and grows a little; its shadow falls on the board
   and over other checkers, live. A drop moves it by `sandboxMove` (no turns or dice: any point that
   is empty, yours or has one opposing checker, a hit goes to the bar; your own tray bears off).
 - **Dice:** real 3D dice (`dice3d.ts`, the Carved Walnut die style), not the Blender sprites (those
