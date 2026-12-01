@@ -1,0 +1,61 @@
+# A 3D engine for the board: the try-out
+
+The owner asked (2026-12-01) for the board drawn by a real 3D engine with
+shadow maps, in the Carved Walnut look, to try on a phone. This is that
+try-out. It is a dev screen only: the game still draws the board with Skia.
+
+Open it in a development build: `tavlaki://dev/board3d`.
+
+## What it is
+
+- **Engine:** three.js (0.180) on an `expo-gl` surface. One sun (the board's: top left, 42° up) with a
+  2048 px shadow map (soft PCF), a warm room light, AgX tone mapping.
+- **Board:** the Carved Walnut model from Blender (`export_3d.py`): 39 parts, about 4,700 vertices,
+  126 KB of base64 arrays in `carvedWalnutModel.json`. Its color comes from one top-down map with no
+  light in it (`assets/board3d/carved-walnut-color.jpg`, 311 KB): bake_maps.py's albedo with the
+  game's points and the field wear laid in. The engine lights it; the frame shades the fields live.
+- **Checkers:** turned in the engine from the same profile as the Blender checkers
+  (`checkerProfile.ts`), bone and ebony. Borne-off checkers stand on their edge in the trays.
+- **Touch:** drag any top checker. It lifts 34 pt and grows a little; its shadow falls on the board
+  and over other checkers, live. A drop moves it by `sandboxMove` (no turns or dice: any point that
+  is empty, yours or has one opposing checker, a hit goes to the bar; your own tray bears off).
+- **Views:** Top (orthographic, the game board's frame), Tilted, Seated. **Sun → Moving** takes the
+  sun around the board, to show the shadows are cast live.
+- **Web:** `Board3DScreen.web.tsx` says it is phones only, so three.js stays out of the web build.
+
+## How it is built
+
+| Part                         | File                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| Model export (Blender)       | `packages/themes/tools/carved-walnut/export_3d.py` (after `bake_maps.py --only portrait-rotated`, `field_wear.mjs`, the `introEnd` screenshot) |
+| Model decode, rest heights   | `apps/mobile/src/features/board3d/model.ts`                                           |
+| Scene, light, drag, cameras  | `apps/mobile/src/features/board3d/board3d.ts` (`Board3D`)                            |
+| View and touch               | `apps/mobile/src/features/board3d/Board3DView.tsx`                                   |
+| Screen and route             | `Board3DScreen.tsx`, `apps/mobile/src/app/dev/board3d.tsx`                           |
+| Tests (pure parts)           | `board3dParts.test.ts`                                                               |
+
+expo-gl notes:
+
+- three uploads a texture's image through browser APIs that React Native lacks. The color map is an
+  Expo asset handed to three as a "data texture", so three passes it to `texImage2D` as it is, and
+  expo-gl reads the file.
+- expo-gl logs every `pixelStorei` setting it does not know, and three sets several; `Board3D` keeps
+  only the two expo-gl has.
+
+## Compared with the Skia board
+
+|                    | Skia board (today)                         | 3D engine (this try-out)                               |
+| ------------------ | ------------------------------------------ | ------------------------------------------------------ |
+| Shadows            | Baked in images; checker shadows painted   | Cast live by one light, onto everything                |
+| Views              | Straight down only                         | Any camera                                             |
+| Size               | Board images about 2.2 MB per theme        | three.js about 0.7 MB of JS; one model and color map   |
+| Battery            | Draws only when something changes          | Draws every frame (could draw only on change)          |
+| Game features      | All (hints, move list, flights, tutorial)  | None yet: a sandbox                                    |
+| Web                | Yes                                        | Not in this try-out                                    |
+
+## Open
+
+- Not timed on a phone yet; it draws every frame.
+- One layout (portrait); no dice yet; no count badges for stacks over 5.
+- Moving it into the game means the game's touch, flights, hints and screen-reader move list on top
+  of `Board3D`, behind a setting. That is the real cost, and a decision for the owner after trying it.

@@ -1,0 +1,384 @@
+/**
+ * The 3D board (a try-out): three.js on an expo-gl context. The Carved Walnut
+ * model (`model.ts`) and 3D checkers (`checkerProfile.ts`) are lit by one sun
+ * that casts real shadows (a shadow map), so the frame shades the fields and
+ * a lifted checker throws a shadow that moves with it, across the board and
+ * over other checkers.
+ *
+ * Imperative on purpose: `Board3DView` makes one, feeds it touches and the
+ * board picture, and calls `frame()` from its render loop.
+ */
+import type { PlayerId } from '@tavli/engine';
+import * as THREE from 'three';
+
+import type { BoardPicture } from '@/features/board/boardModel';
+import type { BoardGeometry } from '@/features/board/geometry';
+
+import { CHECKER_THICKNESS, checkerProfile } from './checkerProfile';
+import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
+
+export type CameraMode = 'top' | 'tilt' | 'seat';
+
+/** The sun of the board renders: from the top left, 42° up (build_board.py). */
+export const BOARD_SUN = { azimuth: Math.atan2(-0.6, -0.55), elevation: 0.73 };
+
+/** How high a picked-up checker floats above the board's top (pt). */
+const LIFT = 34;
+/** How fast a checker eases to its place (per second; bigger is quicker). */
+const EASE = 16;
+
+/** The gl context of expo-gl, as far as this file needs it. */
+export interface GlContext extends WebGL2RenderingContext {
+  endFrameEXP(): void;
+}
+
+interface Piece {
+  readonly mesh: THREE.Mesh;
+  readonly owner: PlayerId;
+  key: string | null;
+  /** Where it eases to. */
+  readonly target: THREE.Vector3;
+  /** Standing on its edge (borne off, in a tray). */
+  standing: boolean;
+}
+
+function slotKindOf(key: string): 'point' | 'bar' | 'tray' {
+  if (key.startsWith('bar')) return 'bar';
+  if (key.startsWith('tray')) return 'tray';
+  return 'point';
+}
+
+/** expo-gl logs every `pixelStorei` it does not know; three sets several. Keep the two it has. */
+function quietPixelStore(gl: GlContext) {
+  const own = gl.pixelStorei.bind(gl);
+  gl.pixelStorei = (pname: number, param: number | boolean) => {
+    if (pname === gl.UNPACK_FLIP_Y_WEBGL || pname === gl.UNPACK_ALIGNMENT)
+      own(pname, param as number);
+  };
+}
+
+export class Board3D {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  private readonly top: THREE.OrthographicCamera;
+  private readonly persp: THREE.PerspectiveCamera;
+  private mode: CameraMode = 'top';
+  private readonly sun: THREE.DirectionalLight;
+  private sunAngle = BOARD_SUN.azimuth;
+  private sunMoving = false;
+  private readonly pieces: Piece[] = [];
+  private readonly radius: number;
+  private dragged: Piece | null = null;
+  private readonly ray = new THREE.Raycaster();
+  private size = { width: 1, height: 1 };
+  private last = 0;
+  /** The camera place that perspective modes ease to. */
+  private readonly eye = new THREE.Vector3();
+  private readonly look = new THREE.Vector3();
+  private readonly eyeTarget = new THREE.Vector3();
+  private readonly lookTarget = new THREE.Vector3();
+
+  constructor(
+    private readonly gl: GlContext,
+    private readonly model: BoardModel,
+    private readonly geo: BoardGeometry,
+    color: THREE.Texture,
+    background: string,
+  ) {
+    quietPixelStore(gl);
+    const width = gl.drawingBufferWidth;
+    const height = gl.drawingBufferHeight;
+    const canvas = {
+      width,
+      height,
+      style: {},
+      clientHeight: height,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getContext: () => gl,
+    } as unknown as HTMLCanvasElement;
+    this.renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.renderer.setClearColor(background);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const { width: W, height: H } = model;
+    this.radius = geo.layout.checker.radius * geo.width;
+
+    // The board: every part takes its color from the top-down map.
+    color.colorSpace = THREE.SRGBColorSpace;
+    color.flipY = false;
+    color.anisotropy = 4;
+    const materials: Record<PartKind, THREE.Material> = {
+      wood: new THREE.MeshStandardMaterial({ map: color, roughness: 0.55 }),
+      brass: new THREE.MeshStandardMaterial({ map: color, roughness: 0.32, metalness: 0.45 }),
+      brassDark: new THREE.MeshStandardMaterial({
+        color: '#4A3212',
+        roughness: 0.45,
+        metalness: 0.6,
+      }),
+    };
+    for (const part of model.parts) {
+      const d = decodePart(part);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(d.positions, 3));
+      geometry.setAttribute('normal', new THREE.BufferAttribute(d.normals, 3));
+      geometry.setAttribute('uv', new THREE.BufferAttribute(d.uvs, 2));
+      geometry.setIndex(new THREE.BufferAttribute(d.indices, 1));
+      const mesh = new THREE.Mesh(geometry, materials[d.kind]);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+    }
+    // The table under it, so the box casts its shadow somewhere.
+    const table = new THREE.Mesh(
+      new THREE.PlaneGeometry(W * 6, H * 6),
+      new THREE.MeshStandardMaterial({ color: '#2A1D14', roughness: 0.9 }),
+    );
+    table.rotation.x = -Math.PI / 2;
+    table.position.set(W / 2, 0, H / 2);
+    table.receiveShadow = true;
+    this.scene.add(table);
+
+    // Checkers: a turned profile, bone and ebony.
+    const r = this.radius;
+    const lathe = new THREE.LatheGeometry(
+      checkerProfile()
+        .reverse()
+        .map(([x, y]) => new THREE.Vector2(x * r, y * r)),
+      64,
+    );
+    const looks: Record<PlayerId, THREE.Material> = {
+      white: new THREE.MeshPhysicalMaterial({
+        color: '#E9DEC4',
+        roughness: 0.32,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.2,
+      }),
+      black: new THREE.MeshPhysicalMaterial({
+        color: '#1E1916',
+        roughness: 0.34,
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.2,
+      }),
+    };
+    for (const owner of ['white', 'black'] as const) {
+      for (let i = 0; i < 15; i += 1) {
+        const mesh = new THREE.Mesh(lathe, looks[owner]);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.visible = false;
+        this.scene.add(mesh);
+        this.pieces.push({ mesh, owner, key: null, target: new THREE.Vector3(), standing: false });
+      }
+    }
+
+    // Light: the board's sun, and a warm room light so shadows stay brown.
+    this.scene.add(new THREE.HemisphereLight('#E8D2B0', '#3A281A', 1.1));
+    this.sun = new THREE.DirectionalLight('#FFEBD0', 3.2);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const reach = Math.max(W, H) * 0.75;
+    const cam = this.sun.shadow.camera;
+    cam.left = -reach;
+    cam.right = reach;
+    cam.top = reach;
+    cam.bottom = -reach;
+    cam.near = 1;
+    cam.far = 4000;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.6;
+    this.sun.target.position.set(W / 2, 0, H / 2);
+    this.scene.add(this.sun, this.sun.target);
+    this.placeSun();
+
+    this.top = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000);
+    this.persp = new THREE.PerspectiveCamera(38, 1, 1, 8000);
+    this.resize(width, height);
+    this.setCamera('top', true);
+  }
+
+  private placeSun() {
+    const { width: W, height: H } = this.model;
+    const e = BOARD_SUN.elevation;
+    const a = this.sunAngle;
+    const d = 1600;
+    // Azimuth in the table's plane: x right, z toward the player.
+    this.sun.position.set(
+      W / 2 + Math.cos(a) * Math.cos(e) * d,
+      Math.sin(e) * d,
+      H / 2 + Math.sin(a) * Math.cos(e) * d,
+    );
+  }
+
+  resize(width: number, height: number) {
+    this.size = { width, height };
+    const { width: W, height: H } = this.model;
+    const aspect = width / height;
+    const margin = 6;
+    let halfW = W / 2 + margin;
+    let halfH = halfW / aspect;
+    if (halfH < H / 2 + margin) {
+      halfH = H / 2 + margin;
+      halfW = halfH * aspect;
+    }
+    Object.assign(this.top, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
+    this.top.position.set(W / 2, 1500, H / 2);
+    this.top.up.set(0, 0, -1);
+    this.top.lookAt(W / 2, 0, H / 2);
+    this.top.updateProjectionMatrix();
+    this.persp.aspect = aspect;
+    this.persp.updateProjectionMatrix();
+  }
+
+  /** Straight down (like the game board), tilted, or from the chair. */
+  setCamera(mode: CameraMode, now = false) {
+    this.mode = mode;
+    const { width: W, height: H } = this.model;
+    if (mode === 'tilt') {
+      this.eyeTarget.set(W / 2, 980, H / 2 + 620);
+      this.lookTarget.set(W / 2, 0, H / 2 + 30);
+    } else if (mode === 'seat') {
+      this.eyeTarget.set(W / 2, 520, H + 470);
+      this.lookTarget.set(W / 2, 0, H * 0.46);
+    }
+    if (now || mode === 'top') {
+      this.eye.copy(this.eyeTarget);
+      this.look.copy(this.lookTarget);
+    }
+  }
+
+  setSunMoving(moving: boolean) {
+    this.sunMoving = moving;
+    if (!moving) {
+      this.sunAngle = BOARD_SUN.azimuth;
+      this.placeSun();
+    }
+  }
+
+  private get camera(): THREE.Camera {
+    return this.mode === 'top' ? this.top : this.persp;
+  }
+
+  /** Places the checkers of `picture` (laid out on `geo`, in layout pt). */
+  setPicture(picture: BoardPicture) {
+    const wanted = new Map<string, { x: number; y: number; standing: boolean; owner: PlayerId }>();
+    for (const c of picture.checkers) {
+      wanted.set(c.key, { x: c.x, y: c.y, standing: false, owner: c.owner });
+    }
+    for (const tray of picture.trays) {
+      tray.rects.forEach((rect, i) => {
+        wanted.set(`${tray.key}:${i}`, {
+          x: rect.x + rect.width / 2,
+          y: rect.y + rect.height / 2,
+          standing: true,
+          owner: tray.owner,
+        });
+      });
+    }
+    // Keep each piece on its key; the rest take the keys left over.
+    const free: Piece[] = [];
+    for (const p of this.pieces) {
+      if (p.key !== null && wanted.get(p.key)?.owner === p.owner) continue;
+      p.key = null;
+      free.push(p);
+    }
+    const taken = new Set(this.pieces.map((p) => p.key));
+    for (const [key, place] of wanted) {
+      if (taken.has(key)) continue;
+      const i = free.findIndex((p) => p.owner === place.owner);
+      if (i < 0) continue;
+      const [p] = free.splice(i, 1);
+      p!.key = key;
+    }
+    for (const p of this.pieces) {
+      const place = p.key === null ? undefined : wanted.get(p.key);
+      if (!place) {
+        p.mesh.visible = false;
+        continue;
+      }
+      const wasHidden = !p.mesh.visible;
+      p.mesh.visible = true;
+      p.standing = place.standing;
+      const y = restHeight(this.model, slotKindOf(p.key!)) + (place.standing ? this.radius : 0);
+      p.target.set(place.x, y, place.y);
+      if (wasHidden) p.mesh.position.copy(p.target);
+    }
+  }
+
+  /** The board point (layout pt) under a touch on the view, on the plane at `height`. */
+  pointAt(x: number, y: number, height: number): { x: number; y: number } | null {
+    const ndc = new THREE.Vector2((x / this.size.width) * 2 - 1, -(y / this.size.height) * 2 + 1);
+    this.ray.setFromCamera(ndc, this.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -height);
+    const hit = new THREE.Vector3();
+    if (!this.ray.ray.intersectPlane(plane, hit)) return null;
+    return { x: hit.x, y: hit.z };
+  }
+
+  /** Picks up the piece with `key`; it lifts and follows the finger. */
+  pickUp(key: string): boolean {
+    const p = this.pieces.find((q) => q.key === key && q.mesh.visible);
+    if (!p) return false;
+    this.dragged = p;
+    return true;
+  }
+
+  /** Moves the picked-up piece over the board point (layout pt). */
+  dragTo(point: { x: number; y: number }) {
+    if (!this.dragged) return;
+    this.dragged.target.set(point.x, this.model.top + LIFT, point.y);
+  }
+
+  /** Lets the piece go; the next `setPicture` puts it in its place. */
+  drop() {
+    this.dragged = null;
+  }
+
+  /** The height a touch should be read at: the lifted piece's, or the field floor. */
+  touchHeight(): number {
+    return this.dragged ? this.model.top + LIFT : restHeight(this.model, 'point');
+  }
+
+  /** One frame: ease the pieces, the camera and the sun; draw. */
+  frame(time: number) {
+    const dt = this.last === 0 ? 0 : Math.min((time - this.last) / 1000, 0.1);
+    this.last = time;
+    const k = 1 - Math.exp(-EASE * dt);
+    for (const p of this.pieces) {
+      if (!p.mesh.visible) continue;
+      p.mesh.position.lerp(p.target, p === this.dragged ? Math.min(1, k * 1.6) : k);
+      const lifted = p === this.dragged ? 1.08 : 1;
+      const s = p.mesh.scale.x + (lifted - p.mesh.scale.x) * k;
+      p.mesh.scale.setScalar(s);
+      p.mesh.rotation.z = p.standing ? Math.PI / 2 : 0;
+    }
+    if (this.mode !== 'top') {
+      this.eye.lerp(this.eyeTarget, 1 - Math.exp(-4 * dt));
+      this.look.lerp(this.lookTarget, 1 - Math.exp(-4 * dt));
+      this.persp.position.copy(this.eye);
+      this.persp.up.set(0, 1, 0);
+      this.persp.lookAt(this.look);
+    }
+    if (this.sunMoving) {
+      this.sunAngle += dt * 0.45;
+      this.placeSun();
+    }
+    this.renderer.render(this.scene, this.camera);
+    this.gl.endFrameEXP();
+  }
+
+  dispose() {
+    this.renderer.dispose();
+  }
+}
+
+/** The checker's height in pt, for callers that place things on top of one. */
+export function checkerHeight(geo: BoardGeometry): number {
+  return geo.layout.checker.radius * geo.width * CHECKER_THICKNESS;
+}

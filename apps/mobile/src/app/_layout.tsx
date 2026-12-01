@@ -105,6 +105,8 @@ function RootStack() {
           <Stack.Screen name="game/[id]/match-end" />
           <Stack.Screen name="game/[id]/review" options={{ headerShown: true }} />
           <Stack.Screen name="dev/board" />
+          {/* The 3D board try-out (three.js, a shadow map): drag a checker, turn the view. */}
+          <Stack.Screen name="dev/board3d" options={{ gestureEnabled: false }} />
           <Stack.Screen name="dev/online" />
           {/* A match that is a race, for Fast forward and the Maestro flows. */}
           <Stack.Screen name="dev/race" />

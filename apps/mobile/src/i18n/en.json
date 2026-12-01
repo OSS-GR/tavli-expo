@@ -566,6 +566,22 @@
         "boardLabel": "Board. Swipe to throw the dice, or use the Roll button."
       }
     },
+    "board3d": {
+      "title": "3D board",
+      "camera": "View",
+      "cameras": {
+        "top": "Top",
+        "tilt": "Tilted",
+        "seat": "Seated"
+      },
+      "sun": "Sun",
+      "suns": {
+        "still": "Still",
+        "moving": "Moving"
+      },
+      "reset": "Start again",
+      "phonesOnly": "The 3D board runs on phones only."
+    },
     "online": {
       "title": "Online game (dev)",
       "intro": "A game vs the bot on the in-memory server. The bot plays the remote player.",

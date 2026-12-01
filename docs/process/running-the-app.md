@@ -373,6 +373,7 @@ curl -s https://app-site-association.cdn-apple.com/a/v1/tavlaki.com
 | `/dev/board` | **Dev only.** The board with sample positions. You can flip the board. **Dice → Throw on the board** turns on the dice throw spike (#183, [findings](../design/dice-throw-spike.md)). |
 | `/dev/online` | **Dev only.** An online game vs the bot on the in-memory server (#255). Pick a game, a time limit (1 minute, 5 minutes, or 24 hours by default) and a match length, then tap **Start game**. **Make an invite** makes an invite from the bot instead and shows its code and links (#256). The game lives only while the app runs. |
 | `/dev/race` | **Dev only.** Starts a vs-bot Portes match (it replaces the saved one) and lets the bot play both sides until the game is a race with you to roll, then opens the board: **Fast forward** shows next to Roll. The Maestro flows use it. |
+| `/dev/board3d` | **Dev only.** The 3D board try-out ([findings](../design/board-3d-engine.md)): Carved Walnut in three.js with live shadows. Drag any checker; switch the view (Top, Tilted, Seated) and make the sun go round. Phones only. |
 | `/invite/<code>` | An invite to an online game (#256). It shows the game, the length and the time limit, with Accept and Decline. Opened by the link `tavlaki://invite/<code>`. |
 | `/_sitemap` | Expo Router's list of all routes. Tap one to open it. |
 
