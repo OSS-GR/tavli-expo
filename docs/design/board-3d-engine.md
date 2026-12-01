@@ -41,6 +41,16 @@ expo-gl notes:
   expo-gl reads the file.
 - expo-gl logs every `pixelStorei` setting it does not know, and three sets several; `Board3D` keeps
   only the two expo-gl has.
+- `GLView` is not a React Native view, so a Unistyles style does nothing on it (it got no size and
+  never made a context). It takes a plain style object.
+- A pan activates only after the finger moves, so the pick-up reads where the touch began
+  (`e.x - e.translationX`), not where the finger is at activation.
+- It draws only while something moves (a drag, a checker easing in, the camera, the moving sun). A
+  still board costs no GPU time.
+- **The iOS simulator draws on the CPU.** At full quality one frame takes many seconds there (the
+  first, with the shader compile, about 16 s), and a sync GL call such as `getError()` stalls the JS
+  thread until the queue drains. On the simulator (`expo-device`: `!Device.isDevice`) the screen uses
+  a 1024 px shadow map, plain materials and no MSAA. Judge looks and speed on a phone.
 
 ## Compared with the Skia board
 
@@ -49,13 +59,13 @@ expo-gl notes:
 | Shadows            | Baked in images; checker shadows painted   | Cast live by one light, onto everything                |
 | Views              | Straight down only                         | Any camera                                             |
 | Size               | Board images about 2.2 MB per theme        | three.js about 0.7 MB of JS; one model and color map   |
-| Battery            | Draws only when something changes          | Draws every frame (could draw only on change)          |
+| Battery            | Draws only when something changes          | Draws only while something moves                       |
 | Game features      | All (hints, move list, flights, tutorial)  | None yet: a sandbox                                    |
 | Web                | Yes                                        | Not in this try-out                                    |
 
 ## Open
 
-- Not timed on a phone yet; it draws every frame.
+- Not timed on a phone yet.
 - One layout (portrait); no dice yet; no count badges for stacks over 5.
 - Moving it into the game means the game's touch, flights, hints and screen-reader move list on top
   of `Board3D`, behind a setting. That is the real cost, and a decision for the owner after trying it.

@@ -6,6 +6,7 @@
 import type { BoardState, PlayerId } from '@tavli/engine';
 import { getLayout, getTheme } from '@tavli/themes';
 import { Asset } from 'expo-asset';
+import * as Device from 'expo-device';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useMemo, useRef } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
@@ -23,6 +24,11 @@ import { sandboxMove } from './sandbox';
 
 const COLOR_MAP = require('../../../assets/board3d/carved-walnut-color.jpg');
 const BACKGROUND = '#2A1D14';
+/**
+ * The iOS simulator has no phone GPU: it draws on the CPU, many seconds a
+ * frame at full quality. It gets a cheaper scene; phones get the full one.
+ */
+const LOW_POWER = !Device.isDevice;
 
 export interface Board3DViewProps {
   board: BoardState;
@@ -89,10 +95,13 @@ export function Board3DView({ board, view, camera, sunMoving, onMove, testID }: 
     };
   }, []);
 
-  const onContextCreate = async (gl: ExpoWebGLRenderingContext) => {
+  const onContextCreate = (gl: ExpoWebGLRenderingContext) => {
+    start(gl).catch((e: unknown) => console.error('[board3d] start failed', e));
+  };
+  const start = async (gl: ExpoWebGLRenderingContext) => {
     const texture = await colorTexture();
     if (!alive.current) return;
-    const b = new Board3D(gl as unknown as GlContext, model, geo, texture, BACKGROUND);
+    const b = new Board3D(gl as unknown as GlContext, model, geo, texture, BACKGROUND, LOW_POWER);
     b.resize(viewSize.current.width, viewSize.current.height);
     b.setPicture(latest.current.picture);
     b.setCamera(camera, true);
@@ -151,7 +160,9 @@ export function Board3DView({ board, view, camera, sunMoving, onMove, testID }: 
     testID: testID ? `${testID}-pan` : 'board3d-pan',
     onActivate: (e) => {
       'worklet';
-      scheduleOnRN(down, e.x, e.y);
+      // A pan activates after the finger moved: pick up where the touch began.
+      scheduleOnRN(down, e.x - e.translationX, e.y - e.translationY);
+      scheduleOnRN(move, e.x, e.y);
     },
     onUpdate: (e) => {
       'worklet';
@@ -166,11 +177,15 @@ export function Board3DView({ board, view, camera, sunMoving, onMove, testID }: 
   return (
     <GestureDetector gesture={pan}>
       <View style={styles.fill} onLayout={onLayout} collapsable={false} testID={testID}>
-        <GLView style={styles.fill} onContextCreate={onContextCreate} msaaSamples={4} />
+        <GLView style={GL_FILL} onContextCreate={onContextCreate} msaaSamples={LOW_POWER ? 0 : 4} />
       </View>
     </GestureDetector>
   );
 }
+
+// GLView is not a React Native view: a Unistyles style does nothing on it,
+// so it gets a plain style object (see CLAUDE.md, #708).
+const GL_FILL = { flex: 1 } as const;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

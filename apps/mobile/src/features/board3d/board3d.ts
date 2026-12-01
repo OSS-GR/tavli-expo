@@ -77,6 +77,8 @@ export class Board3D {
   private readonly look = new THREE.Vector3();
   private readonly eyeTarget = new THREE.Vector3();
   private readonly lookTarget = new THREE.Vector3();
+  /** Something changed since the last draw. Still frames are not drawn again. */
+  private dirty = true;
 
   constructor(
     private readonly gl: GlContext,
@@ -84,6 +86,8 @@ export class Board3D {
     private readonly geo: BoardGeometry,
     color: THREE.Texture,
     background: string,
+    /** The simulator draws on the CPU: a cheaper shadow map and plain materials. */
+    lowPower = false,
   ) {
     quietPixelStore(gl);
     const width = gl.drawingBufferWidth;
@@ -102,7 +106,7 @@ export class Board3D {
     this.renderer.setSize(width, height, false);
     this.renderer.setClearColor(background);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = lowPower ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 1.25;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -153,20 +157,25 @@ export class Board3D {
         .map(([x, y]) => new THREE.Vector2(x * r, y * r)),
       64,
     );
-    const looks: Record<PlayerId, THREE.Material> = {
-      white: new THREE.MeshPhysicalMaterial({
-        color: '#E9DEC4',
-        roughness: 0.32,
-        clearcoat: 0.35,
-        clearcoatRoughness: 0.2,
-      }),
-      black: new THREE.MeshPhysicalMaterial({
-        color: '#1E1916',
-        roughness: 0.34,
-        clearcoat: 0.25,
-        clearcoatRoughness: 0.2,
-      }),
-    };
+    const looks: Record<PlayerId, THREE.Material> = lowPower
+      ? {
+          white: new THREE.MeshStandardMaterial({ color: '#E9DEC4', roughness: 0.32 }),
+          black: new THREE.MeshStandardMaterial({ color: '#1E1916', roughness: 0.34 }),
+        }
+      : {
+          white: new THREE.MeshPhysicalMaterial({
+            color: '#E9DEC4',
+            roughness: 0.32,
+            clearcoat: 0.35,
+            clearcoatRoughness: 0.2,
+          }),
+          black: new THREE.MeshPhysicalMaterial({
+            color: '#1E1916',
+            roughness: 0.34,
+            clearcoat: 0.25,
+            clearcoatRoughness: 0.2,
+          }),
+        };
     for (const owner of ['white', 'black'] as const) {
       for (let i = 0; i < 15; i += 1) {
         const mesh = new THREE.Mesh(lathe, looks[owner]);
@@ -182,7 +191,8 @@ export class Board3D {
     this.scene.add(new THREE.HemisphereLight('#E8D2B0', '#3A281A', 1.1));
     this.sun = new THREE.DirectionalLight('#FFEBD0', 3.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    const map = lowPower ? 1024 : 2048;
+    this.sun.shadow.mapSize.set(map, map);
     const reach = Math.max(W, H) * 0.75;
     const cam = this.sun.shadow.camera;
     cam.left = -reach;
@@ -218,6 +228,7 @@ export class Board3D {
 
   resize(width: number, height: number) {
     this.size = { width, height };
+    this.dirty = true;
     const { width: W, height: H } = this.model;
     const aspect = width / height;
     const margin = 6;
@@ -239,6 +250,7 @@ export class Board3D {
   /** Straight down (like the game board), tilted, or from the chair. */
   setCamera(mode: CameraMode, now = false) {
     this.mode = mode;
+    this.dirty = true;
     const { width: W, height: H } = this.model;
     if (mode === 'tilt') {
       this.eyeTarget.set(W / 2, 980, H / 2 + 620);
@@ -255,6 +267,7 @@ export class Board3D {
 
   setSunMoving(moving: boolean) {
     this.sunMoving = moving;
+    this.dirty = true;
     if (!moving) {
       this.sunAngle = BOARD_SUN.azimuth;
       this.placeSun();
@@ -267,6 +280,7 @@ export class Board3D {
 
   /** Places the checkers of `picture` (laid out on `geo`, in layout pt). */
   setPicture(picture: BoardPicture) {
+    this.dirty = true;
     const wanted = new Map<string, { x: number; y: number; standing: boolean; owner: PlayerId }>();
     for (const c of picture.checkers) {
       wanted.set(c.key, { x: c.x, y: c.y, standing: false, owner: c.owner });
@@ -326,6 +340,7 @@ export class Board3D {
     const p = this.pieces.find((q) => q.key === key && q.mesh.visible);
     if (!p) return false;
     this.dragged = p;
+    this.dirty = true;
     return true;
   }
 
@@ -333,11 +348,13 @@ export class Board3D {
   dragTo(point: { x: number; y: number }) {
     if (!this.dragged) return;
     this.dragged.target.set(point.x, this.model.top + LIFT, point.y);
+    this.dirty = true;
   }
 
   /** Lets the piece go; the next `setPicture` puts it in its place. */
   drop() {
     this.dragged = null;
+    this.dirty = true;
   }
 
   /** The height a touch should be read at: the lifted piece's, or the field floor. */
@@ -345,11 +362,16 @@ export class Board3D {
     return this.dragged ? this.model.top + LIFT : restHeight(this.model, 'point');
   }
 
-  /** One frame: ease the pieces, the camera and the sun; draw. */
+  /**
+   * One frame: ease the pieces, the camera and the sun, and draw, but only
+   * while something moves. A still board costs no GPU time (battery), and a
+   * slow GPU (the simulator) does not hold up the JS thread.
+   */
   frame(time: number) {
     const dt = this.last === 0 ? 0 : Math.min((time - this.last) / 1000, 0.1);
     this.last = time;
     const k = 1 - Math.exp(-EASE * dt);
+    let moving = this.dirty || this.sunMoving || this.dragged !== null;
     for (const p of this.pieces) {
       if (!p.mesh.visible) continue;
       p.mesh.position.lerp(p.target, p === this.dragged ? Math.min(1, k * 1.6) : k);
@@ -357,6 +379,9 @@ export class Board3D {
       const s = p.mesh.scale.x + (lifted - p.mesh.scale.x) * k;
       p.mesh.scale.setScalar(s);
       p.mesh.rotation.z = p.standing ? Math.PI / 2 : 0;
+      if (p.mesh.position.distanceToSquared(p.target) > 0.01 || Math.abs(s - lifted) > 0.001) {
+        moving = true;
+      }
     }
     if (this.mode !== 'top') {
       this.eye.lerp(this.eyeTarget, 1 - Math.exp(-4 * dt));
@@ -364,11 +389,14 @@ export class Board3D {
       this.persp.position.copy(this.eye);
       this.persp.up.set(0, 1, 0);
       this.persp.lookAt(this.look);
+      if (this.eye.distanceToSquared(this.eyeTarget) > 0.25) moving = true;
     }
     if (this.sunMoving) {
       this.sunAngle += dt * 0.45;
       this.placeSun();
     }
+    if (!moving) return;
+    this.dirty = false;
     this.renderer.render(this.scene, this.camera);
     this.gl.endFrameEXP();
   }
