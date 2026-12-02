@@ -268,25 +268,21 @@ These are not drawing features, but the screens depend on them (review, 2026-12-
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | E1  | The iOS simulator draws GL on the CPU (seconds a frame). Maestro flows and agents' simulator checks pick the Skia board (a launch flag) until a fast path exists. | 2 |
 | E2  | Key screen suites (`GameScreen.*`, tutorial, tour, `nativeParent`) run on **both** renderers from phase 2, so a row can be done with a screen test.            | 2     |
-| E3  | Testers reach the 3D board in TestFlight through a hidden setting (a dev setting does not exist in store builds).                                            | 6     |
+| E3  | No hidden setting: only dev builds show the 3D board until the switch (owner decision 4).                                                                    | —     |
 | E4  | `web:smoke` fails when three.js is in the first screen's download.                                                                                            | 8     |
 | E5  | The art tools keep `BoardScene` (`export_3d.py` needs the `introEnd` screenshot).                                                                            | —     |
 
-## Open decisions (owner)
+## Owner decisions (2026-12-02)
 
-These block a phase; the ADR lists them too.
+From the review of ADR-0012; they were open and blocked phases.
 
-1. **Art for the three themes with no 3D source.** Walnut Kafeneio, Olive Inlay and Kafeneio Night
-   are drawn from SVG (`design.mjs`, Playwright), not Blender. A 3D board for each is new art, and
-   their small-board pictures would be rendered again from it. Per theme: make a 3D model (mock up
-   first, owner OK), or drop the theme. Blocks phase 5.
-2. **Theme size.** Carved Walnut is 2.23 MB; its 3D color map (0.32 MB) and model (0.13 MB) take it
-   to about 2.69 MB, over the 2.5 MiB cap (`themes.test.ts`). Raise the cap for 3D themes, or drop
-   2D layers a 3D theme no longer needs. Blocks phase 1.
-3. **Phones.** Only an iPhone 18 Pro is measured; the app also ships on Android. The switch needs a
-   speed check on Android and an older iPhone, from testers. Blocks phase 8.
-4. **A hidden setting in store builds** so the owner and testers can try the 3D board in TestFlight
-   before the switch. Blocks the phone checks of phase 6.
+1. **Art for Walnut Kafeneio, Olive Inlay and Kafeneio Night:** build all three in 3D from their
+   current colors and woods; the owner reviews them on the phone at the end (owner, 2026-12-02).
+2. **Theme size:** raise the cap for 3D themes (owner, 2026-12-02).
+3. **Phones:** switch when it is good on the owner's iPhone 18 Pro; fix other phones if reports
+   come in (owner, 2026-12-02).
+4. **Store builds:** no hidden setting; only dev builds show the 3D board until the switch (owner,
+   2026-12-02).
 
 ## Phases
 

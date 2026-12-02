@@ -69,8 +69,8 @@ quality**, behind a **`BoardRenderer`** boundary (ADR-0005 point 8).
    one and a screen never holds more than one live GL context.
 7. **Budget.** Draw only while something moves (as today). The switch needs, on the owner's
    phone, 60 fps and JS work per frame under 4 ms median and 8 ms p95 in each of these cases: a
-   throw while the bot thinks, a four-step flight, a drag while a hint runs. It also needs a check
-   on Android and an older iPhone from testers (open decision 3). ADR-0005's "animate with
+   throw while the bot thinks, a four-step flight, a drag while a hint runs. Other phones are
+   fixed when reports come in (owner decision 3). ADR-0005's "animate with
    Reanimated on the UI thread" no longer holds for the 3D board: its frame loop runs on the JS
    thread, so the bot, the hint and the review must not stall it (parity R1).
 8. **Removal.** After the switch and one store build with no 3D-board crash reports, the Skia
@@ -78,17 +78,17 @@ quality**, behind a **`BoardRenderer`** boundary (ADR-0005 point 8).
    sprite and warm-up paths) is removed in its own PR. Skia stays for the small boards, icons and
    the intro scene, so CanvasKit stays on the web until a later decision.
 
-## Open decisions (owner)
+## Owner decisions (2026-12-02)
 
-From the review of this ADR (2026-12-02); each blocks the phase named.
+From the review of ADR-0012; they were open and blocked phases.
 
-1. **Art for Walnut Kafeneio, Olive Inlay and Kafeneio Night.** They have no 3D source (SVG and
-   Playwright). A 3D model each is new art: mock up first, owner OK per theme, or drop the theme.
-   Phase 5.
-2. **Theme size.** A 3D theme is over the 2.5 MiB cap (Carved Walnut about 2.69 MB). Raise the cap,
-   or drop 2D layers a 3D theme no longer needs. Phase 1.
-3. **Phones.** Android and an older iPhone must be measured by testers. Phase 8.
-4. **A hidden setting in store builds** so the 3D board can be tried in TestFlight. Phase 6.
+1. **Art for Walnut Kafeneio, Olive Inlay and Kafeneio Night:** build all three in 3D from their
+   current colors and woods; the owner reviews them on the phone at the end (owner, 2026-12-02).
+2. **Theme size:** raise the cap for 3D themes (owner, 2026-12-02).
+3. **Phones:** switch when it is good on the owner's iPhone 18 Pro; fix other phones if reports
+   come in (owner, 2026-12-02).
+4. **Store builds:** no hidden setting; only dev builds show the 3D board until the switch (owner,
+   2026-12-02).
 
 ## What changes elsewhere
 
