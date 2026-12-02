@@ -5,8 +5,9 @@
  * block here (as `board/themeImages.ts` does for the 2D art); a test checks
  * that every file in a theme's `3d/` folder is listed.
  *
- * A theme with no 3D board yet draws Carved Walnut's model with its own dice,
- * highlights and sounds until phase 5 (`docs/design/board-3d-parity.md`).
+ * Carved Walnut is built in Blender. The themes drawn as flat art share its
+ * board, wood only, with their own color maps. A theme with no 3D board
+ * draws Carved Walnut's with its own dice, highlights and sounds.
  */
 import type { BoardModel } from './model';
 
@@ -28,20 +29,85 @@ export interface Theme3D extends Board3DAsset {
 /** The theme whose model stands in for a theme with none. */
 export const FALLBACK_3D_THEME = 'carved-walnut';
 
+const CARVED = {
+  tall: require('@tavli/themes/carved-walnut/3d/portrait.json') as BoardModel,
+  wide: require('@tavli/themes/carved-walnut/3d/landscape-wide.json') as BoardModel,
+  deep: require('@tavli/themes/carved-walnut/3d/landscape-deep.json') as BoardModel,
+};
+
+/**
+ * A board model with its wood only: a theme drawn as flat art paints its own
+ * brass where its art has it, so Carved Walnut's raised brass would not fit.
+ */
+export function woodOnly(model: BoardModel): BoardModel {
+  return { ...model, parts: model.parts.filter((p) => p.kind === 'wood') };
+}
+
+const FLAT = {
+  tall: woodOnly(CARVED.tall),
+  wide: woodOnly(CARVED.wide),
+  deep: woodOnly(CARVED.deep),
+};
+
 export const THEMES_3D: Readonly<Record<string, Theme3D>> = {
+  // Built in Blender (export_3d.py): its own models and color maps.
   'carved-walnut': {
-    model: require('@tavli/themes/carved-walnut/3d/portrait.json') as BoardModel,
+    model: CARVED.tall,
     colorMap: require('@tavli/themes/carved-walnut/3d/color-portrait.jpg'),
     wide: {
-      model: require('@tavli/themes/carved-walnut/3d/landscape-wide.json') as BoardModel,
+      model: CARVED.wide,
       colorMap: require('@tavli/themes/carved-walnut/3d/color-landscape-wide.jpg'),
     },
     deep: {
-      model: require('@tavli/themes/carved-walnut/3d/landscape-deep.json') as BoardModel,
+      model: CARVED.deep,
       colorMap: require('@tavli/themes/carved-walnut/3d/color-landscape-deep.jpg'),
     },
   },
+  // The themes drawn as flat art: the shared board (every theme shares one
+  // geometry) with the theme's own board art and points as its color
+  // (`tools/screenshots/board3dColors.shot.tsx`).
+  'walnut-kafeneio': {
+    model: FLAT.tall,
+    colorMap: require('@tavli/themes/walnut-kafeneio/3d/color-portrait.jpg'),
+    wide: {
+      model: FLAT.wide,
+      colorMap: require('@tavli/themes/walnut-kafeneio/3d/color-landscape-wide.jpg'),
+    },
+    deep: {
+      model: FLAT.deep,
+      colorMap: require('@tavli/themes/walnut-kafeneio/3d/color-landscape-deep.jpg'),
+    },
+  },
+  'olive-inlay': {
+    model: FLAT.tall,
+    colorMap: require('@tavli/themes/olive-inlay/3d/color-portrait.jpg'),
+    wide: {
+      model: FLAT.wide,
+      colorMap: require('@tavli/themes/olive-inlay/3d/color-landscape-wide.jpg'),
+    },
+    deep: {
+      model: FLAT.deep,
+      colorMap: require('@tavli/themes/olive-inlay/3d/color-landscape-deep.jpg'),
+    },
+  },
+  'kafeneio-night': {
+    model: FLAT.tall,
+    colorMap: require('@tavli/themes/kafeneio-night/3d/color-portrait.jpg'),
+    wide: {
+      model: FLAT.wide,
+      colorMap: require('@tavli/themes/kafeneio-night/3d/color-landscape-wide.jpg'),
+    },
+    deep: {
+      model: FLAT.deep,
+      colorMap: require('@tavli/themes/kafeneio-night/3d/color-landscape-deep.jpg'),
+    },
+  },
 };
+
+/** Does this model come from another theme's files (no JSON in this theme's folder)? */
+export function sharesModel(themeId: string): boolean {
+  return themeId !== 'carved-walnut';
+}
 
 /** Does this theme have its own 3D board? */
 export function has3DBoard(themeId: string): boolean {

@@ -164,6 +164,7 @@ export class Board3D {
   /** The brass ring on each pinned checker (Plakoto), as the Skia board draws it (M7). */
   private readonly pinRings: THREE.InstancedMesh;
   private readonly pinRing: THREE.MeshStandardMaterial;
+  private readonly checkerLooks: Record<PlayerId, THREE.MeshStandardMaterial>;
   private readonly wood: THREE.MeshStandardMaterial;
   private readonly brass: THREE.MeshStandardMaterial;
   /** The target marks now shown, and the ring round the picked checker. */
@@ -271,7 +272,7 @@ export class Board3D {
         .map(([x, y]) => new THREE.Vector2(x * r, y * r)),
       64,
     );
-    const looks: Record<PlayerId, THREE.Material> = lowPower
+    const looks: Record<PlayerId, THREE.MeshStandardMaterial> = lowPower
       ? {
           white: new THREE.MeshStandardMaterial({ color: '#E9DEC4', roughness: 0.32 }),
           black: new THREE.MeshStandardMaterial({ color: '#1E1916', roughness: 0.34 }),
@@ -301,6 +302,7 @@ export class Board3D {
       return mesh;
     };
     this.checkers = { white: instanced('white'), black: instanced('black') };
+    this.checkerLooks = looks;
     // A flat ring on the pinned checker's top: only its peek shows past the pinner.
     const ring = new THREE.RingGeometry(this.radius * (1 - PIN_RING_WIDTH), this.radius, 48);
     ring.rotateX(-Math.PI / 2);
@@ -1057,6 +1059,13 @@ export class Board3D {
     const first = this.stats.summary().firstFrameMs;
     this.stats = new FrameStats(first);
     this.probeQueue = probe;
+  }
+
+  /** The checkers' colors: the theme's light and dark fills (`theme.checkers`). */
+  setCheckerColors(white: string, black: string) {
+    this.checkerLooks.white.color.set(white);
+    this.checkerLooks.black.color.set(black);
+    this.dirty = true;
   }
 
   /** The pinned checkers' ring color: the theme's badge fill, as on the Skia board. */

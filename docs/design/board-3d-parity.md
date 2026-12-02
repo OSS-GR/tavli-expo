@@ -184,12 +184,12 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 
 | #   | Feature                                                                                         | Today                          | 3D  | Phase |
 | --- | ----------------------------------------------------------------------------------------------- | ------------------------------ | --- | ----- |
-| A1  | Four themes: Walnut Kafeneio (default today), Olive Inlay (light), Kafeneio Night, Carved Walnut | `packages/themes`             | ◐ Carved Walnut only | 5 |
-| A2  | Board picked in Settings (`boardTheme`), separate from the app colors; "Match the board"        | settings, `packages/ui`        | ☐   | 5     |
+| A1  | Four themes: Walnut Kafeneio (default today), Olive Inlay (light), Kafeneio Night, Carved Walnut | `packages/themes`             | ✅ Carved Walnut built in Blender; Walnut Kafeneio, Olive Inlay and Kafeneio Night on the shared board (wood only) with their own art and points as color (`board3dColors.shot.tsx`); checker colors from `theme.checkers` (owner reviews on the phone) | 5 |
+| A2  | Board picked in Settings (`boardTheme`), separate from the app colors; "Match the board"        | settings, `packages/ui`        | ✅ (the game screen hands the picked theme to the 3D board) | 5     |
 | A3  | Points: wood texture per tone, tile size and rotation from the layout                           | `BoardScene`                   | ✅ (in the color map) | 5 per theme |
 | A4  | The lamp: a radial gradient overlay                                                             | layout `overlay`               | — the sun lights the scene | — |
 | A5  | The first frame falls back to the theme colors while images load                                | `BoardScene`                   | ☐ (show the board only when ready) | 2 |
-| A6  | Switching theme on the same frame; all themes warm in the background                            | `useBoardAssets`               | ☐   | 5     |
+| A6  | Switching theme on the same frame; all themes warm in the background                            | `useBoardAssets`               | ◐ (a new theme builds a new scene; check the switch on the phone) | 5     |
 | A7  | Sounds and haptics per theme event (12 events, same map in all four)                            | `theme.json`, `themeSounds.ts` | ✅ (theme's own) | — |
 | A8  | Carved Walnut becomes the default board                                                         | registry default               | ☐   | 8     |
 | A9  | Theme size under 2.5 MB; no unused files                                                        | `themes.test.ts`               | ✅ The 3D files (`<theme>/3d/`) count apart, under 2 MB per theme (owner, 2026-12-02); `themes3d.test.ts` checks each is bundled | 1 |

@@ -7,7 +7,14 @@ import path from 'node:path';
 
 import { listThemeIds } from '@tavli/themes';
 
-import { board3DFor, FALLBACK_3D_THEME, has3DBoard, theme3D, THEMES_3D } from './themes3d';
+import {
+  board3DFor,
+  FALLBACK_3D_THEME,
+  has3DBoard,
+  sharesModel,
+  theme3D,
+  THEMES_3D,
+} from './themes3d';
 
 const THEMES_DIR = path.resolve(__dirname, '../../../../../packages/themes');
 
@@ -30,11 +37,24 @@ describe('the 3D boards of the themes', () => {
         ['landscape-wide', t.wide],
         ['landscape-deep', t.deep],
       ].flatMap(([name, board]) =>
-        board ? [`color-${String(name)}.jpg`, `${String(name)}.json`] : [],
+        board
+          ? [`color-${String(name)}.jpg`, ...(sharesModel(id) ? [] : [`${String(name)}.json`])]
+          : [],
       );
       expect(files).toEqual(listed.sort());
       expect(t.wide?.model.layout ?? 'landscape-wide').toBe('landscape-wide');
       expect(t.deep?.model.layout ?? 'landscape-deep').toBe('landscape-deep');
+    }
+  });
+
+  it('gives the flat-art themes the shared board without its raised brass', () => {
+    for (const id of ['walnut-kafeneio', 'olive-inlay', 'kafeneio-night']) {
+      const t = theme3D(id);
+      expect(t).not.toBe(THEMES_3D[FALLBACK_3D_THEME]);
+      for (const board of [t, t.wide!, t.deep!]) {
+        expect(board.model.parts.length).toBeGreaterThan(0);
+        expect(board.model.parts.every((p) => p.kind === 'wood')).toBe(true);
+      }
     }
   });
 

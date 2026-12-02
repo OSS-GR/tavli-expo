@@ -31,7 +31,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { StyleSheet } from 'react-native-unistyles';
 import * as THREE from 'three';
 
-import { layoutBoard, type BoardView } from '@/features/board/boardModel';
+import { layoutBoard, toneOf, type BoardView } from '@/features/board/boardModel';
 import { BOARD_GESTURES, type SwipeEnd } from '@/features/board/interaction';
 import { swipeToThrow, tapThrow, type ThrowStart } from '@/features/dice-throw/throwPath';
 import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
@@ -384,6 +384,7 @@ export function Board3DView({
     b.setPicture(latest.current.picture);
     b.setHighlightStyle(theme.highlights);
     b.setPinRingColor(theme.checkers.badge.fill);
+    b.setCheckerColors(theme.checkers[toneOf('white')].fill, theme.checkers[toneOf('black')].fill);
     b.setMarks(latestMarks.current ?? null);
     b.setCamera(camera, true);
     b.setSun(sun.azimuth, sun.elevation);
