@@ -16,6 +16,7 @@ import { isThemeChoice, MATCH_BOARD, type ThemeChoice } from '@tavli/ui';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { createStore } from 'zustand/vanilla';
 
+import { BOARD_RENDERERS, type BoardRendererId } from '@/features/board/boardRenderer';
 import { BOT_SPEEDS, type BotSpeed } from '@/features/bot/botSpeed';
 import { LANGUAGE_PREFERENCES, type LanguagePreference } from '@/i18n/languages';
 
@@ -90,6 +91,12 @@ export interface Settings {
   theme: ThemeChoice;
   /** The board theme (`@tavli/themes`): the game, the tutorial and the rules pictures use it. */
   boardTheme: string;
+  /**
+   * Which renderer draws the game board (ADR-0012): `skia` (the default) or
+   * the `3d` board. Only dev builds read it (`boardRendererInUse`) until the
+   * 3D board has parity; the dev 3D board screen switches it.
+   */
+  boardRenderer: BoardRendererId;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -106,6 +113,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   botSpeed: 'normal',
   theme: MATCH_BOARD,
   boardTheme: DEFAULT_BOARD_THEME_ID,
+  boardRenderer: 'skia',
 };
 
 /** Raise this when the saved shape changes, and add a step to `migrateSettings`. */
@@ -163,6 +171,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       typeof input['boardTheme'] === 'string' && hasTheme(input['boardTheme'])
         ? input['boardTheme']
         : d.boardTheme,
+    boardRenderer: oneOf(BOARD_RENDERERS, input['boardRenderer'], d.boardRenderer),
   };
 }
 
@@ -209,6 +218,7 @@ function pickSettings(state: SettingsState): Settings {
     botSpeed: state.botSpeed,
     theme: state.theme,
     boardTheme: state.boardTheme,
+    boardRenderer: state.boardRenderer,
   };
 }
 

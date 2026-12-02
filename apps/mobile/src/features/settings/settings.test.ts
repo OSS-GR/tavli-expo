@@ -317,3 +317,17 @@ describe('migrateSettings', () => {
     });
   });
 });
+
+describe('boardRenderer (ADR-0012)', () => {
+  it('starts on Skia and keeps a choice', () => {
+    const storage = createMemoryStorage();
+    expect(createSettingsStore(storage).getState().boardRenderer).toBe('skia');
+    createSettingsStore(storage).getState().setSetting('boardRenderer', '3d');
+    expect(createSettingsStore(storage).getState().boardRenderer).toBe('3d');
+  });
+
+  it('loads a bad or missing value as Skia', () => {
+    expect(sanitizeSettings({}).boardRenderer).toBe('skia');
+    expect(sanitizeSettings({ boardRenderer: 'webgpu' }).boardRenderer).toBe('skia');
+  });
+});

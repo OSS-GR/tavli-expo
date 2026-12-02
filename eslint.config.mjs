@@ -77,6 +77,17 @@ const reactImports = {
   message: 'This package is pure TypeScript. Do not import React, React Native or Expo here.',
 };
 
+// The 3D board's render libraries (ADR-0012). They are app code, not vendors
+// (ADR-0002), but they stay inside `features/board3d`, so three.js cannot leak
+// into Home or the web first screen.
+const BOARD_3D_FILES = ['apps/mobile/src/features/board3d/**'];
+
+const board3dImports = {
+  group: ['three', 'three/*', 'expo-gl', 'expo-gl/*'],
+  message:
+    'three and expo-gl belong in apps/mobile/src/features/board3d. Use the BoardRenderer boundary (features/board/boardRenderer.ts). See ADR-0012.',
+};
+
 export default defineConfig([
   globalIgnores([
     '**/node_modules/',
@@ -126,6 +137,15 @@ export default defineConfig([
   {
     rules: {
       'no-restricted-imports': ['error', { patterns: [vendorImports] }],
+    },
+  },
+
+  // The app: also keep three and expo-gl inside the 3D board.
+  {
+    files: ['apps/mobile/**'],
+    ignores: BOARD_3D_FILES,
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [vendorImports, board3dImports] }],
     },
   },
 
