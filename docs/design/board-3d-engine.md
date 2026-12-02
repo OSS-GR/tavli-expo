@@ -146,9 +146,16 @@ How to measure:
 
 Results (fill in):
 
-| Phone | Case | fps | gap p95 | dropped | JS median | GL queue worst | first frame | Notes |
-| ----- | ---- | --- | ------- | ------- | --------- | -------------- | ----------- | ----- |
-|       |      |     |         |         |           |                |             |       |
+| Phone | Case | fps | gap p95 | dropped | JS median / p95 | GL queue worst | first frame | Notes |
+| ----- | ---- | --- | ------- | ------- | --------------- | -------------- | ----------- | ----- |
+| iPhone 18 Pro | Play + Move sun, Top, Full (2026-12-02) | 60 | 16.8 ms | 0% | 6.0 / 10.8 ms | 1.1 ms | 77 ms | 2,182 frames; worst gap 46.9 ms (one hitch); 114 draws, 131,206 triangles, 6 shaders |
+
+What it says so far: the GPU keeps up with room to spare (the queue stays near 0). The cost is on
+the JS thread: 6 ms of a 16.7 ms frame, and 10.8 ms at p95. In the game the same thread also runs
+React and the game store, so that is the part to cut before the move: fewer draw calls (one
+instanced mesh for the checkers, merged board parts; the shadow pass draws them all again) and less
+work per frame while only the sun moves. The rate is capped at 60 fps: React Native's frame loop does
+not run at the phone's 120 Hz.
 
 ## Compared with the Skia board
 
