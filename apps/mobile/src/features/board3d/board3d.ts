@@ -351,9 +351,18 @@ export class Board3D {
     );
   }
 
-  resize(width: number, height: number) {
+  /**
+   * The view is `width` x `height` pt now. With `pixelRatio`, the GL context
+   * stayed and its buffer took the new size (expo-gl on iOS resizes it on
+   * layout, R2): the renderer draws to the new pixel size. Without, a new
+   * context of the right size comes (the old way).
+   */
+  resize(width: number, height: number, pixelRatio?: number) {
     this.size = { width, height };
     this.dirty = true;
+    if (pixelRatio !== undefined) {
+      this.renderer.setSize(Math.round(width * pixelRatio), Math.round(height * pixelRatio), false);
+    }
     const { width: W, height: H } = this.model;
     const aspect = width / height;
     const margin = 6;

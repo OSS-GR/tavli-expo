@@ -38,14 +38,18 @@ the **same props**, so the screens do not change when the renderer does (ADR-000
 | `board/asodio.ts`, `board/screenLayout.ts`, `islandSide.ts` | `board/skia/liveLight.ts` (experiment, unused)          |
 | `dice-throw/throwPath.ts`, `throwField.ts`, `dieOrientation.ts` |                                                     |
 
-`skia/BoardScene.tsx` also exports the `Mark` and `BoardHighlights` types and `COMBINED_MARK`, and
-`BoardCanvas.tsx` exports hooks that draw nothing (`useBoardTheme`, `useHomeBoardSide`,
-`boardLayout`, `portraitLayout`, `useBoardSpace`) that Settings, rules and the tour use. All of
-them move to renderer-free files in phase 1.
+The mark types and looks (`Mark`, `BoardHighlights`, `COMBINED_MARK`, `FROZEN_MARK`) live in
+`board/marks.ts`, and the hooks that draw nothing (`useBoardTheme`, `useHomeBoardSide`,
+`boardLayout`, `portraitLayout`, `useBoardSpace`) in `board/boardTheme.ts` (phase 1). Both
+renderers use them.
 
 The dice are the one place where the screens change: `GameScreen` mounts `DiceRow` and `BoardThrow`
 itself today, and in 3D the dice live in the board's scene. Phase 1 writes the `BoardRenderer`
 TypeScript interface, with the dice props in it; `GameScreen` changes once, for both renderers.
+It is `board/boardRenderer.ts`: `BoardRendererProps` (the `InteractiveBoard` props plus
+`dice: BoardDiceProps`, which holds `DiceRow`'s props and the throw in flight). The `boardRenderer`
+setting (`skia` or `3d`, default `skia`) picks the renderer through `useBoardRenderer()`; only a
+dev build reads it (`boardRendererInUse`).
 
 **Render libraries are app code, not vendors** (ADR-0002): `three` and `expo-gl` are not on the
 lint vendor list, like Skia and Reanimated. A lint rule keeps them inside `features/board3d/**`, so
@@ -57,7 +61,7 @@ Every prop the screens pass today (game screen, tutorial, tour). The 3D twin tak
 
 | #    | Prop                                   | What it does                                                                                          | 3D  | Phase |
 | ---- | -------------------------------------- | ----------------------------------------------------------------------------------------------------- | --- | ----- |
-| P1   | `theme`                                | The board theme                                                                                      | ◐ Carved Walnut is hard-coded | 1 |
+| P1   | `theme`                                | The board theme                                                                                      | ◐ The 3D board takes the theme (dice, highlights, sounds); its model is Carved Walnut's until a theme has its own (`themes3d.ts`) | 1, 5 |
 | P2   | `layout` (`tall`, `classic`, `wide`, `deep`) | Which theme layout to draw                                                                     | ◐ tall only | 3 |
 | P3   | `spaceKey`                             | Keeps the old layout until the new space is measured; no `onGeometry` before                         | ☐   | 2 |
 | P4   | `board`, `view`, `mover`, `legal`      | The position, who sits at the bottom, who moves, the legal moves                                     | ✅ (in `useGame3D`) | 2 |
@@ -187,7 +191,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | A6  | Switching theme on the same frame; all themes warm in the background                            | `useBoardAssets`               | ☐   | 5     |
 | A7  | Sounds and haptics per theme event (12 events, same map in all four)                            | `theme.json`, `themeSounds.ts` | ✅ (theme's own) | — |
 | A8  | Carved Walnut becomes the default board                                                         | registry default               | ☐   | 8     |
-| A9  | Theme size under 2.5 MB; no unused files                                                        | `themes.test.ts`               | ☐ (models count) | 5 |
+| A9  | Theme size under 2.5 MB; no unused files                                                        | `themes.test.ts`               | ✅ The 3D files (`<theme>/3d/`) count apart, under 2 MB per theme (owner, 2026-12-02); `themes3d.test.ts` checks each is bundled | 1 |
 
 ## 9. Where the board shows
 
@@ -249,8 +253,8 @@ These are not drawing features, but the screens depend on them (review, 2026-12-
 
 | #   | Feature                                                                                                                                                         | 3D  | Phase |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ----- |
-| R1  | **No frame stall while the bot, the hint or the review thinks.** Skia moves the drag, the fly-back, the flights and the throw on the UI thread (Reanimated). The 3D frame loop and pan updates run on the JS thread, where the bot's `chooseMove` runs during the throw (`botTurn.ts`), and the 2-ply hint and the review analyzer run too. Measure a throw while the bot thinks and a drag while a hint runs; if frames drop, move the bot, hint and analyzer off the JS thread (a worker runner) or run them in slices. | ☐ | 1 (measure), 2 (fix) |
-| R2  | **A size change keeps the GL context.** Today a new size makes a new `GLView` (expo-gl keeps the buffer size it was made at), which builds the scene, texture and shaders again. That breaks "turning the phone never remounts the board" (#185), the Duo fold (#655) and the chat side panel (`sideSpace`, #716). Prove a resize without a new context (a buffer at the largest size and a viewport) before the layouts phase. | ☐ | 1 (spike) |
+| R1  | **No frame stall while the bot, the hint or the review thinks.** Skia moves the drag, the fly-back, the flights and the throw on the UI thread (Reanimated). The 3D frame loop and pan updates run on the JS thread, where the bot's `chooseMove` runs during the throw (`botTurn.ts`), and the 2-ply hint and the review analyzer run too. Measure a throw while the bot thinks and a drag while a hint runs; if frames drop, move the bot, hint and analyzer off the JS thread (a worker runner) or run them in slices. **Measured (phase 1, 2026-12-02):** one 2-ply hint is one blocking call of median 2 to 38 ms and worst 63 to 165 ms by preset (`pnpm --filter @tavli/bot bench:hint`, 500 positions per game, Node on a Mac; Hermes on a phone is slower). The worst hint alone drops 4 to 10 frames, so the fix is needed: phase 2 runs the bot, the hint and the review analyzer in slices between frames or off the JS thread. | ◐ measured | 2 (fix) |
+| R2  | **A size change keeps the GL context.** Today a new size makes a new `GLView` (expo-gl keeps the buffer size it was made at), which builds the scene, texture and shaders again. That breaks "turning the phone never remounts the board" (#185), the Duo fold (#655) and the chat side panel (`sideSpace`, #716). Prove a resize without a new context (a buffer at the largest size and a viewport) before the layouts phase. **Phase 1:** expo-gl on iOS resizes its buffers itself when the view's size changes (`GLView.swift` `layoutSubviews`), but the JS `drawingBufferWidth` stays the first size. So on iOS the `GLView` now stays, and `Board3D.resize(width, height, pixelRatio)` sets the renderer to the new pixel size (`KEEPS_CONTEXT` in `Board3DView.tsx`). Android still makes a new surface (owner decision 3: fix other phones when reports come). Owner check: Full view on and off keeps the board without a reload. | ◐ iOS, phone check | 1 |
 | R3  | **One live GL context at a time.** Expo Router keeps earlier screens mounted (a game under the tutorial, a rematch). A board that is not on top stops drawing and gives back its context. | ☐ | 2 |
 | R4  | **GL lifetime:** the app going to the background and back, a lost context (Android), a context that fails. A failed board falls back to the Skia board and sends a crash report (a black board does not crash, so the removal gate would not see it). | ☐ | 2 |
 | R5  | **Timing contracts.** The screens and the bot time themselves by the shared numbers: `FLIGHT_MS` 200, `HIT_DELAY_MS`, `REMOTE_PACE`, `turnMoveDelay`, `flightsEndMs` (`flights.ts`); `DICE_LAND_MS`, `DOUBLE_*` (`diceMotion.ts`); the Bot speed setting (`botSpeed.ts`: `moveMs` ≥ `FLIGHT_MS` + 200); `ONLINE_PASS_DICE_MS`, `PASS_AFTER_THROW_MS` (`GameScreen`). The 3D board keeps these numbers. Its own `STEP_MS` 230 and `REST_HOLD_MS` 450 either become the shared numbers (then every user and test changes in the same PR) or go. | ☐ | 2 |
@@ -291,7 +295,7 @@ Each phase is its own issue and PR (one issue, one PR). The owner checks each on
 | Phase | What                                                                                                                       |
 | ----- | -------------------------------------------------------------------------------------------------------------------------- |
 | 0     | ADR-0012 and this list                                                                                                     |
-| 1     | Foundations: the `BoardRenderer` interface; the `boardRenderer` dev setting (default Skia); `Mark` types and the non-drawing hooks out of `skia/` and `BoardCanvas`; a lint rule for `three` and `expo-gl`; the 3D board reads the theme; fewer draw calls (one instanced mesh per checker look); spikes for R1 (JS thread) and R2 (resize keeps the context) |
+| 1     | Foundations: the `BoardRenderer` interface; the `boardRenderer` dev setting (default Skia); `Mark` types and the non-drawing hooks out of `skia/` and `BoardCanvas`; a lint rule for `three` and `expo-gl`; the 3D board reads the theme; fewer draw calls (one instanced mesh per checker look); spikes for R1 (JS thread) and R2 (resize keeps the context). **Done 2026-12-02**, except the owner's phone check of R2 |
 | 2     | `InteractiveBoard3D`: every prop of section 1, flights from `Flight`, hint, cues, dice in the scene (`DiceRow` and `BoardThrow` props), testIDs, the `GLView` Jest mock |
 | 3     | Layouts: classic, wide, deep, the home side mirror, turning the phone. **Models per layout:** the Blender script exports one model per layout from the theme's `geometries()` (the classic art is not symmetric, so a camera turn on one model is not enough) |
 | 4     | Plakoto, Fevga, Asodio, Acey-Deucey                                                                                        |

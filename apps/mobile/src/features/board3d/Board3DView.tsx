@@ -17,7 +17,7 @@ import { getTheme, type ThemeManifest } from '@tavli/themes';
 import { Asset } from 'expo-asset';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { View, type LayoutChangeEvent } from 'react-native';
+import { PixelRatio, Platform, View, type LayoutChangeEvent } from 'react-native';
 import {
   GestureDetector,
   useCompetingGestures,
@@ -51,6 +51,8 @@ import { FALLBACK_3D_THEME, theme3D } from './themes3d';
 import { dragOrbit, pinchOrbit } from './orbit';
 
 const BACKGROUND = '#2A1D14';
+/** The GL context survives a size change (expo-gl resizes its buffers on iOS). */
+const KEEPS_CONTEXT = Platform.OS === 'ios';
 
 export interface Board3DViewProps {
   /**
@@ -262,11 +264,12 @@ export function Board3DView({
     };
   }, []);
 
-  // expo-gl keeps the drawing buffer of the size it was made at, so a new
-  // size (Full view) or quality gets a new surface.
+  // expo-gl on iOS resizes its buffers when the view's size changes, so the
+  // context stays (R2: turning the phone, the Duo fold, the chat panel). On
+  // Android a new size still gets a new surface, as does a new quality.
   const [surface, setSurface] = useState('');
   /** The surface that is on screen; a replaced one must not build its scene. */
-  const surfaceKey = `${theme.id}-${lowPower ? 'light' : 'full'}-${surface}`;
+  const surfaceKey = `${theme.id}-${lowPower ? 'light' : 'full'}-${KEEPS_CONTEXT ? (surface === '' ? '' : 'sized') : surface}`;
   const currentSurface = useRef('');
   useEffect(() => {
     currentSurface.current = surfaceKey;
@@ -288,7 +291,11 @@ export function Board3DView({
       theme.dice,
       lowPower,
     );
-    b.resize(viewSize.current.width, viewSize.current.height);
+    b.resize(
+      viewSize.current.width,
+      viewSize.current.height,
+      KEEPS_CONTEXT ? PixelRatio.get() : undefined,
+    );
     b.setPicture(latest.current.picture);
     b.setHighlightStyle(theme.highlights);
     b.setMarks(latestMarks.current ?? null);
@@ -313,7 +320,7 @@ export function Board3DView({
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     viewSize.current = { width, height };
-    engine.current?.resize(width, height);
+    engine.current?.resize(width, height, KEEPS_CONTEXT ? PixelRatio.get() : undefined);
     setSurface(`${Math.round(width)}x${Math.round(height)}`);
   };
 
@@ -479,7 +486,7 @@ export function Board3DView({
       <View style={styles.fill} onLayout={onLayout} collapsable={false} testID={testID}>
         {surface === '' ? null : (
           <GLView
-            // A new theme, quality or size needs a new GL context and scene.
+            // A new theme or quality (and on Android a new size) needs a new GL context and scene.
             key={surfaceKey}
             style={GL_FILL}
             onContextCreate={onContextCreate}
