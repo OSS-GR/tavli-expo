@@ -58,6 +58,12 @@ Open it in a development build: `tavlaki://dev/board3d`.
   corner at every turn (`lowestReach`), so no corner goes into the wood. A swipe that does not start on a checker throws (`swipeToThrow`), a tap throws from
   your wall (`tapThrow`), **Roll** throws like the game's button (`buttonThrow`). Knocks play the
   theme's sound (`hitCues`), Reduce Motion shows the dice at rest, and the result is read out.
+- **Dice in play** (`restDice.ts`, `Board3D.setDice`): the 2D dice row's rules. A played die fades
+  to `USED_OPACITY` and casts no shadow; a die no legal turn can play (#579) fades to
+  `LOST_OPACITY` and gets a slash on its top face, from bottom-left to top-right as seen from
+  above, like `DieSlash`. A double lands as two dice of the plain size, then splits into four in a
+  2 x 2 grid: the copies slide out from under the rolled dice after `DOUBLE_BEAT_MS`, or at once
+  when a die is played (`useGame3D` `split`). No last-move marker (owner, 2026-12-01).
 - **Views:** Top (orthographic, the game board's frame), Tilted, Seated, and **Free**: two fingers
   on the board turn and tilt it, a pinch brings it nearer (`orbit.ts`; it starts from the view that
   shows, and any two-finger touch switches to it). One finger still moves checkers and throws. **Full view** hides the
@@ -117,7 +123,7 @@ expo-gl notes:
 - Not timed on a phone yet.
 - In Tilted and Seated, the checkers in the far row of each half show only as faint outlines
   (seen on the simulator, Light). Not found yet.
-- One layout (portrait); no doubles grid for the dice.
+- One layout (portrait).
 - Moving it into the game means the game's touch, flights, hints and screen-reader move list on top
   of `Board3D`, behind a setting. That is the real cost, and a decision for the owner after trying it.
 

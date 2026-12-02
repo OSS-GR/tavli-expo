@@ -152,6 +152,10 @@ export function Board3DScreen() {
             : t('dev.board3d.status.toMove', { side: side(game.mover) });
   // A finished game shows its last board.
   const shown = mode === 'play' ? game.board : board;
+  const playDice = useMemo(
+    () => (mode === 'play' ? { views: game.dice, split: game.split } : undefined),
+    [mode, game.dice, game.split],
+  );
   const borneOff = mode === 'play' && countIn(shown, { kind: 'tray', side: 'player' }, game.view);
 
   const playButtons = (
@@ -208,6 +212,7 @@ export function Board3DScreen() {
           finish={finish}
           touch={mode === 'play' ? game.touch : sandboxTouch}
           marks={mode === 'play' ? game.marks : undefined}
+          dice={playDice}
           testID="board3d"
         />
       </View>

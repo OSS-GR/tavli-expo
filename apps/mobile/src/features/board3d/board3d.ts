@@ -37,6 +37,8 @@ import { disposeMark, selectMark, targetMark } from './marks3d';
 import { arcHop, arcPeak, topKeyOf, towerPlaces } from './stacks3d';
 import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
+import { dieOpacity, isDouble, restDice } from './restDice';
+import type { DieView } from '@/features/game/gameStore';
 
 export type CameraMode = 'top' | 'tilt' | 'seat' | 'free';
 
@@ -129,8 +131,14 @@ export class Board3D {
   private sunAngle = BOARD_SUN.azimuth;
   private sunElevation = BOARD_SUN.elevation;
   private sunMoving = false;
-  /** The two dice, once rolled. */
+  /** The dice, once rolled: two, or four once a double splits. */
   private readonly dice: Die3D[] = [];
+  /** The roll on the board, and how its dice look now (`setDice`). */
+  private values: readonly [number, number] | null = null;
+  private diceViews: readonly DieView[] = [];
+  private split = false;
+  /** Each die at rest, eased toward its place and fade. */
+  private rest: { x: number; z: number; scale: number; opacity: number; lost: boolean }[] = [];
   /** The throw that plays: the game's plan and tumble (`features/dice-throw`). */
   private throw: { plan: ThrowPlan; spins: [DieSpin, DieSpin]; flightMs: number } | null = null;
   private throwStart = -1;
@@ -511,7 +519,12 @@ export class Board3D {
       tilts: [tilt[0], tilt[1]] as const,
     };
     const flight = still ? restPlan(input) : planThrow(input);
-    const plan = settlePlan(flight, settleTargets(boardDiceBox(this.geo, 2), 2, tilt), dieSize);
+    const count = isDouble(values) ? 4 : 2;
+    const plan = settlePlan(
+      flight,
+      settleTargets(boardDiceBox(this.geo, count), count, tilt),
+      dieSize,
+    );
     // The tumble runs over the throw alone, so each die lands flat on its
     // value before the glide; the glide only turns it in the flat.
     const spins = spinPlan(flight, dieSize, values);
@@ -525,6 +538,15 @@ export class Board3D {
       die.setFaces(spins[i]!.faces, spins[i]!.pipTurns);
       die.group.visible = true;
     }
+    for (const [i, die] of this.dice.entries()) {
+      die.setOpacity(1);
+      die.setSlash(false);
+      if (i >= 2) die.group.visible = false;
+    }
+    this.values = values;
+    this.diceViews = [];
+    this.split = false;
+    this.rest = [];
     this.throw = { plan, spins, flightMs: flight.durationMs };
     this.throwStart = -1;
     this.throwDone = false;
@@ -535,9 +557,90 @@ export class Board3D {
     };
   }
 
+  /**
+   * How the dice of the roll look as the turn goes on (the 2D row's rules,
+   * `restDice.ts`): `dice` from the game's `diceView`, one per die (four for
+   * a double), and `split` once a double shows its four.
+   */
+  setDice(dice: readonly DieView[], split: boolean) {
+    this.diceViews = dice;
+    this.split = split;
+    this.dirty = true;
+  }
+
+  /** Eases the dice at rest to their places and fades. Returns whether one still moves. */
+  private settleDice(dt: number): boolean {
+    const values = this.values;
+    const spins = this.throw?.spins;
+    if (!values || !spins || !this.throwDone) return false;
+    const dieSize = throwDieSize(this.geo);
+    const floor = restHeight(this.model, 'point');
+    const places = restDice(this.geo, isDouble(values), this.split);
+    const k = 1 - Math.exp(-14 * dt);
+    let moving = false;
+    places.forEach((place, i) => {
+      let die = this.dice[i];
+      const from = this.dice[i - 2];
+      if (!die) {
+        die = createDie(dieSize);
+        this.dice.push(die);
+        this.scene.add(die.group);
+      }
+      let rest = this.rest[i];
+      if (!rest) {
+        // Dice 0 and 1 start where the throw left them; a double's copies
+        // slide out from under the die they copy.
+        const spin = spins[i % 2]!;
+        if (i >= 2 && from) {
+          die.setFaces(spin.faces, spin.pipTurns);
+          die.group.quaternion.copy(from.group.quaternion);
+        }
+        const g = (i >= 2 && from ? from : die).group;
+        rest = { x: g.position.x, z: g.position.z, scale: g.scale.x, opacity: 1, lost: false };
+        this.rest[i] = rest;
+        die.setOpacity(1);
+        die.setSlash(false);
+      }
+      die.group.visible = true;
+      const scale = place.size / dieSize;
+      const opacity = dieOpacity(this.diceViews[i]);
+      const ease = (a: number, b: number) => (Math.abs(b - a) < 0.002 ? b : a + (b - a) * k);
+      const was = rest.opacity;
+      rest.x = ease(rest.x, place.x);
+      rest.z = ease(rest.z, place.z);
+      rest.scale = ease(rest.scale, scale);
+      rest.opacity = ease(rest.opacity, opacity);
+      if (rest.opacity !== was) die.setOpacity(rest.opacity);
+      const lost = this.diceViews[i]?.lost === true;
+      if (lost !== rest.lost) {
+        rest.lost = lost;
+        die.setSlash(lost ? die.group.quaternion : false);
+      }
+      const q = die.group.quaternion;
+      const edge = dieSize * rest.scale;
+      die.group.scale.setScalar(rest.scale);
+      die.group.position.set(rest.x, floor + lowestReach(q, edge, dieCorner(edge)), rest.z);
+      if (
+        rest.x !== place.x ||
+        rest.z !== place.z ||
+        rest.scale !== scale ||
+        rest.opacity !== opacity
+      ) {
+        moving = true;
+      }
+    });
+    for (let i = places.length; i < this.dice.length; i += 1) {
+      this.dice[i]!.group.visible = false;
+      this.rest.length = Math.min(this.rest.length, places.length);
+    }
+    return moving;
+  }
+
   /** Takes the dice off the board. */
   clearDice() {
     for (const die of this.dice) die.group.visible = false;
+    this.values = null;
+    this.rest = [];
     this.throw = null;
     this.throwDone = true;
     this.dirty = true;
@@ -765,6 +868,7 @@ export class Board3D {
       if (elapsed >= total) this.throwDone = true;
       moving = true;
     }
+    if (this.settleDice(dt)) moving = true;
     if (this.sunMoving) {
       this.sunAngle += dt * SUN_TURN;
       this.placeSun();

@@ -35,6 +35,7 @@ import { layoutBoard, type BoardView } from '@/features/board/boardModel';
 import { BOARD_GESTURES } from '@/features/board/interaction';
 import { swipeToThrow, tapThrow, type ThrowStart } from '@/features/dice-throw/throwPath';
 import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
+import type { DieView } from '@/features/game/gameStore';
 
 import {
   Board3D,
@@ -70,6 +71,8 @@ export interface Board3DViewProps {
   /** Two fingers moved the view: it is the free view now. */
   onFreeView?: () => void;
   /** The dice of throw `key` are still. */
+  /** How the thrown dice look as the turn goes on (Play mode): played, lost, a double's four. */
+  dice?: { views: readonly DieView[]; split: boolean };
   onRolled?: (key: number) => void;
   /**
    * A cheaper scene (1024 px shadow map, plain materials, no MSAA). The iOS
@@ -136,6 +139,7 @@ export function Board3DView({
   roll,
   onThrowAsked,
   onRolled,
+  dice,
   onFreeView,
   lowPower,
   finish = 'matte',
@@ -212,6 +216,12 @@ export function Board3DView({
     // One throw per roll key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roll?.key, roll === null]);
+  // After the throw effect: a new throw shows its dice fresh first.
+  const latestDice = useRef(dice);
+  useEffect(() => {
+    latestDice.current = dice;
+    if (dice) engine.current?.setDice(dice.views, dice.split);
+  }, [dice, roll?.key]);
 
   const alive = useRef(true);
   useEffect(() => {
@@ -251,6 +261,7 @@ export function Board3DView({
     b.setSunMoving(sunPlaying);
     // A throw asked for before the scene was ready shows at rest.
     if (latestRoll.current) b.rollDice(latestRoll.current.values, null, true);
+    if (latestDice.current) b.setDice(latestDice.current.views, latestDice.current.split);
     engine.current?.dispose();
     engine.current = b;
     const loop = (time: number) => {

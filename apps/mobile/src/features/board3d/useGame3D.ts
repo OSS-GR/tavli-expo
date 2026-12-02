@@ -24,6 +24,8 @@ import {
   createGameFlow,
   currentBoard,
   legalNextMoves,
+  lostDiceWithReason,
+  remainingDice,
   maySkipTurn,
   portes,
   rollDice,
@@ -47,7 +49,9 @@ import {
   type MovableSource,
   type MoveTarget,
 } from '@/features/board/interaction';
+import { DOUBLE_BEAT_MS } from '@/features/board/diceMotion';
 import { createGameFeedback } from '@/features/feedback/feedback';
+import { diceView, type DieView } from '@/features/game/gameStore';
 import {
   addGroup,
   dropTop,
@@ -99,6 +103,20 @@ export interface Game3D {
   readonly canConfirm: boolean;
   /** Who acts now. */
   readonly mover: PlayerId;
+  /** The dice of this turn as the game's row shows them: played, lost (#579). */
+  readonly dice: readonly DieView[];
+  /** A double shows its four dice (after a beat, or once one is played). */
+  readonly split: boolean;
+}
+
+/** The dice of the turn, as the game screen's `turnView` gives them. */
+export function turnDice(flow: GameFlow): DieView[] {
+  const roll = flow.state.dice;
+  if (roll === null || (flow.phase !== 'moving' && flow.phase !== 'awaiting-confirm')) return [];
+  const lost = lostDiceWithReason(flow);
+  // A complete turn that ends the game loses no dice (#596).
+  const left = flow.phase === 'awaiting-confirm' ? (lost?.dice ?? []) : remainingDice(flow);
+  return diceView(roll, left, lost?.dice);
 }
 
 /** Checkers take touches while moving, and while the turn waits for Confirm (the take-back). */
@@ -115,6 +133,8 @@ export function useGame3D(rng: Rng): Game3D {
   const [selected, setSelected] = useState<string | null>(null);
   /** A move playing step by step, or dice in the air: touches wait. */
   const [busy, setBusy] = useState(false);
+  /** A double's beat after the throw is over: then it splits into four. */
+  const [beat, setBeat] = useState(false);
   /** The source a drag picked up. */
   const dragging = useRef<number | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -122,6 +142,11 @@ export function useGame3D(rng: Rng): Game3D {
   const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, ms));
 
   const mover = flow.state.toMove;
+  const dice = useMemo(() => turnDice(flow), [flow]);
+  const anyUsed = dice.some((d) => d.used);
+  // Once a die of a double is played, the double stays split.
+  if (anyUsed && !beat) setBeat(true);
+  const double = dice.length === 4;
   const board = useMemo(() => currentBoard(flow), [flow]);
   const sources = useMemo<readonly MovableSource[]>(() => {
     if (!touchable(flow)) return [];
@@ -258,6 +283,7 @@ export function useGame3D(rng: Rng): Game3D {
     setGroups([]);
     setSelected(null);
     setBusy(true);
+    setBeat(false);
     return [dice[0], dice[1]] as const;
   };
 
@@ -268,7 +294,10 @@ export function useGame3D(rng: Rng): Game3D {
     touch,
     marks,
     roll,
-    rolled: useCallback(() => setBusy(false), []),
+    rolled: useCallback(() => {
+      setBusy(false);
+      timers.current.push(setTimeout(() => setBeat(true), DOUBLE_BEAT_MS));
+    }, []),
     undo: () => {
       if (!busy) undoTop(false);
     },
@@ -283,6 +312,7 @@ export function useGame3D(rng: Rng): Game3D {
       timers.current = [];
       dragging.current = null;
       setBusy(false);
+      setBeat(false);
       setSelected(null);
       setGroups([]);
       setFlow(newGame());
@@ -291,5 +321,7 @@ export function useGame3D(rng: Rng): Game3D {
     canUndo: !busy && canUndo(flow),
     canConfirm: !busy && canConfirm(flow),
     mover,
+    dice,
+    split: double && (beat || anyUsed),
   };
 }

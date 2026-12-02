@@ -12,7 +12,12 @@
  */
 import * as THREE from 'three';
 
-import { quatAxisAngle, quatMul, type Quat } from '@/features/dice-throw/dieOrientation';
+import {
+  CUBE_FACES,
+  quatAxisAngle,
+  quatMul,
+  type Quat,
+} from '@/features/dice-throw/dieOrientation';
 
 /** A quarter turn about x: the plan's world into the scene's. */
 export const PLAN_TO_SCENE = new THREE.Quaternion().setFromAxisAngle(
@@ -66,4 +71,56 @@ export function lowestReach(turn: THREE.Quaternion, size: number, corner: number
  */
 export function glideTurn(landed: Quat, yaw: number): Quat {
   return quatMul(quatAxisAngle([0, 0, 1], yaw), landed);
+}
+
+/**
+ * The face of a die turned by `turn` that is up (its normal, in the die's
+ * axes), and the diagonal of that face that runs nearest the screen's
+ * bottom-left to top-right: where the slash of a lost die goes.
+ */
+export function upFace(turn: THREE.Quaternion): {
+  normal: THREE.Vector3;
+  along: THREE.Vector3;
+} {
+  // The world's up and the screen's bottom-left to top-right (x right, -z up
+  // the screen), in the die's own axes.
+  const inverse = turn.clone().invert();
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(inverse);
+  const slant = new THREE.Vector3(1, 0, -1).normalize().applyQuaternion(inverse);
+  let normal = new THREE.Vector3(0, 0, 1);
+  let best = -Infinity;
+  for (const face of CUBE_FACES) {
+    const n = new THREE.Vector3(...face.normal);
+    if (n.dot(up) > best) {
+      best = n.dot(up);
+      normal = n;
+    }
+  }
+  // The face's two diagonals and their opposites: take the one nearest the slant.
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  for (const [i, j] of [
+    [0, 1],
+    [1, 2],
+    [0, 2],
+  ] as const) {
+    if (Math.abs(normal.getComponent(i)) < 0.5 && Math.abs(normal.getComponent(j)) < 0.5) {
+      a.setComponent(i, 1);
+      b.setComponent(j, 1);
+    }
+  }
+  let along = a.clone().add(b);
+  best = -Infinity;
+  for (const d of [
+    a.clone().add(b),
+    a.clone().sub(b),
+    b.clone().sub(a),
+    a.clone().add(b).negate(),
+  ]) {
+    if (d.dot(slant) > best) {
+      best = d.dot(slant);
+      along = d;
+    }
+  }
+  return { normal, along: along.normalize() };
 }
