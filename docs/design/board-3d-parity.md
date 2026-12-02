@@ -161,14 +161,14 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | #   | Feature                                                                                       | Today                                | 3D  | Phase |
 | --- | --------------------------------------------------------------------------------------------- | ------------------------------------ | --- | ----- |
 | L1  | Tall (`portrait-rotated`, 377 × 630)                                                          | theme layout                         | ✅  | —     |
-| L2  | Classic (`landscape`, 630 × 377), the board layout setting (#184)                             | theme layout                         | ☐   | 3     |
-| L3  | Wide (`landscape-wide`, 693 × 377): the phone on its side (#611)                              | theme layout                         | ☐   | 3     |
-| L4  | Deep (`landscape-deep`, 630 × 425): the open iPhone Duo rows layout (#649, #659)              | theme layout                         | ☐   | 3     |
-| L5  | Home board side left or right: mirrored layout, mirrored art when not symmetric (#175)        | `mirrorLayout`, `boardLayout`        | ☐   | 3     |
+| L2  | Classic (`landscape`, 630 × 377), the board layout setting (#184)                             | theme layout                         | ✅ (the tall model turned) | 3     |
+| L3  | Wide (`landscape-wide`, 693 × 377): the phone on its side (#611)                              | theme layout                         | ✅ (own model) | 3     |
+| L4  | Deep (`landscape-deep`, 630 × 425): the open iPhone Duo rows layout (#649, #659)              | theme layout                         | ✅ (own model) | 3     |
+| L5  | Home board side left or right: mirrored layout, mirrored art when not symmetric (#175)        | `mirrorLayout`, `boardLayout`        | ✅ (the view flips) | 3     |
 | L6  | The pass-and-play flip is a change of viewer only                                             | `boardModel`                         | ✅ (shared) | — |
-| L7  | Turning the phone never remounts the board, the dice or a card; dice wait for the new geometry | `spaceKey`, `useScreenLayout`        | ☐   | 3     |
+| L7  | Turning the phone never remounts the board, the dice or a card; dice wait for the new geometry | `spaceKey`, `useScreenLayout`        | ◐ (a new model builds a new scene: check on the phone) | 3     |
 | L8  | Fevga's `parallel` direction                                                                  | `boardModel`                         | ✅ (shared) | 4 (check) |
-| L9  | The board fits its space with room for its shadow (`fitBoardWithShadow`)                     | `geometry.ts`                        | ◐   | 3     |
+| L9  | The board fits its space with room for its shadow (`fitBoardWithShadow`)                     | `geometry.ts`                        | ✅ | 3     |
 
 ## 7. Games
 
