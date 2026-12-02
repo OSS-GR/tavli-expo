@@ -3,6 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-11-19
 - **Issue:** #637
+- **Note:** ADR-0012 (proposed) would draw the game board with WebGL (three.js) in the browser too.
 
 ## Context
 

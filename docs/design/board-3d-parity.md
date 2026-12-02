@@ -9,6 +9,9 @@ says where the feature lives today, what the 3D board has, and the phase that br
 
 **Status:** ✅ done in the 3D board · ◐ partly · ☐ not yet · — not needed (with the reason).
 
+In section 1, ✅ means the try-out **does** it, inside its own `useGame3D`. No `InteractiveBoard3D`
+takes these as props yet (review, 2026-12-02): every prop row is still work for phase 2.
+
 Paths are under `apps/mobile/src/features/` unless they say otherwise.
 
 ## How to use this list
@@ -35,8 +38,18 @@ the **same props**, so the screens do not change when the renderer does (ADR-000
 | `board/asodio.ts`, `board/screenLayout.ts`, `islandSide.ts` | `board/skia/liveLight.ts` (experiment, unused)          |
 | `dice-throw/throwPath.ts`, `throwField.ts`, `dieOrientation.ts` |                                                     |
 
-`skia/BoardScene.tsx` also exports the `Mark` and `BoardHighlights` types and `COMBINED_MARK`; they
-move to a renderer-free file in phase 1.
+`skia/BoardScene.tsx` also exports the `Mark` and `BoardHighlights` types and `COMBINED_MARK`, and
+`BoardCanvas.tsx` exports hooks that draw nothing (`useBoardTheme`, `useHomeBoardSide`,
+`boardLayout`, `portraitLayout`, `useBoardSpace`) that Settings, rules and the tour use. All of
+them move to renderer-free files in phase 1.
+
+The dice are the one place where the screens change: `GameScreen` mounts `DiceRow` and `BoardThrow`
+itself today, and in 3D the dice live in the board's scene. Phase 1 writes the `BoardRenderer`
+TypeScript interface, with the dice props in it; `GameScreen` changes once, for both renderers.
+
+**Render libraries are app code, not vendors** (ADR-0002): `three` and `expo-gl` are not on the
+lint vendor list, like Skia and Reanimated. A lint rule keeps them inside `features/board3d/**`, so
+three.js cannot leak into Home or the web first screen (phase 1).
 
 ## 1. The `InteractiveBoard` props
 
@@ -79,9 +92,9 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | T1  | Tap-tap: select, move, deselect; a target wins over another checker; taps snap 22 pt     | `interaction.ts` `resolveTap`            | ✅  | —     |
 | T2  | Drag: the checker keeps its offset, grows 1.1×, the original hides                       | `dragPoint`, `DragChecker`               | ✅ (lifts and grows) | — |
 | T3  | Drop: move, cancel on its own point, illegal flies back in `RETURN_MS` (160 ms)          | `resolveDrop`                            | ◐ no fly-back timing | 2 |
-| T4  | A drag the system cancels (a call, the app to the background) flies back with no move    | `panEnd`                                 | ☐   | 2     |
+| T4  | A drag the system cancels (a call, the app to the background) flies back with no move    | `panEnd`                                 | ◐ no fly-back timing | 2 |
 | T5  | Tap and pan race; tap up to 1.5 s; drag from 8 pt (`BOARD_GESTURES`)                     | `useCompetingGestures`                   | ✅  | —     |
-| T6  | Swipe to roll keeps the fastest finger speed (`keepPeak`, `swipeEnd`)                    | `interaction.ts`                         | ✅  | —     |
+| T6  | Swipe to roll keeps the fastest finger speed (`keepPeak`, `swipeEnd`)                    | `interaction.ts`                         | ☐ (3D throws with the speed at lift) | 2 |
 | T7  | Take-back target, also re-pinning in Plakoto and Asodio; none after a bear-off           | `withTakeBack`                           | ✅ (shared code) | — |
 | T8  | "2+3" combined targets in the engine's order                                             | `combined.ts`                            | ✅  | —     |
 | T9  | Hit-testing: 28 areas, nearest within snap                                               | `geometry.ts` `hitAreas`                 | ✅  | —     |
@@ -230,6 +243,51 @@ big one. It is decided in ADR-0012 point 6.
 | Q6  | Screenshots tool (`tools/screenshots`) draws `BoardScene` headless; a 3D twin renders with headless WebGL or stays 2D from the Blender images | 8 |
 | Q7  | Maestro flows use no board testIDs (the bot plays)                                                          | —     |
 
+## 13. Threads, surfaces and timing
+
+These are not drawing features, but the screens depend on them (review, 2026-12-02).
+
+| #   | Feature                                                                                                                                                         | 3D  | Phase |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ----- |
+| R1  | **No frame stall while the bot, the hint or the review thinks.** Skia moves the drag, the fly-back, the flights and the throw on the UI thread (Reanimated). The 3D frame loop and pan updates run on the JS thread, where the bot's `chooseMove` runs during the throw (`botTurn.ts`), and the 2-ply hint and the review analyzer run too. Measure a throw while the bot thinks and a drag while a hint runs; if frames drop, move the bot, hint and analyzer off the JS thread (a worker runner) or run them in slices. | ☐ | 1 (measure), 2 (fix) |
+| R2  | **A size change keeps the GL context.** Today a new size makes a new `GLView` (expo-gl keeps the buffer size it was made at), which builds the scene, texture and shaders again. That breaks "turning the phone never remounts the board" (#185), the Duo fold (#655) and the chat side panel (`sideSpace`, #716). Prove a resize without a new context (a buffer at the largest size and a viewport) before the layouts phase. | ☐ | 1 (spike) |
+| R3  | **One live GL context at a time.** Expo Router keeps earlier screens mounted (a game under the tutorial, a rematch). A board that is not on top stops drawing and gives back its context. | ☐ | 2 |
+| R4  | **GL lifetime:** the app going to the background and back, a lost context (Android), a context that fails. A failed board falls back to the Skia board and sends a crash report (a black board does not crash, so the removal gate would not see it). | ☐ | 2 |
+| R5  | **Timing contracts.** The screens and the bot time themselves by the shared numbers: `FLIGHT_MS` 200, `HIT_DELAY_MS`, `REMOTE_PACE`, `turnMoveDelay`, `flightsEndMs` (`flights.ts`); `DICE_LAND_MS`, `DOUBLE_*` (`diceMotion.ts`); the Bot speed setting (`botSpeed.ts`: `moveMs` ≥ `FLIGHT_MS` + 200); `ONLINE_PASS_DICE_MS`, `PASS_AFTER_THROW_MS` (`GameScreen`). The 3D board keeps these numbers. Its own `STEP_MS` 230 and `REST_HOLD_MS` 450 either become the shared numbers (then every user and test changes in the same PR) or go. | ☐ | 2 |
+| R6  | **Fast forward a race:** dice at rest with no throw and no split, `FAST_FORWARD_TIMING.moveMs` 260 (a 200 ms flight).                                          | ☐ | 6 |
+| R7  | **The 3D projection equals the 2D `BoardGeometry` to the point** (`fitBoardWithShadow`, not `fitBoard`): the dice box, `PassInlay` on the bar, the tour's `Finger` and the test helpers place things from `onGeometry`. A test checks points, bar and trays. | ☐ | 2 |
+| R8  | **Reduce Motion:** Reanimated's timings follow the system setting; the 3D loop must do it on purpose: flights, fly-backs, the throw and the double split end at once. | ◐ dice only | 2 |
+| R9  | **Who plays each sound.** The try-out plays `diceRoll` and `diceLand` itself; the game plays `diceRoll` from store events (`useGameFeedback`). In the game, the knocks come from the throw and every other sound from store events, as today. | ☐ | 6 |
+| R10 | **Warm-up:** compile the shaders and draw the dice once before the first throw (the web board has `WarmDice`), so the first throw does not stutter. | ☐ | 2 |
+| R11 | **The checker look off the board** (`PlayerStrip`'s `CheckerAvatar`, the opening card) matches the 3D checkers.                                              | ☐ | 6 |
+| R12 | **The opening card's dice** (`AnimatedDie`) stay Skia die art, drawn from the theme's dice style, until a later decision.                                     | — | — |
+
+## 14. Simulator, testers and test runs
+
+| #   | Feature                                                                                                                                                       | Phase |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| E1  | The iOS simulator draws GL on the CPU (seconds a frame). Maestro flows and agents' simulator checks pick the Skia board (a launch flag) until a fast path exists. | 2 |
+| E2  | Key screen suites (`GameScreen.*`, tutorial, tour, `nativeParent`) run on **both** renderers from phase 2, so a row can be done with a screen test.            | 2     |
+| E3  | Testers reach the 3D board in TestFlight through a hidden setting (a dev setting does not exist in store builds).                                            | 6     |
+| E4  | `web:smoke` fails when three.js is in the first screen's download.                                                                                            | 8     |
+| E5  | The art tools keep `BoardScene` (`export_3d.py` needs the `introEnd` screenshot).                                                                            | —     |
+
+## Open decisions (owner)
+
+These block a phase; the ADR lists them too.
+
+1. **Art for the three themes with no 3D source.** Walnut Kafeneio, Olive Inlay and Kafeneio Night
+   are drawn from SVG (`design.mjs`, Playwright), not Blender. A 3D board for each is new art, and
+   their small-board pictures would be rendered again from it. Per theme: make a 3D model (mock up
+   first, owner OK), or drop the theme. Blocks phase 5.
+2. **Theme size.** Carved Walnut is 2.23 MB; its 3D color map (0.32 MB) and model (0.13 MB) take it
+   to about 2.69 MB, over the 2.5 MiB cap (`themes.test.ts`). Raise the cap for 3D themes, or drop
+   2D layers a 3D theme no longer needs. Blocks phase 1.
+3. **Phones.** Only an iPhone 18 Pro is measured; the app also ships on Android. The switch needs a
+   speed check on Android and an older iPhone, from testers. Blocks phase 8.
+4. **A hidden setting in store builds** so the owner and testers can try the 3D board in TestFlight
+   before the switch. Blocks the phone checks of phase 6.
+
 ## Phases
 
 Each phase is its own issue and PR (one issue, one PR). The owner checks each on the phone.
@@ -237,9 +295,9 @@ Each phase is its own issue and PR (one issue, one PR). The owner checks each on
 | Phase | What                                                                                                                       |
 | ----- | -------------------------------------------------------------------------------------------------------------------------- |
 | 0     | ADR-0012 and this list                                                                                                     |
-| 1     | Foundations: the `boardRenderer` dev setting (default Skia); `Mark` types out of `skia/`; the 3D board reads the theme (no hard-coded Carved Walnut); fewer draw calls (one instanced mesh per checker look) |
+| 1     | Foundations: the `BoardRenderer` interface; the `boardRenderer` dev setting (default Skia); `Mark` types and the non-drawing hooks out of `skia/` and `BoardCanvas`; a lint rule for `three` and `expo-gl`; the 3D board reads the theme; fewer draw calls (one instanced mesh per checker look); spikes for R1 (JS thread) and R2 (resize keeps the context) |
 | 2     | `InteractiveBoard3D`: every prop of section 1, flights from `Flight`, hint, cues, dice in the scene (`DiceRow` and `BoardThrow` props), testIDs, the `GLView` Jest mock |
-| 3     | Layouts: classic, wide, deep, the home side mirror, turning the phone                                                      |
+| 3     | Layouts: classic, wide, deep, the home side mirror, turning the phone. **Models per layout:** the Blender script exports one model per layout from the theme's `geometries()` (the classic art is not symmetric, so a camera turn on one model is not enough) |
 | 4     | Plakoto, Fevga, Asodio, Acey-Deucey                                                                                        |
 | 5     | 3D models for Walnut Kafeneio, Olive Inlay and Kafeneio Night (Blender scripts per theme), checker and dice looks from `theme.json` |
 | 6     | The game screen on the 3D board behind the setting: local, bot, online, opening card, remote flights                       |

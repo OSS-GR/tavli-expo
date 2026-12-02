@@ -67,13 +67,38 @@ quality**, behind a **`BoardRenderer`** boundary (ADR-0005 point 8).
    `StaticBoard` drawn from top-down images, as today. Each theme's images are rendered in Blender
    from its 3D model (as `carved-walnut/build_board.py` does), so a small board looks like the big
    one and a screen never holds more than one live GL context.
-7. **Budget.** On the owner's phone the game screen keeps 60 fps with the sun still and JS work per
-   frame under 4 ms median before the switch (today 6.0 ms with the sun moving). Draw only while
-   something moves (as today).
+7. **Budget.** Draw only while something moves (as today). The switch needs, on the owner's
+   phone, 60 fps and JS work per frame under 4 ms median and 8 ms p95 in each of these cases: a
+   throw while the bot thinks, a four-step flight, a drag while a hint runs. It also needs a check
+   on Android and an older iPhone from testers (open decision 3). ADR-0005's "animate with
+   Reanimated on the UI thread" no longer holds for the 3D board: its frame loop runs on the JS
+   thread, so the bot, the hint and the review must not stall it (parity R1).
 8. **Removal.** After the switch and one store build with no 3D-board crash reports, the Skia
    game board (`InteractiveBoard`'s Skia path, `DiceRow`, `BoardThrow` and its die art, the web
    sprite and warm-up paths) is removed in its own PR. Skia stays for the small boards, icons and
    the intro scene, so CanvasKit stays on the web until a later decision.
+
+## Open decisions (owner)
+
+From the review of this ADR (2026-12-02); each blocks the phase named.
+
+1. **Art for Walnut Kafeneio, Olive Inlay and Kafeneio Night.** They have no 3D source (SVG and
+   Playwright). A 3D model each is new art: mock up first, owner OK per theme, or drop the theme.
+   Phase 5.
+2. **Theme size.** A 3D theme is over the 2.5 MiB cap (Carved Walnut about 2.69 MB). Raise the cap,
+   or drop 2D layers a 3D theme no longer needs. Phase 1.
+3. **Phones.** Android and an older iPhone must be measured by testers. Phase 8.
+4. **A hidden setting in store builds** so the 3D board can be tried in TestFlight. Phase 6.
+
+## What changes elsewhere
+
+- ADR-0005 point 1 (Skia and Reanimated on the UI thread) for the game board.
+- ADR-0010 and `docs/architecture/web-app.md` ("the board stays on Skia"): the game board draws with
+  WebGL in the browser from phase 8.
+- CLAUDE.md: "The board is drawn with Skia" (phase 8), and the 3D try-out bullet "three must not
+  reach the web build" (phase 8: three may load with the game screen, never the first screen).
+- Render libraries are app code, not vendors (ADR-0002): `three` and `expo-gl` stay off the vendor
+  list, and a lint rule keeps them inside `features/board3d/**`.
 
 ## Consequences
 
