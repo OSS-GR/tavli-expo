@@ -1,6 +1,7 @@
 # ADR-0012: A real-time 3D board (three.js) replaces the Skia board
 
-- **Status:** Proposed
+- **Status:** Accepted (owner decisions 2026-12-02, parity list). The switch (phase 8, #744) merges
+  only after the owner's check on the iPhone 18 Pro (owner decision 3).
 - **Date:** 2026-12-02
 - **Issue:** #735 (epic), phases #736 to #744
 - **Parity list:** [`docs/design/board-3d-parity.md`](../design/board-3d-parity.md)

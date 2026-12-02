@@ -191,7 +191,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | A5  | The first frame falls back to the theme colors while images load                                | `BoardScene`                   | ☐ (show the board only when ready) | 2 |
 | A6  | Switching theme on the same frame; all themes warm in the background                            | `useBoardAssets`               | ◐ (a new theme builds a new scene; check the switch on the phone) | 5     |
 | A7  | Sounds and haptics per theme event (12 events, same map in all four)                            | `theme.json`, `themeSounds.ts` | ✅ (theme's own) | — |
-| A8  | Carved Walnut becomes the default board                                                         | registry default               | ☐   | 8     |
+| A8  | Carved Walnut becomes the default board                                                         | registry default               | ✅ `DEFAULT_THEME_ID` in `@tavli/themes` and `@tavli/ui` (a new install; a saved choice stays) | 8     |
 | A9  | Theme size under 2.5 MB; no unused files                                                        | `themes.test.ts`               | ✅ The 3D files (`<theme>/3d/`) count apart, under 2 MB per theme (owner, 2026-12-02); `themes3d.test.ts` checks each is bundled | 1 |
 
 ## 9. Where the board shows
@@ -238,9 +238,9 @@ big one. It is decided in ADR-0012 point 6.
 
 | #   | Feature                                                                                          | 3D  | Phase |
 | --- | ------------------------------------------------------------------------------------------------ | --- | ----- |
-| W1  | The board draws in a browser                                                                     | ☐ (`Board3DScreen.web.tsx` says phones only) | 8 |
-| W2  | First screen under 4 MB with Brotli (`web:smoke`); three.js is about 0.7 MB                      | ☐   | 8     |
-| W3  | At most 12 canvases on a screen; the dice canvas stays mounted                                   | ☐ (one context for board and dice) | 8 |
+| W1  | The board draws in a browser                                                                     | ◐ the game board loads the 3D board on first use (`lazyBoard3D.web.tsx`, the Skia board while it loads); the color map loads as an image (`colorTexture.web.ts`). The export builds; CI's `web:smoke` plays it in Chromium. The try-out screen stays phones only | 8 |
+| W2  | First screen under 4 MB with Brotli (`web:smoke`); three.js is about 0.7 MB                      | ◐ three.js and the 3D board are their own chunk (1.2 MB before Brotli), fetched with the first board; `web:smoke` checks the first screen in CI | 8     |
+| W3  | At most 12 canvases on a screen; the dice canvas stays mounted                                   | ✅ one GL canvas for the board and the dice; no dice canvas with the 3D board | 8 |
 | W4  | No `Platform.OS` checks in screens; a vendor's web twin is a `.web.ts` file in its adapter       | ☐   | 8     |
 | W5  | Sounds only through the one `AudioContext`                                                       | ✅ (same feedback) | — |
 
@@ -287,6 +287,7 @@ These are not drawing features, but the screens depend on them (review, 2026-12-
 | E7  | **The scene may build after the roll.** A throw asked for while the scene builds plays when it is ready, and its end reaches the screen's latest `onDone` (`InteractiveBoard3D` reads the props through a ref), or the pass card would wait for ever. Touches while it builds are dropped: the board shows nothing to touch yet. | 6 |
 | E8  | **A held checker stays held.** Only a new picture moves the checkers (`Board3DView`): a re-render of the board while the finger is still does not send it home. | 2 |
 | E9  | **Try a roll:** the throw's key is the dice's roll key, so the dice that landed do not roll in again. | 7 |
+| Q5  | **Skia-only screen checks.** 36 screen tests count the Skia board's own drawing (dashed target rings, the dice row, the Skia throw, the theme's point colors) and are `skiaOnly('Q5')` in `test:board3d`. Each gets a 3D twin that reads the engine (marks, dice, throw) before the Skia board goes. | 8 |
 | E5  | The art tools keep `BoardScene` (`export_3d.py` needs the `introEnd` screenshot).                                                                            | —     |
 
 ## Owner decisions (2026-12-02)
@@ -300,6 +301,20 @@ From the review of ADR-0012; they were open and blocked phases.
    come in (owner, 2026-12-02).
 4. **Store builds:** no hidden setting; only dev builds show the 3D board until the switch (owner,
    2026-12-02).
+
+## Phase 8: the switch (#744)
+
+- Store builds draw the 3D board (`boardRendererInUse`); a dev build keeps the switch on
+  `/dev/board3d` → Board in games. A 3D board that fails draws as Skia (R4).
+- A new install gets Carved Walnut (A8). A saved board choice stays.
+- Jest: the default run keeps the Skia board on Walnut Kafeneio (the board its fixtures were
+  written on; `jest.setup.ts` sets `DEFAULT_BOARD_RENDERER` and the default theme per run), and
+  `test:board3d` runs the screen suites on the 3D board. Before this, a test that reset the
+  settings to `DEFAULT_SETTINGS` fell back to the Skia board in the 3D run too. Now it stays on 3D,
+  and the 36 tests that count the Skia board's own drawing are `skiaOnly('Q5')`. Each needs a 3D
+  twin that reads the engine (Q5).
+- The Skia game board stays in the code until one store build with the 3D board has no 3D crash
+  reports (ADR-0012 point 8); its removal is its own PR.
 
 ## Phases
 
