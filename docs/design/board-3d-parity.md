@@ -104,7 +104,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | T8  | "2+3" combined targets in the engine's order                                             | `combined.ts`                            | ✅  | —     |
 | T9  | Hit-testing: 28 areas, nearest within snap                                               | `geometry.ts` `hitAreas`                 | ✅  | —     |
 | T10 | The checker that just moved stays a source (#179)                                        | `buildSources`                           | ✅ (shared) | — |
-| T11 | A second measure when `spaceKey` changes but the size does not                           | `InteractiveBoard`                       | ☐   | 2     |
+| T11 | A second measure when `spaceKey` changes but the size does not                           | `InteractiveBoard`                       | ✅ `InteractiveBoard3D` measures its space again on a new `spaceKey` | 2     |
 | T12 | The game screen's second pan: swipe to roll outside the board (`SWIPE_AREA`, #183)       | `GameScreen`                             | ☐ (screen part) | 6 |
 | T13 | Pick the top checker of a stack past five                                                | (badge, no tower)                        | ✅ `topKeyOf` | — |
 

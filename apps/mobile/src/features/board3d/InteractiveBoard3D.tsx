@@ -22,7 +22,16 @@
  * flights drawn from `Flight` (the 3D checkers ease and arc to their new
  * place; each flight still ends on time, so the game goes on as on Skia).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, type LayoutChangeEvent } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -144,8 +153,7 @@ function Board3DPlay({
     key: string;
     mode: BoardShape;
   } | null>(null);
-  const onLayout = (e: LayoutChangeEvent) => {
-    const { width, height } = e.nativeEvent.layout;
+  const keep = (width: number, height: number) =>
     setMeasured((old) =>
       old &&
       old.size.width === width &&
@@ -155,7 +163,21 @@ function Board3DPlay({
         ? old
         : { size: { width, height }, key: spaceKey, mode: layout },
     );
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    keep(width, height);
   };
+  // A new space may keep its size, and then no layout event comes: measure
+  // it at once, as the Skia board does (parity T11).
+  const spaceRef = useRef<ComponentRef<typeof View>>(null);
+  const measureNow = useEffectEvent(() => {
+    spaceRef.current?.measure((_x, _y, width, height) => {
+      if (width > 0 && height > 0) keep(width, height);
+    });
+  });
+  useLayoutEffect(() => {
+    measureNow();
+  }, [spaceKey]);
   const size = measured?.size ?? null;
   const fresh = measured !== null && measured.key === spaceKey;
   // Not measured for this space yet: the old layout at the old size, as the Skia board does.
@@ -397,7 +419,7 @@ function Board3DPlay({
   const diceBox = geo && fresh && shown.length > 0 ? boardDiceBox(geo, shown.length) : null;
 
   return (
-    <View style={styles.space} collapsable={false}>
+    <View ref={spaceRef} style={styles.space} collapsable={false}>
       <View
         style={styles.fill}
         collapsable={false}
