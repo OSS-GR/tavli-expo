@@ -205,6 +205,33 @@ describe('<InteractiveBoard3D />', () => {
     }
   });
 
+  it.each(['wide', 'deep'] as const)(
+    'draws the %s board with its own model, at the Skia geometry (P2, R7)',
+    async (shape) => {
+      const onGeometry = jest.fn();
+      const flow = rolled();
+      const { onMove } = await renderBoard(flow, { onGeometry, layout: shape });
+      const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
+      expect(geo).toEqual(fitBoardWithShadow(boardLayout(theme, shape, 'right'), SIZE));
+      const sources = buildSources(
+        geo,
+        currentBoard(flow),
+        PLAY_VIEW,
+        'white',
+        legalNextMoves(flow),
+        [],
+      );
+      const target = sources[0]!.targets[0]!;
+      await act(async () => {
+        touch('board-tap', [centre(sources[0]!.rect)]);
+      });
+      await act(async () => {
+        touch('board-tap', [centre(target.rect)]);
+      });
+      expect(onMove).toHaveBeenCalledWith(target.moves[0], geo, null);
+    },
+  );
+
   it('gives back its GL view while the screen is not on top, and builds it again (R3)', async () => {
     const onMove = jest.fn(() => true);
     const flow = rolled();

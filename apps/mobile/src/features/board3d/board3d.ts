@@ -840,8 +840,14 @@ export class Board3D {
     if (p.aim.distanceToSquared(p.target) < 1) return;
     p.aim.copy(p.target);
     p.trip = Math.hypot(p.target.x - p.base.x, p.target.z - p.base.z);
-    const middle = this.model.height / 2;
-    const halves = (p.base.z - middle) * (p.target.z - middle) < 0;
+    // The bar splits the halves: across a tall board, down a landscape one.
+    const bar = this.geo.layout.bar.rect;
+    const across = bar.w * this.geo.width > bar.h * this.geo.height;
+    const middle = across
+      ? this.geo.y + (bar.y + bar.h / 2) * this.geo.height
+      : this.geo.x + (bar.x + bar.w / 2) * this.geo.width;
+    const [from, to] = across ? [p.base.z, p.target.z] : [p.base.x, p.target.x];
+    const halves = (from - middle) * (to - middle) < 0;
     // Changing halves passes the frame between them; a bear-off, the tray's wall.
     const walls = halves || p.standing;
     const floor = Math.min(p.base.y, p.target.y);

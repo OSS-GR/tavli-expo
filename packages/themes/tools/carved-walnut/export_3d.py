@@ -3,21 +3,23 @@ Carved Walnut for the 3D board (a try-out, `apps/mobile/src/features/board3d`):
 the model of build_board.py as plain triangles, and its color with no light
 in it. The app's 3D engine lights it and casts the shadows itself.
 
-- `packages/themes/carved-walnut/3d/portrait.json`: the portrait
-  board in layout pt, in the engine's axes (x right, y up from the table,
+- `packages/themes/carved-walnut/3d/<layout>.json` (`portrait`,
+  `landscape-wide`, `landscape-deep`): the board of one theme layout, in
+  layout pt, in the engine's axes (x right, y up from the table,
   z toward the player: z = layout y). Each part: a material kind, and
   base64 arrays: positions (Int16, 1/16 pt), normals (Int8, /127), uvs
   (Uint16, /65535: the top-down color map), indices (Uint16 or Uint32).
-- `packages/themes/carved-walnut/3d/color-portrait.jpg`: the color map, seen
+- `packages/themes/carved-walnut/3d/color-<layout>.jpg`: its color map, seen
   from above at 3x: bake_maps.py's albedo, with the game's points
-  (`.render/intro-points.png`) and the field wear (`.render/wear-portrait.png`)
-  laid in.
+  (`.render/intro-points.png` for the portrait, `.render/points-<layout>.png`
+  for the others) and the field wear (`.render/wear-<layout>.png`) laid in.
 
-Run after bake_maps.py (`--only portrait-rotated`), field_wear.mjs and the
-introEnd screenshot (which draws intro-points.png):
+The classic board needs no model: the app turns the portrait one a quarter.
+Run after bake_maps.py (`--only <layout id>`), field_wear.mjs and the
+introEnd screenshot (which draws the points):
 
   /Applications/Blender.app/Contents/MacOS/Blender -b -P \
-    packages/themes/tools/carved-walnut/export_3d.py
+    packages/themes/tools/carved-walnut/export_3d.py -- [--only portrait-rotated]
 """
 
 import base64
@@ -33,9 +35,23 @@ sys.path.insert(0, HERE)
 import build_board as bb  # noqa: E402
 
 REPO = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..'))
-MODEL = os.path.join(REPO, 'packages', 'themes', 'carved-walnut', '3d', 'portrait.json')
-COLOR = os.path.join(REPO, 'packages', 'themes', 'carved-walnut', '3d', 'color-portrait.jpg')
+OUT = os.path.join(REPO, 'packages', 'themes', 'carved-walnut', '3d')
 RENDER = os.path.join(HERE, '.render')
+
+
+def layout_key():
+    """The theme layout to export (`--only`, the portrait by default)."""
+    argv = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
+    if '--only' in argv:
+        return argv[argv.index('--only') + 1]
+    return 'portrait-rotated'
+
+
+KEY = layout_key()
+FILE = bb.LAYOUT_FILES[KEY]
+MODEL = os.path.join(OUT, f'{FILE}.json')
+COLOR = os.path.join(OUT, f'color-{FILE}.jpg')
+POINTS = 'intro-points.png' if FILE == 'portrait' else f'points-{FILE}.png'
 
 
 def kind_of(name):
@@ -103,9 +119,9 @@ def read_png(path):
 
 def color_map():
     """bake_maps.py's albedo with the points and the field wear over it."""
-    base = read_png(os.path.join(RENDER, 'maps', 'portrait', 'albedo.png'))
+    base = read_png(os.path.join(RENDER, 'maps', FILE, 'albedo.png'))
     out = base[..., :3].copy()
-    for layer in ('intro-points.png', 'wear-portrait.png'):
+    for layer in (POINTS, f'wear-{FILE}.png'):
         top = read_png(os.path.join(RENDER, layer))
         if top.shape != base.shape:
             raise SystemExit(f'{layer} is {top.shape[:2]}, the albedo {base.shape[:2]}')
@@ -127,13 +143,14 @@ def color_map():
 
 def main():
     theme = json.load(open(os.path.join(bb.THEMES, 'walnut-kafeneio', 'theme.json')))
-    layout = theme['layouts']['portrait-rotated']
+    layout = theme['layouts'][KEY]
     W, H = layout['referenceSize']['width'], layout['referenceSize']['height']
     bb.reset()
     halves, floors, metal, seam = bb.build(layout, W, H)
     parts = [part(o, W, H) for o in halves + floors + [seam] + metal]
     cw, ch = color_map()
     model = {
+        'layout': KEY,
         'width': W,
         'height': H,
         'top': bb.TOP,

@@ -7,7 +7,7 @@ import path from 'node:path';
 
 import { listThemeIds } from '@tavli/themes';
 
-import { FALLBACK_3D_THEME, has3DBoard, theme3D, THEMES_3D } from './themes3d';
+import { board3DFor, FALLBACK_3D_THEME, has3DBoard, theme3D, THEMES_3D } from './themes3d';
 
 const THEMES_DIR = path.resolve(__dirname, '../../../../../packages/themes');
 
@@ -23,14 +23,23 @@ describe('the 3D boards of the themes', () => {
       expect(t.model.parts.length).toBeGreaterThan(0);
       expect(t.model.width).toBeGreaterThan(0);
       expect(t.colorMap).toBeDefined();
-      expect(fs.readdirSync(path.join(THEMES_DIR, id, '3d')).sort()).toEqual([
-        'color-portrait.jpg',
-        'portrait.json',
-      ]);
+      // Each layout's model has its color map, and each file is listed.
+      const files = fs.readdirSync(path.join(THEMES_DIR, id, '3d')).sort();
+      const listed = [
+        ['portrait', t],
+        ['landscape-wide', t.wide],
+        ['landscape-deep', t.deep],
+      ].flatMap(([name, board]) =>
+        board ? [`color-${String(name)}.jpg`, `${String(name)}.json`] : [],
+      );
+      expect(files).toEqual(listed.sort());
+      expect(t.wide?.model.layout ?? 'landscape-wide').toBe('landscape-wide');
+      expect(t.deep?.model.layout ?? 'landscape-deep').toBe('landscape-deep');
     }
   });
 
   it('draws Carved Walnut for a theme with none yet', () => {
     expect(theme3D('no-such-theme')).toBe(THEMES_3D[FALLBACK_3D_THEME]);
+    expect(board3DFor('no-such-theme', 'wide')).toBe(THEMES_3D[FALLBACK_3D_THEME]!.wide);
   });
 });

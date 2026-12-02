@@ -5,7 +5,8 @@ import { boardLayout } from '@/features/board/boardTheme';
 import { fitBoardWithShadow, slotKey, slotRect, type Slot } from '@/features/board/geometry';
 import type { BoardShape } from '@/features/board/screenLayout';
 
-import { BOARD3D_GEO } from './geometry3d';
+import { BOARD3D_GEO, board3DGeometry } from './geometry3d';
+import { board3DFor } from './themes3d';
 import {
   marksTo3D,
   modelScale,
@@ -145,6 +146,25 @@ describe('the classic and mirrored boards (phase 3)', () => {
       }
     },
   );
+
+  it.each([
+    ['wide', 'right'],
+    ['wide', 'left'],
+    ['deep', 'right'],
+    ['deep', 'left'],
+  ] as const)('%s with the home on the %s: its own model, every slot on it', (shape, side) => {
+    const own = board3DFor('carved-walnut', shape)!;
+    const ownGeo = board3DGeometry(own.model);
+    const pose = { turned: false, mirrored: side === 'left' };
+    const geo = fitBoardWithShadow(boardLayout(theme, shape, side), { width: 800, height: 390 });
+    for (let index = 1; index <= 24; index += 1) {
+      const slot = { kind: 'point' as const, index };
+      const on = toModel(geo, ownGeo, centre(slotRect(geo, slot)), pose);
+      const want = centre(slotRect(ownGeo, slot));
+      expect(on.x).toBeCloseTo(want.x, 1);
+      expect(on.y).toBeCloseTo(want.y, 1);
+    }
+  });
 
   it('turns and mirrors a swipe with the board', () => {
     const geo = fitBoardWithShadow(boardLayout(theme, 'classic', 'left'), {

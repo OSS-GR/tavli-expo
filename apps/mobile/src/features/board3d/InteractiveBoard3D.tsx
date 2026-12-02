@@ -54,7 +54,7 @@ import { BOARD_SUN } from './board3d';
 import { Board3DView, type BoardTouch } from './Board3DView';
 import { board3DGeometry } from './geometry3d';
 import { marksTo3D, swipeToModel, toScreen, type ModelPose } from './screenMap';
-import { theme3D } from './themes3d';
+import { board3DFor, theme3D, type ModelShape } from './themes3d';
 
 /** The sun of the game board: the light the board art is drawn with. */
 const SUN = { azimuth: BOARD_SUN.azimuth, elevation: BOARD_SUN.elevation };
@@ -158,12 +158,15 @@ function Board3DPlay({
   const drawn = measured === null || fresh ? layout : measured.mode;
   const homeSide = useHomeBoardSide();
 
-  const model = theme3D(theme.id).model;
+  // The tall board and, when the theme has them, the wide and deep boards
+  // have models of their own. A classic board is the tall one turned a
+  // quarter, as is a wide or deep board with no model yet. The home on the
+  // left mirrors it.
+  const own = drawn === 'wide' || drawn === 'deep' ? board3DFor(theme.id, drawn) : null;
+  const modelShape: ModelShape = own ? (drawn as ModelShape) : 'tall';
+  const shape: BoardShape = own ? drawn : drawn === 'tall' ? 'tall' : 'classic';
+  const model = own?.model ?? theme3D(theme.id).model;
   const modelGeo = board3DGeometry(model);
-  // The 3D model is the tall board. A classic board is the tall one turned
-  // a quarter; the wide and deep boards draw as classic until they have
-  // models of their own. The home on the left mirrors it.
-  const shape: BoardShape = drawn === 'tall' ? 'tall' : 'classic';
   const pose: ModelPose = useMemo(
     () => ({ turned: shape === 'classic', mirrored: homeSide === 'left' }),
     [shape, homeSide],
@@ -384,6 +387,7 @@ function Board3DPlay({
             if (forward.length === 0) onBoardSwipe?.(swipe);
           }}
           frame={frame}
+          shape={modelShape}
           onRolled={onRolled}
           rollSound={false}
           {...(diceShown ? { dice: diceShown } : {})}

@@ -48,7 +48,7 @@ import {
 import { board3DGeometry } from './geometry3d';
 import type { TopFrame } from './screenMap';
 import type { BoardModel } from './model';
-import { FALLBACK_3D_THEME, theme3D } from './themes3d';
+import { board3DFor, FALLBACK_3D_THEME, theme3D, type ModelShape } from './themes3d';
 import { dragOrbit, pinchOrbit } from './orbit';
 
 const BACKGROUND = '#2A1D14';
@@ -100,6 +100,8 @@ export interface Board3DViewProps {
    * the view with a small margin.
    */
   frame?: TopFrame | null;
+  /** Which of the theme's models to draw (the tall one by default). A new shape builds a new scene. */
+  shape?: ModelShape;
   /** Two fingers moved the view: it is the free view now. */
   onFreeView?: () => void;
   /** How the thrown dice look as the turn goes on (Play mode): played, lost, a double's four. */
@@ -208,9 +210,10 @@ export function Board3DView({
   rollSound = true,
   onFailed,
   onViewLayout,
+  shape = 'tall',
   testID,
 }: Board3DViewProps) {
-  const { model, colorMap } = theme3D(theme.id);
+  const { model, colorMap } = board3DFor(theme.id, shape) ?? theme3D(theme.id);
   const geo = board3DGeometry(model);
   const picture = useMemo(() => layoutBoard(geo, board, view), [geo, board, view]);
 
@@ -323,7 +326,7 @@ export function Board3DView({
   // Android a new size still gets a new surface, as does a new quality.
   const [surface, setSurface] = useState('');
   /** The surface that is on screen; a replaced one must not build its scene. */
-  const surfaceKey = `${theme.id}-${lowPower ? 'light' : 'full'}-${KEEPS_CONTEXT ? (surface === '' ? '' : 'sized') : surface}${active ? '' : '-off'}`;
+  const surfaceKey = `${theme.id}-${shape}-${lowPower ? 'light' : 'full'}-${KEEPS_CONTEXT ? (surface === '' ? '' : 'sized') : surface}${active ? '' : '-off'}`;
   // Off screen: no scene and no context (R3).
   useEffect(() => {
     if (active) return;

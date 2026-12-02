@@ -6,7 +6,9 @@
  * Writes `packages/themes/tools/carved-walnut/.render/intro-end.png` (not shipped).
  *
  * Also `intro-points.png`: only the points, on a transparent board at 3x, for
- * the intro's 3D fields (the board art and the shadows are left out).
+ * the intro's 3D fields and the 3D board's portrait color map (the board art
+ * and the shadows are left out), and `points-landscape-wide.png` and
+ * `points-landscape-deep.png` the same for those layouts (`export_3d.py`).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +18,7 @@ import {
   drawOffscreen,
   makeOffscreenSurface,
 } from '@shopify/react-native-skia/lib/commonjs/headless';
-import { getLayout, getTheme } from '@tavli/themes';
+import { getLayout, getTheme, type LayoutId } from '@tavli/themes';
 import { expect, it } from 'vitest';
 
 import { layoutBoard } from '@/features/board/boardModel';
@@ -58,13 +60,17 @@ it('renders the last frame of the intro', async () => {
   expect(bytes.length).toBeGreaterThan(0);
 });
 
-it('renders the points for the intro fields', async () => {
+it.each([
+  ['portrait-rotated', 'intro-points.png'],
+  ['landscape-wide', 'points-landscape-wide.png'],
+  ['landscape-deep', 'points-landscape-deep.png'],
+] as [LayoutId, string][])('renders the points of %s', async (id, file) => {
   await loadSkia();
   const theme = getTheme('carved-walnut');
-  const base = getLayout(theme, 'portrait-rotated');
+  const base = getLayout(theme, id);
   // No board shadow, no lamp: only the points.
   const layout = { ...base, shadow: { ...base.shadow, opacity: 0 }, overlay: undefined };
-  const W = 377 * 3;
+  const W = base.referenceSize.width * 3;
   const geo = fitBoard(layout, { width: W, height: W / layout.aspectRatio });
   const clear = await drawOffscreen(makeOffscreenSurface(1, 1), <Group />);
   const images = { ...loadThemeImages(theme, 3) };
@@ -76,6 +82,6 @@ it('renders the points for the intro fields', async () => {
   );
   fs.mkdirSync(OUT, { recursive: true });
   const bytes = Buffer.from(image.encodeToBase64(), 'base64');
-  fs.writeFileSync(path.join(OUT, 'intro-points.png'), bytes);
+  fs.writeFileSync(path.join(OUT, file), bytes);
   expect(bytes.length).toBeGreaterThan(0);
 });

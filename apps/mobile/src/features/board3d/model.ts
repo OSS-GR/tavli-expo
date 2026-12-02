@@ -5,6 +5,7 @@
  * table, z toward the player: z = layout y). The models per theme are in
  * `themes3d.ts`. Pure: no engine code here.
  */
+import type { LayoutId } from '@tavli/themes';
 
 export type PartKind = 'wood' | 'brass' | 'brassDark';
 
@@ -25,6 +26,8 @@ export interface ModelPart {
 }
 
 export interface BoardModel {
+  /** The theme layout it is built on (`portrait-rotated` when missing). */
+  readonly layout?: LayoutId;
   /** The layout's reference size (pt): the board spans x 0..width, z 0..height. */
   readonly width: number;
   readonly height: number;
