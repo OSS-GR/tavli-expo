@@ -287,7 +287,7 @@ These are not drawing features, but the screens depend on them (review, 2026-12-
 | E7  | **The scene may build after the roll.** A throw asked for while the scene builds plays when it is ready, and its end reaches the screen's latest `onDone` (`InteractiveBoard3D` reads the props through a ref), or the pass card would wait for ever. Touches while it builds are dropped: the board shows nothing to touch yet. | 6 |
 | E8  | **A held checker stays held.** Only a new picture moves the checkers (`Board3DView`): a re-render of the board while the finger is still does not send it home. | 2 |
 | E9  | **Try a roll:** the throw's key is the dice's roll key, so the dice that landed do not roll in again. | 7 |
-| Q5  | **Skia-only screen checks.** 36 screen tests count the Skia board's own drawing (dashed target rings, the dice row, the Skia throw, the theme's point colors) and are `skiaOnly('Q5')` in `test:board3d`. Each gets a 3D twin that reads the engine (marks, dice, throw) before the Skia board goes. | 8 |
+| Q5  | **Skia-only screen checks.** Done: the screen tests read the board through probes (`targetRingsOf`, `stepDotsOf`, `selectRingsOf`, `diceShown`, `dragShownOf`, `throwsPlayed3D` in `test/boardRenderer.ts`), which count the Skia drawing on the default run and read the 3D engine on `test:board3d`. Six tests stay `skiaOnly('Q5')`: they check the Skia board's own native views (the dice row canvas keeps its parent, #173; a theme's 2D point colors) and go with the Skia board. | 8 |
 | E5  | The art tools keep `BoardScene` (`export_3d.py` needs the `introEnd` screenshot).                                                                            | —     |
 
 ## Owner decisions (2026-12-02)
@@ -311,8 +311,8 @@ From the review of ADR-0012; they were open and blocked phases.
   written on; `jest.setup.ts` sets `DEFAULT_BOARD_RENDERER` and the default theme per run), and
   `test:board3d` runs the screen suites on the 3D board. Before this, a test that reset the
   settings to `DEFAULT_SETTINGS` fell back to the Skia board in the 3D run too. Now it stays on 3D,
-  and the 36 tests that count the Skia board's own drawing are `skiaOnly('Q5')`. Each needs a 3D
-  twin that reads the engine (Q5).
+  and the screen tests read the board through renderer-neutral probes (Q5); only the six
+  tests of the Skia board's own native views stay `skiaOnly('Q5')`.
 - The Skia game board stays in the code until one store build with the 3D board has no 3D crash
   reports (ADR-0012 point 8); its removal is its own PR.
 

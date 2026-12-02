@@ -1,4 +1,4 @@
-import { skiaOnly } from '../../../test/boardRenderer';
+import { diceShown } from '../../../test/boardRenderer';
 /**
  * The "choose a double" card (#205). In the Acey-Deucey presets of Asodio a
  * played 1-2 lets the player choose a double (`chooseDouble`). A person
@@ -145,31 +145,28 @@ describe('<GameScreen /> the "choose a double" card (#205)', () => {
     expect(screen.queryByTestId('pass-inlay')).toBeNull();
   });
 
-  skiaOnly('Q5').each(VALUES)(
-    'a person chooses %i: the turn starts with that double',
-    async (value) => {
-      const store = aceyDeucey('white');
-      await show(store);
-      await whitePlaysAceDeuce(store);
-      await press(`choose-double-${value}`);
+  it.each(VALUES)('a person chooses %i: the turn starts with that double', async (value) => {
+    const store = aceyDeucey('white');
+    await show(store);
+    await whitePlaysAceDeuce(store);
+    await press(`choose-double-${value}`);
 
-      const { flow } = store.getState();
-      expect(flow.game.phase).toBe('moving');
-      expect(flow.game.state.toMove).toBe('white');
-      expect(flow.game.state.dice).toEqual([value, value]);
-      expect(diceWereChosen(flow, [value, value])).toBe(true);
-      expect(flow.log.at(-1)).toEqual({ type: 'answer', player: 'white', choice: String(value) });
-      // The card is gone and the board is back, with moves of the chosen die.
-      expect(screen.queryByTestId('choose-double-card')).toBeNull();
-      expect(screen.getByTestId('game-board')).toBeOnTheScreen();
-      const view = turnView(flow);
-      expect(view.legal.length).toBeGreaterThan(0);
-      for (const source of view.legal) {
-        for (const move of source.moves) expect(move.die).toBe(value);
-      }
-      expect(screen.getByTestId('dice-row', hidden)).toBeTruthy();
-    },
-  );
+    const { flow } = store.getState();
+    expect(flow.game.phase).toBe('moving');
+    expect(flow.game.state.toMove).toBe('white');
+    expect(flow.game.state.dice).toEqual([value, value]);
+    expect(diceWereChosen(flow, [value, value])).toBe(true);
+    expect(flow.log.at(-1)).toEqual({ type: 'answer', player: 'white', choice: String(value) });
+    // The card is gone and the board is back, with moves of the chosen die.
+    expect(screen.queryByTestId('choose-double-card')).toBeNull();
+    expect(screen.getByTestId('game-board')).toBeOnTheScreen();
+    const view = turnView(flow);
+    expect(view.legal.length).toBeGreaterThan(0);
+    for (const source of view.legal) {
+      for (const move of source.moves) expect(move.die).toBe(value);
+    }
+    expect(diceShown(screen)).toBeGreaterThan(0);
+  });
 
   it('screen readers: the card hides the board, takes focus and reads itself', async () => {
     const store = aceyDeucey('white');

@@ -1,4 +1,4 @@
-import { skiaOnly } from '../../../test/boardRenderer';
+import { dragShownOf, targetRingsOf } from '../../../test/boardRenderer';
 import type { createRecordingFeedback } from '@tavli/contracts';
 import { createSeededRng } from '@tavli/engine';
 import { getLayout, getTheme } from '@tavli/themes';
@@ -15,7 +15,6 @@ import { GameScreen } from './GameScreen';
 import { runOnFakeTimers } from '../../../test/clock';
 import { touch } from '../../../test/gestureHandlerMock';
 import { renderWithRoot } from '../../../test/render';
-import { countNodes, findAllNodes, type JsonNode } from '../../../test/tree';
 
 const haptics = feedback as ReturnType<typeof createRecordingFeedback>;
 const SIZE = { width: 375, height: 500 };
@@ -54,19 +53,8 @@ async function whiteToMove61() {
 const played = (store: Awaited<ReturnType<typeof whiteToMove61>>) =>
   store.getState().flow.game.played.map((m) => `${m.from}/${m.to}`);
 
-/** The opacity of the checker under the finger (a shared value: 0 or 1). */
-function dragOpacity(): number {
-  const [board] = findAllNodes(
-    screen.toJSON() as JsonNode,
-    (n) => n.props['testID'] === 'game-board-canvas',
-  );
-  const groups = findAllNodes(
-    board ?? null,
-    (n) => n.type === 'Group' && typeof n.props['opacity'] === 'object',
-  );
-  expect(groups).toHaveLength(1);
-  return (groups[0]?.props['opacity'] as { value: number }).value;
-}
+/** Whether the checker under the finger shows (0 or 1). */
+const dragOpacity = () => dragShownOf(screen);
 
 // The opening result closes by itself after 3 s. On a real clock a slow
 // first render can take longer, and the card is gone before the tap.
@@ -99,25 +87,25 @@ describe('<GameScreen /> moves', () => {
     expect(haptics.calls).toEqual(['selection', 'warning']);
   });
 
-  skiaOnly('Q5')('moves by tap-tap and shows the legal targets in between', async () => {
+  it('moves by tap-tap and shows the legal targets in between', async () => {
     const store = await whiteToMove61();
     await touch(PAN, [top(8, 3)]);
     // 8/7 and 8/2: two dashed target rings.
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(2);
+    expect(targetRingsOf(screen)).toBe(2);
     expect(played(store)).toEqual([]);
     await touch(PAN, [point(7)]);
     expect(played(store)).toEqual(['8/7']);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
+    expect(targetRingsOf(screen)).toBe(0);
   });
 
   // #174: on a phone a quick tap never moves far enough to start the pan.
   // The tap gesture must take it, even with a small wobble or a slow press.
-  skiaOnly('Q5')('moves by tap-tap with a wobbling finger and a slow press', async () => {
+  it('moves by tap-tap with a wobbling finger and a slow press', async () => {
     const store = await whiteToMove61();
     const from = top(8, 3);
     // The finger wobbles 5 pt: still a tap, not a drag.
     await touch(PAN, [from, { x: from.x + 3, y: from.y + 4 }]);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(2);
+    expect(targetRingsOf(screen)).toBe(2);
     expect(haptics.calls).toEqual(['selection']);
     // Touch, wait one second, lift: still a tap.
     await touch(PAN, [point(7)], { holdMs: 1000 });
@@ -127,7 +115,7 @@ describe('<GameScreen /> moves', () => {
   it('ignores a touch held still for a long time', async () => {
     const store = await whiteToMove61();
     await touch(PAN, [top(8, 3)], { holdMs: 3000 });
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
+    expect(targetRingsOf(screen)).toBe(0);
     expect(played(store)).toEqual([]);
   });
 
@@ -139,12 +127,12 @@ describe('<GameScreen /> moves', () => {
     expect(haptics.calls).toEqual(['selection', 'light']);
   });
 
-  skiaOnly('Q5')('drops the selection on a second tap', async () => {
+  it('drops the selection on a second tap', async () => {
     const store = await whiteToMove61();
     await touch(PAN, [top(6, 5)]);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBeGreaterThan(0);
+    expect(targetRingsOf(screen)).toBeGreaterThan(0);
     await touch(PAN, [top(6, 5)]);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
+    expect(targetRingsOf(screen)).toBe(0);
     expect(played(store)).toEqual([]);
   });
 
@@ -156,10 +144,10 @@ describe('<GameScreen /> moves', () => {
     expect(store.getState().flow.game.phase).toBe('awaiting-confirm');
     // Nothing is movable now: a tap selects nothing.
     await touch(PAN, [top(6, 5)]);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
+    expect(targetRingsOf(screen)).toBe(0);
   });
 
-  skiaOnly('Q5')('hides the dragged checker after the move that ends the turn', async () => {
+  it('hides the dragged checker after the move that ends the turn', async () => {
     await act(async () => {
       settingsStore.setState({ autoConfirmMoves: true });
     });
@@ -172,7 +160,7 @@ describe('<GameScreen /> moves', () => {
     expect(dragOpacity()).toBe(0);
   });
 
-  skiaOnly('Q5')('plays no move when the system cancels a drag', async () => {
+  it('plays no move when the system cancels a drag', async () => {
     const store = await whiteToMove61();
     const from = top(13, 5);
     await touch(PAN, [from, { x: from.x - 30, y: from.y + 30 }, point(7)], { canceled: true });

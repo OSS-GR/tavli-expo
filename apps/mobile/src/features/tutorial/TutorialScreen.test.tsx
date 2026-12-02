@@ -1,4 +1,4 @@
-import { skiaOnly } from '../../../test/boardRenderer';
+import { selectRingsOf, targetRingsOf } from '../../../test/boardRenderer';
 import type { createRecordingFeedback } from '@tavli/contracts';
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
@@ -15,7 +15,6 @@ import { TutorialScreen, type TutorialScreenProps } from './TutorialScreen';
 
 import { touch } from '../../../test/gestureHandlerMock';
 import { renderWithRoot } from '../../../test/render';
-import { countNodes, findAllNodes, type JsonNode } from '../../../test/tree';
 import {
   center,
   layoutTutorialBoard,
@@ -52,11 +51,7 @@ const press = async (testID: string) => {
 
 /** The "touch this" rings on the board: the lit checkers, or the selected one. */
 function selectRings(): number {
-  const color = getTheme('walnut-kafeneio').highlights.select.color;
-  return findAllNodes(
-    screen.toJSON() as JsonNode,
-    (n) => n.type === 'Circle' && n.props['style'] === 'stroke' && n.props['color'] === color,
-  ).length;
+  return selectRingsOf(screen, getTheme('walnut-kafeneio').highlights.select.color);
 }
 
 beforeEach(async () => {
@@ -165,17 +160,17 @@ describe('<TutorialScreen />', () => {
     expect(screen.queryByTestId('tutorial-move-list')).not.toBeOnTheScreen();
   });
 
-  skiaOnly('Q5')('rings the checker to touch, then shows its target', async () => {
+  it('rings the checker to touch, then shows its target', async () => {
     await open();
     expect(selectRings()).toBe(1);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
+    expect(targetRingsOf(screen)).toBe(0);
     const [source] = tutorialSources(0);
     await touch('tutorial-board-pan', [center(source!.rect)]);
     // Selected: one target ring (13 → 9 with the 4).
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(1);
+    expect(targetRingsOf(screen)).toBe(1);
   });
 
-  skiaOnly('Q5')('rings both checkers of the "make a door" lesson', async () => {
+  it('rings both checkers of the "make a door" lesson', async () => {
     await open();
     for (let i = 0; i < 3; i++) {
       await playLessonByTaps(i);
@@ -258,20 +253,20 @@ describe('<TutorialScreen /> in landscape (#185)', () => {
     expect(within(side).getByTestId('tutorial-next')).toBeOnTheScreen();
   });
 
-  skiaOnly('Q5')('keeps the lesson and a picked-up checker when the phone turns', async () => {
+  it('keeps the lesson and a picked-up checker when the phone turns', async () => {
     await setWindow(PORTRAIT_SE);
     const props = await open();
     const board = screen.getByTestId('tutorial-board');
     const [source] = tutorialSources(0);
     await touch('tutorial-board-pan', [center(source!.rect)]);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(1);
+    expect(targetRingsOf(screen)).toBe(1);
 
     await setWindow(LANDSCAPE_SE);
     await layoutTutorialBoard();
     expect(screen.getByTestId('tutorial-board')).toBe(board);
     expect(screen.getByTestId('tutorial-side')).toBeOnTheScreen();
     // Still picked up: its target ring shows, and one tap on it in the new place moves it.
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(1);
+    expect(targetRingsOf(screen)).toBe(1);
     const [turned] = tutorialSources(0);
     await touch('tutorial-board-pan', [center(turned!.targets[0]!.rect)]);
     expect(props.onLessonDone).toHaveBeenCalledWith(1, LESSONS[0]!.id);

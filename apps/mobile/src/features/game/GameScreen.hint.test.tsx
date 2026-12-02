@@ -5,7 +5,7 @@
  * takes it away. Settings → Show hints turns it off. Screen readers get the
  * same button in the move list, and hear the hint.
  */
-import { skiaOnly } from '../../../test/boardRenderer';
+import { targetRingsOf } from '../../../test/boardRenderer';
 import { InlineBotRunner, createAnalyzer, createBot } from '@tavli/bot';
 import {
   applyGameAction,
@@ -53,7 +53,6 @@ import type { Seat } from './seats';
 
 import { runOnFakeTimers, setupUser } from '../../../test/clock';
 import { renderWithRoot } from '../../../test/render';
-import { countNodes, type JsonNode } from '../../../test/tree';
 import { PORTRAIT_SE, resetWindow, setWindow } from '../../../test/window';
 
 const SIZE = { width: 375, height: 500 };
@@ -148,7 +147,7 @@ function best(store: GameStore) {
 }
 
 /** The target rings on the board (the hint's, or a selected checker's). */
-const rings = () => countNodes(screen.toJSON() as JsonNode, 'DashPathEffect');
+const rings = () => targetRingsOf(screen);
 
 const hintButton = () => screen.queryByTestId('hint-button');
 /** The hint's dim circle when it cannot be used (hidden from screen readers). */
@@ -292,31 +291,28 @@ describe('<GameScreen /> Hint button (#209)', () => {
     expect(hintButton()).toBeOnTheScreen();
   });
 
-  skiaOnly('Q5')(
-    'a tap shows the best turn: rings on the board and a line, then a second tap hides it',
-    async () => {
-      const onHintShown = jest.fn();
-      const store = await show({}, { analyzer, onHintShown });
-      await roll(store, [6, 5]);
-      const moves = best(store);
-      expect(rings()).toBe(0);
-      const user = setupUser();
-      await user.press(hintButton()!);
-      await tick();
-      expect(screen.getByTestId('hint-text')).toHaveTextContent(hintShortText(i18n.t, moves));
-      expect(rings()).toBe(checkerRuns(moves).length);
-      expect(onHintShown).toHaveBeenCalledTimes(1);
-      expect(announce).toHaveBeenCalledWith(hintSpokenText(i18n.t, moves));
-      // Nothing was played.
-      expect(store.getState().flow.game.played).toEqual([]);
-      expect(screen.getByRole('button', { name: 'Hide the hint' })).toBeOnTheScreen();
+  it('a tap shows the best turn: rings on the board and a line, then a second tap hides it', async () => {
+    const onHintShown = jest.fn();
+    const store = await show({}, { analyzer, onHintShown });
+    await roll(store, [6, 5]);
+    const moves = best(store);
+    expect(rings()).toBe(0);
+    const user = setupUser();
+    await user.press(hintButton()!);
+    await tick();
+    expect(screen.getByTestId('hint-text')).toHaveTextContent(hintShortText(i18n.t, moves));
+    expect(rings()).toBe(checkerRuns(moves).length);
+    expect(onHintShown).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith(hintSpokenText(i18n.t, moves));
+    // Nothing was played.
+    expect(store.getState().flow.game.played).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Hide the hint' })).toBeOnTheScreen();
 
-      await user.press(hintButton()!);
-      expect(screen.queryByTestId('hint-text')).toBeNull();
-      expect(rings()).toBe(0);
-      expect(onHintShown).toHaveBeenCalledTimes(1);
-    },
-  );
+    await user.press(hintButton()!);
+    expect(screen.queryByTestId('hint-text')).toBeNull();
+    expect(rings()).toBe(0);
+    expect(onHintShown).toHaveBeenCalledTimes(1);
+  });
 
   it('shows the busy state until the ranking has run', async () => {
     const store = await show();
@@ -331,40 +327,37 @@ describe('<GameScreen /> Hint button (#209)', () => {
     expect(screen.getByRole('button', { name: 'Hide the hint' })).toBeEnabled();
   });
 
-  skiaOnly('Q5')(
-    'the marks clear after a move, and the next hint is for the rest of the turn',
-    async () => {
-      await setSettings({ moveList: 'on' });
-      const store = await show();
-      await roll(store, [6, 5]);
-      await act(async () => {
-        fireEvent.press(hintButton()!);
-      });
-      await tick();
-      expect(screen.getByTestId('hint-text')).toBeOnTheScreen();
-      expect(rings()).toBeGreaterThan(0);
+  it('the marks clear after a move, and the next hint is for the rest of the turn', async () => {
+    await setSettings({ moveList: 'on' });
+    const store = await show();
+    await roll(store, [6, 5]);
+    await act(async () => {
+      fireEvent.press(hintButton()!);
+    });
+    await tick();
+    expect(screen.getByTestId('hint-text')).toBeOnTheScreen();
+    expect(rings()).toBeGreaterThan(0);
 
-      // Play a move from the move list.
-      const view = turnView(store.getState().flow);
-      const name = moveLabel(i18n.t, moveChoices(view.legal)[0]!);
-      await act(async () => {
-        fireEvent.press(within(screen.getByTestId('move-list')).getByRole('button', { name }));
-      });
-      expect(store.getState().flow.game.played).toHaveLength(1);
-      expect(screen.queryByTestId('hint-text')).toBeNull();
-      expect(rings()).toBe(0);
+    // Play a move from the move list.
+    const view = turnView(store.getState().flow);
+    const name = moveLabel(i18n.t, moveChoices(view.legal)[0]!);
+    await act(async () => {
+      fireEvent.press(within(screen.getByTestId('move-list')).getByRole('button', { name }));
+    });
+    expect(store.getState().flow.game.played).toHaveLength(1);
+    expect(screen.queryByTestId('hint-text')).toBeNull();
+    expect(rings()).toBe(0);
 
-      // A new hint finishes the turn from here.
-      await act(async () => {
-        fireEvent.press(hintButton()!);
-      });
-      await tick();
-      const rest = bestRest(store.getState().flow.game, analyzer)!;
-      expect(rest).toHaveLength(1);
-      expect(screen.getByTestId('hint-text')).toHaveTextContent(hintShortText(i18n.t, rest));
-      expect(rings()).toBe(1);
-    },
-  );
+    // A new hint finishes the turn from here.
+    await act(async () => {
+      fireEvent.press(hintButton()!);
+    });
+    await tick();
+    const rest = bestRest(store.getState().flow.game, analyzer)!;
+    expect(rest).toHaveLength(1);
+    expect(screen.getByTestId('hint-text')).toHaveTextContent(hintShortText(i18n.t, rest));
+    expect(rings()).toBe(1);
+  });
 
   it('Undo takes the hint away', async () => {
     const store = await show();
@@ -436,7 +429,7 @@ describe('<GameScreen /> Hint button (#209)', () => {
     expect(screen.getByTestId('hint-text')).toHaveTextContent(hintShortText(i18n.t, best(store)));
   });
 
-  skiaOnly('Q5').each([
+  it.each([
     ['plakoto', plakoto, 'plakoto'],
     ['fevga', fevga, 'fevga'],
     ['asodio', asodio, 'asodio.kafeneio'],

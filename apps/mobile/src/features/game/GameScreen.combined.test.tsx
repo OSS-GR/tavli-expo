@@ -6,7 +6,7 @@
  * Plakoto (the order with no pin on the way wins: hits and pins rank the
  * opposite way), Fevga, the mirrored board (#175) and the flip view.
  */
-import { skiaOnly } from '../../../test/boardRenderer';
+import { ON_3D_BOARD, stepDotsOf, targetRingsOf } from '../../../test/boardRenderer';
 import {
   checkersAt,
   createBoard,
@@ -35,7 +35,6 @@ import { GameScreen } from './GameScreen';
 import { runOnFakeTimers } from '../../../test/clock';
 import { touch, type Point } from '../../../test/gestureHandlerMock';
 import { renderWithRoot } from '../../../test/render';
-import { countNodes, findAllNodes, type JsonNode } from '../../../test/tree';
 
 const theme = getTheme('walnut-kafeneio');
 const SIZE = { width: 375, height: 500 };
@@ -92,6 +91,12 @@ async function toPlay(
   await act(async () => {
     expect(store.getState().dispatch({ type: 'roll', player, dice })).toBe(true);
   });
+  // The 3D board takes touches once its throw lands (about 2.2 s).
+  if (ON_3D_BOARD) {
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+  }
   return store;
 }
 
@@ -101,15 +106,8 @@ const played = (store: GameStore) =>
     .flow.game.played.map((m) => `${m.from}/${m.to}${m.capture === 'none' ? '' : '*'}`);
 
 /** Target rings on the board, and the dots of the combined ones. */
-const rings = () => countNodes(screen.toJSON() as JsonNode, 'DashPathEffect');
-const stepDots = () =>
-  findAllNodes(
-    screen.toJSON() as JsonNode,
-    (n) =>
-      n.type === 'Circle' &&
-      n.props['color'] === theme.highlights.target.color &&
-      !n.props['style'],
-  ).length;
+const rings = () => targetRingsOf(screen);
+const stepDots = () => stepDotsOf(screen, theme.highlights.target.color);
 
 const pressUndo = async () => {
   await act(async () => {
@@ -140,21 +138,18 @@ beforeEach(async () => {
 describe('<GameScreen /> one checker with both dice (#180)', () => {
   const { point, top } = places('right');
 
-  skiaOnly('Q5')(
-    'Portes: lights 13/8, 13/10 and 13/8/5, and plays 13/8*/5 by tap-tap',
-    async () => {
-      const store = await toPlay('portes', [5, 3], { board: createBoard(DOOR, 'contrary') });
-      await touch(PAN, [top(13, 2)]);
-      // Two single targets and one combined target with two dots.
-      expect(rings()).toBe(3);
-      expect(stepDots()).toBe(2);
-      await touch(PAN, [point(5)]);
-      // 13/10/5 is legal too, but the order that hits on the way wins.
-      expect(played(store)).toEqual(['13/8*', '8/5']);
-      expect(currentBoard(store.getState().flow.game).bar.black).toBe(1);
-      expect(rings()).toBe(0);
-    },
-  );
+  it('Portes: lights 13/8, 13/10 and 13/8/5, and plays 13/8*/5 by tap-tap', async () => {
+    const store = await toPlay('portes', [5, 3], { board: createBoard(DOOR, 'contrary') });
+    await touch(PAN, [top(13, 2)]);
+    // Two single targets and one combined target with two dots.
+    expect(rings()).toBe(3);
+    expect(stepDots()).toBe(2);
+    await touch(PAN, [point(5)]);
+    // 13/10/5 is legal too, but the order that hits on the way wins.
+    expect(played(store)).toEqual(['13/8*', '8/5']);
+    expect(currentBoard(store.getState().flow.game).bar.black).toBe(1);
+    expect(rings()).toBe(0);
+  });
 
   it('Portes: plays the combined target by drag and drop, with the hit', async () => {
     const store = await toPlay('portes', [5, 3], { board: createBoard(DOOR, 'contrary') });
@@ -192,7 +187,7 @@ describe('<GameScreen /> one checker with both dice (#180)', () => {
     expect(played(store)).toEqual([]);
   });
 
-  skiaOnly('Q5')('a double offers 2, 3 and 4 steps, and plays all four with one tap', async () => {
+  it('a double offers 2, 3 and 4 steps, and plays all four with one tap', async () => {
     const board = createBoard(
       { white: { points: { 13: 1, 6: 14 } }, black: { points: { 1: 15 } } },
       'contrary',

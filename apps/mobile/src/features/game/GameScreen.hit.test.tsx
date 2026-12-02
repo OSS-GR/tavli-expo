@@ -3,7 +3,7 @@
  * other die, by tap-tap and by drag. Fevga has no hits: the checker that
  * just moved plays on. Also while the hit checker still flies to the bar.
  */
-import { skiaOnly } from '../../../test/boardRenderer';
+import { targetRingsOf } from '../../../test/boardRenderer';
 import {
   applyMoveToBoard,
   createBoard,
@@ -41,7 +41,6 @@ import { GameScreen } from './GameScreen';
 import { runOnFakeTimers } from '../../../test/clock';
 import { touch, type Point } from '../../../test/gestureHandlerMock';
 import { renderWithRoot } from '../../../test/render';
-import { countNodes, type JsonNode } from '../../../test/tree';
 
 const theme = getTheme('walnut-kafeneio');
 const SIZE = { width: 375, height: 500 };
@@ -63,7 +62,7 @@ const tapTap = async (from: Point, to: Point) => {
   await touch(PAN, [to]);
 };
 
-const targetRings = () => countNodes(screen.toJSON() as JsonNode, 'DashPathEffect');
+const targetRings = () => targetRingsOf(screen);
 
 /** White's door on 13 and 13 on 6. Black has a blot on White's 8 (Black's 17). */
 const DOOR = { white: { points: { 13: 2, 6: 13 } }, black: { points: { 17: 1, 24: 14 } } };
@@ -111,7 +110,7 @@ beforeEach(async () => {
 describe('<GameScreen /> the same checker after a hit (#179)', () => {
   const door = () => createBoard(DOOR, 'contrary');
 
-  skiaOnly('Q5')('Portes: hits by tap-tap, then moves the hitter on by tap-tap', async () => {
+  it('Portes: hits by tap-tap, then moves the hitter on by tap-tap', async () => {
     const store = await whiteToPlay('portes', door());
     await tapTap(top(13, 2), point(8));
     expect(played(store)).toEqual(['13/8*']);
@@ -158,7 +157,7 @@ describe('<GameScreen /> the same checker after a hit (#179)', () => {
     expect(played(store)).toEqual(['13/10*', '10/5']);
   });
 
-  skiaOnly('Q5')('Plakoto: pins, then moves the pinner on by tap-tap', async () => {
+  it('Plakoto: pins, then moves the pinner on by tap-tap', async () => {
     const store = await whiteToPlay('plakoto', door());
     await tapTap(top(13, 2), point(8));
     expect(played(store)).toEqual(['13/8*']);
@@ -318,7 +317,7 @@ describe('<GameScreen /> the same checker after a hit, Black on the classic boar
     return store;
   }
 
-  skiaOnly('Q5')('hits by tap-tap, then moves the hitter on by tap-tap', async () => {
+  it('hits by tap-tap, then moves the hitter on by tap-tap', async () => {
     const store = await blackToPlay([5, 3]);
     await tapTap(topOf(13, 2), at(8));
     expect(played(store)).toEqual(['13/8*']);
