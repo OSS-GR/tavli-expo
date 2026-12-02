@@ -118,7 +118,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | M4  | Cues on every movable checker                                                           | `cue`                         | ☐   | 2     |
 | M5  | Hint rings and ghosts, runs grouped by checker, stacked ghosts (#209)                    | `hintMarks.ts`                | ☐   | 2     |
 | M6  | Review: a turn ringed like the hint (#230)                                              | `StaticBoard turn`            | ☐   | 7     |
-| M7  | Pinned checker peeks out under its pinner, ring in the badge color, hidden while the pinner flies | `BoardScene`, `PIN_PEEK` | ◐ (the pinned checker lies under the pinner and peeks out; no ring yet) | 4 |
+| M7  | Pinned checker peeks out under its pinner, ring in the badge color, hidden while the pinner flies | `BoardScene`, `PIN_PEEK` | ✅ (lies under the pinner, which rests on it; a brass ring in the badge color once the pinner lands) | 4 |
 | M8  | Asodio frozen checkers: shade and frost ring                                            | `FROZEN_MARK`                 | ✅ (`BoardMarks3D`, over the picture) | 4     |
 | M9  | Count badge on a stack past five                                                         | `BoardScene` badges           | — towers instead (owner, 2026-12-01) | — |
 | M10 | Asodio "to enter" stacks always show their count                                         | badges                        | ✅ (`BoardMarks3D`: every badge, towers too, since the top view hides a height) | 4 |
@@ -175,7 +175,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | #   | Feature                                                         | 3D  | Phase |
 | --- | --------------------------------------------------------------- | --- | ----- |
 | G1  | Portes                                                          | ✅  | —     |
-| G2  | Plakoto: pins drawn (M7), the mother question card (screen)     | ◐ (pins, no ring yet; the mother card is the screen) | 4     |
+| G2  | Plakoto: pins drawn (M7), the mother question card (screen)     | ✅ (pins M7; the mother card is the screen) | 4     |
 | G3  | Fevga: start position, direction                                | ✅ | 4     |
 | G4  | Asodio: to-enter stacks, loading lock, frozen marks, A6 (M8, M10) | ✅ | 4     |
 | G5  | Acey-Deucey presets: a turn that keeps the same player          | ✅ (`GameScreen.chosenDouble` runs on 3D) | 4 |

@@ -166,7 +166,10 @@ describe('the 3D checkers', () => {
       getTheme('carved-walnut').dice,
     );
     const meshes = () =>
-      b.scene.children.filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh);
+      b.scene.children.filter(
+        (c): c is THREE.InstancedMesh =>
+          c instanceof THREE.InstancedMesh && c.geometry instanceof THREE.LatheGeometry,
+      );
     expect(meshes()).toHaveLength(2);
     b.setPicture(
       layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.start, {
@@ -193,7 +196,10 @@ describe('Reduce Motion on the 3D board (parity R8)', () => {
   /** Every checker's place. */
   const places = (b: Board3D) =>
     b.scene.children
-      .filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh)
+      .filter(
+        (c): c is THREE.InstancedMesh =>
+          c instanceof THREE.InstancedMesh && c.geometry instanceof THREE.LatheGeometry,
+      )
       .flatMap((m) =>
         Array.from({ length: m.count }, (_, i) => {
           const at = new THREE.Matrix4();
@@ -274,7 +280,10 @@ describe('Plakoto pins on the 3D board (parity M7)', () => {
     b.setPicture(picture);
     settle(b, 1);
     const all = b.scene.children
-      .filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh)
+      .filter(
+        (c): c is THREE.InstancedMesh =>
+          c instanceof THREE.InstancedMesh && c.geometry instanceof THREE.LatheGeometry,
+      )
       .flatMap((m) =>
         Array.from({ length: m.count }, (_, i) => {
           const at = new THREE.Matrix4();
@@ -294,5 +303,12 @@ describe('Plakoto pins on the 3D board (parity M7)', () => {
       // One checker's thickness higher: it rests on the pinned one.
       expect(over[0]! - under[0]!).toBeGreaterThan(1);
     }
+    // Each pinned checker wears a brass ring, as on the Skia board.
+    const rings = b.scene.children.filter(
+      (c): c is THREE.InstancedMesh =>
+        c instanceof THREE.InstancedMesh && c.geometry instanceof THREE.RingGeometry,
+    );
+    expect(rings).toHaveLength(1);
+    expect(rings[0]!.count).toBe(2);
   });
 });

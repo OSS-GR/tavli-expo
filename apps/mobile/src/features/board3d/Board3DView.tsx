@@ -383,6 +383,7 @@ export function Board3DView({
     b.warmUp();
     b.setPicture(latest.current.picture);
     b.setHighlightStyle(theme.highlights);
+    b.setPinRingColor(theme.checkers.badge.fill);
     b.setMarks(latestMarks.current ?? null);
     b.setCamera(camera, true);
     b.setSun(sun.azimuth, sun.elevation);

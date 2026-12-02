@@ -14,6 +14,7 @@ import * as THREE from 'three';
 
 import type { BoardPicture } from '@/features/board/boardModel';
 import type { BoardGeometry } from '@/features/board/geometry';
+import { PIN_RING_WIDTH } from '@/features/board/marks';
 
 import { boardDiceBox, settleTargets } from '@/features/board/boardDice';
 
@@ -160,6 +161,9 @@ export class Board3D {
   private readonly pieces: Piece[] = [];
   /** One instanced mesh per checker color: two draw calls (and two shadow ones) for 30 checkers. */
   private readonly checkers: Record<PlayerId, THREE.InstancedMesh>;
+  /** The brass ring on each pinned checker (Plakoto), as the Skia board draws it (M7). */
+  private readonly pinRings: THREE.InstancedMesh;
+  private readonly pinRing: THREE.MeshStandardMaterial;
   private readonly wood: THREE.MeshStandardMaterial;
   private readonly brass: THREE.MeshStandardMaterial;
   /** The target marks now shown, and the ring round the picked checker. */
@@ -297,6 +301,18 @@ export class Board3D {
       return mesh;
     };
     this.checkers = { white: instanced('white'), black: instanced('black') };
+    // A flat ring on the pinned checker's top: only its peek shows past the pinner.
+    const ring = new THREE.RingGeometry(this.radius * (1 - PIN_RING_WIDTH), this.radius, 48);
+    ring.rotateX(-Math.PI / 2);
+    this.pinRing = new THREE.MeshStandardMaterial({
+      color: '#B8913F',
+      metalness: 0.6,
+      roughness: 0.4,
+    });
+    this.pinRings = new THREE.InstancedMesh(ring, this.pinRing, 15);
+    this.pinRings.frustumCulled = false;
+    this.pinRings.count = 0;
+    this.scene.add(this.pinRings);
     for (const owner of ['white', 'black'] as const) {
       for (let i = 0; i < 15; i += 1) {
         const pose = new THREE.Object3D();
@@ -1043,6 +1059,12 @@ export class Board3D {
     this.probeQueue = probe;
   }
 
+  /** The pinned checkers' ring color: the theme's badge fill, as on the Skia board. */
+  setPinRingColor(color: string) {
+    this.pinRing.color.set(color);
+    this.dirty = true;
+  }
+
   /** Copies each shown checker's pose into its color's instanced mesh. */
   private syncCheckers() {
     const count: Record<PlayerId, number> = { white: 0, black: 0 };
@@ -1055,6 +1077,24 @@ export class Board3D {
       this.checkers[owner].count = count[owner];
       this.checkers[owner].instanceMatrix.needsUpdate = true;
     }
+    // The rings: no ring while the pinner is still in the air (as on the Skia board).
+    let rings = 0;
+    const lift = new THREE.Matrix4();
+    for (const p of this.pieces) {
+      if (!p.pose.visible || !p.key?.endsWith(':pinned')) continue;
+      const pinner = this.pieces.find(
+        (q) => q.pose.visible && q.key === p.key!.replace(/:pinned$/, ':0'),
+      );
+      if (!pinner || pinner.pose.position.distanceTo(pinner.target) > 0.5) continue;
+      lift.makeTranslation(
+        p.pose.position.x,
+        p.pose.position.y + this.thickness + 0.05,
+        p.pose.position.z,
+      );
+      this.pinRings.setMatrixAt(rings++, lift);
+    }
+    this.pinRings.count = rings;
+    this.pinRings.instanceMatrix.needsUpdate = true;
   }
 
   dispose() {
