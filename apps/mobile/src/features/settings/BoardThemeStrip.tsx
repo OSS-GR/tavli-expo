@@ -14,7 +14,7 @@ import { Pressable, Text, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 
 import { Icon } from '@/components/Icon';
-import { boardLayout } from '@/features/board/BoardCanvas';
+import { boardLayout } from '@/features/board/boardTheme';
 import type { BoardView } from '@/features/board/boardModel';
 import { SAMPLE_POSITIONS } from '@/features/board/positions';
 import { StaticBoard } from '@/features/board/StaticBoard';

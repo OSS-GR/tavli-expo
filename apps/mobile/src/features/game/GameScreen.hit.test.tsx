@@ -20,7 +20,7 @@ import {
 import { getLayout, getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
-import { boardLayout } from '@/features/board/BoardCanvas';
+import { boardLayout } from '@/features/board/boardTheme';
 import type { BoardView } from '@/features/board/boardModel';
 import { moveFlights } from '@/features/board/flights';
 import {

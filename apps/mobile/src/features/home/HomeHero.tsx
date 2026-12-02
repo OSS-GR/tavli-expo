@@ -13,7 +13,7 @@ import { Text, View, Pressable } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 
 import { Icon } from '@/components/Icon';
-import { boardLayout, useBoardTheme, useHomeBoardSide } from '@/features/board/BoardCanvas';
+import { boardLayout, useBoardTheme, useHomeBoardSide } from '@/features/board/boardTheme';
 import { StaticBoard } from '@/features/board/StaticBoard';
 
 /** A position to draw. */

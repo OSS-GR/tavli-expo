@@ -4,7 +4,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
-import { boardLayout } from '@/features/board/BoardCanvas';
+import { boardLayout } from '@/features/board/boardTheme';
 import { fitBoardWithShadow } from '@/features/board/geometry';
 import { buildSources } from '@/features/board/interaction';
 import { settingsStore } from '@/features/settings/store';

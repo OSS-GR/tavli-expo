@@ -11,7 +11,7 @@ import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 
-import { boardLayout } from '@/features/board/BoardCanvas';
+import { boardLayout } from '@/features/board/boardTheme';
 import type { BoardView } from '@/features/board/boardModel';
 import { fitBoardWithShadow } from '@/features/board/geometry';
 import { hintHighlights } from '@/features/board/hintMarks';

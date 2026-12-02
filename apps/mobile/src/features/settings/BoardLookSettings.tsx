@@ -23,7 +23,7 @@ import { SectionHeader } from '@/components/SectionHeader';
 import { OptionList, type ListOption } from '@/components/settings/OptionList';
 import { SegmentedControl, type SegmentOption } from '@/components/settings/SegmentedControl';
 import { Surface } from '@/components/Surface';
-import { boardLayout, useBoardTheme } from '@/features/board/BoardCanvas';
+import { boardLayout, useBoardTheme } from '@/features/board/boardTheme';
 import { SAMPLE_POSITIONS } from '@/features/board/positions';
 import { StaticBoard } from '@/features/board/StaticBoard';
 

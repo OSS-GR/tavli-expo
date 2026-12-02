@@ -18,7 +18,7 @@ import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
-import { boardLayout } from '@/features/board/BoardCanvas';
+import { boardLayout } from '@/features/board/boardTheme';
 import { boardDiceBox, type BoardDiceBox } from '@/features/board/boardDice';
 import {
   fitBoardWithShadow,

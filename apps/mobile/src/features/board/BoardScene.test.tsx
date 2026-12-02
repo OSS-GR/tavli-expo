@@ -6,12 +6,13 @@ import { getPreset } from '@tavli/engine';
 import type { HomeBoardSide } from '@/features/settings/settings';
 
 import { asodioMarks } from './asodio';
-import { boardLayout, portraitLayout } from './BoardCanvas';
+import { boardLayout, portraitLayout } from './boardTheme';
 import { layoutBoard, type BoardView } from './boardModel';
 import { fitBoard, fitBoardWithShadow } from './geometry';
 import { rgba } from './paint';
 import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from './positions';
-import { BoardScene, COMBINED_MARK, FROZEN_MARK, PIN_RING_WIDTH } from './skia/BoardScene';
+import { COMBINED_MARK, FROZEN_MARK, PIN_RING_WIDTH } from './marks';
+import { BoardScene } from './skia/BoardScene';
 import { StaticBoard } from './StaticBoard';
 import { THEME_IMAGES } from './themeImages';
 import { layoutImageKeys } from './useBoardAssets';

@@ -8,7 +8,7 @@ import { createSeededRng, resolveRules } from '@tavli/engine';
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 
-import { boardLayout } from '@/features/board/BoardCanvas';
+import { boardLayout } from '@/features/board/boardTheme';
 import { boardDiceBox } from '@/features/board/boardDice';
 import {
   boxRatioWithShadow,

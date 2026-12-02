@@ -23,7 +23,7 @@ import {
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
-import { portraitLayout } from '@/features/board/BoardCanvas';
+import { portraitLayout } from '@/features/board/boardTheme';
 import { fitBoardWithShadow, slotRect, stackPosition } from '@/features/board/geometry';
 import { DEFAULT_SETTINGS, type Settings } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';

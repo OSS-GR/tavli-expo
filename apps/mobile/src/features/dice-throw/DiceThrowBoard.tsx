@@ -32,13 +32,13 @@ import { StyleSheet } from 'react-native-unistyles';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { ActionButton } from '@/components/ActionButton';
+import { BoardCanvas } from '@/features/board/BoardCanvas';
 import {
-  BoardCanvas,
   boardLayout,
   useBoardSpace,
   useBoardTheme,
   useHomeBoardSide,
-} from '@/features/board/BoardCanvas';
+} from '@/features/board/boardTheme';
 import { layoutBoard, type BoardMarks, type BoardView } from '@/features/board/boardModel';
 import { fitBoardWithShadow } from '@/features/board/geometry';
 import { boardModeOf, useScreenLayout, type BoardShape } from '@/features/board/screenLayout';

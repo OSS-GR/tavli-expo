@@ -46,7 +46,7 @@ import { ActionButton } from '@/components/ActionButton';
 import { MoveList } from '@/features/accessibility/MoveList';
 import { useMoveListShown } from '@/features/accessibility/screenReader';
 import { asodioMarks } from '@/features/board/asodio';
-import { useBoardTheme } from '@/features/board/BoardCanvas';
+import { useBoardTheme } from '@/features/board/boardTheme';
 import type { BoardView } from '@/features/board/boardModel';
 import { DiceRow } from '@/features/board/DiceRow';
 import { moveFlights, type Flight } from '@/features/board/flights';

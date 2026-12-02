@@ -8,7 +8,7 @@ import { createSeededRng, resolveRules, type PlayerId } from '@tavli/engine';
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
-import { portraitLayout } from '@/features/board/BoardCanvas';
+import { portraitLayout } from '@/features/board/boardTheme';
 import { fitBoardWithShadow, slotRect, stackPosition } from '@/features/board/geometry';
 import { buildSources } from '@/features/board/interaction';
 import { DEFAULT_SETTINGS, type BoardFlipMode } from '@/features/settings/settings';

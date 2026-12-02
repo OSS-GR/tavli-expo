@@ -20,7 +20,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 
-import { boardLayout } from '@/features/board/BoardCanvas';
+import { boardLayout } from '@/features/board/boardTheme';
 import { boardDiceBox } from '@/features/board/boardDice';
 import { DOUBLE_SPLIT_AT_MS, USED_OPACITY, doublePlaces } from '@/features/board/diceMotion';
 import { boxRatioWithShadow, fitBoardWithShadow } from '@/features/board/geometry';

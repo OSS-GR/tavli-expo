@@ -15,7 +15,7 @@ import { StyleSheet } from 'react-native-unistyles';
 
 import { ActionButton } from '@/components/ActionButton';
 import { useScreenReaderEnabled } from '@/features/accessibility/screenReader';
-import { useBoardTheme } from '@/features/board/BoardCanvas';
+import { useBoardTheme } from '@/features/board/boardTheme';
 import { boardDiceBox, settleTargets } from '@/features/board/boardDice';
 import { DiceRow } from '@/features/board/DiceRow';
 import type { BoardGeometry } from '@/features/board/geometry';

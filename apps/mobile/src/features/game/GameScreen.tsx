@@ -140,7 +140,7 @@ import {
 import { markMatchIntroPlayed, matchIntroDue } from '@/features/intro/introRuns';
 import { TableScene } from '@/features/intro/TableScene';
 import { TABLE_SCENE_MS } from '@/features/intro/tableMotion';
-import { useBoardTheme } from '@/features/board/BoardCanvas';
+import { useBoardTheme } from '@/features/board/boardTheme';
 import { WEB_BOARD } from '@/features/board/webBoard';
 import {
   armyFrozen,
