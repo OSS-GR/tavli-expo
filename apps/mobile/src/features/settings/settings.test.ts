@@ -1,3 +1,4 @@
+import { DEFAULT_BOARD_RENDERER } from '@/features/board/boardRenderer';
 import { createMemoryStorage } from '@tavli/contracts';
 import { listThemeIds } from '@tavli/themes';
 import { themeForBoard } from '@tavli/ui';
@@ -319,15 +320,21 @@ describe('migrateSettings', () => {
 });
 
 describe('boardRenderer (ADR-0012)', () => {
-  it('starts on Skia and keeps a choice', () => {
+  // The default is the 3D board (`boardRenderer.test.ts`); each Jest run
+  // sets its own (`jest.setup.ts`).
+  it('starts on the default board and keeps a choice', () => {
     const storage = createMemoryStorage();
+    expect(createSettingsStore(storage).getState().boardRenderer).toBe(DEFAULT_BOARD_RENDERER);
+    createSettingsStore(storage).getState().setSetting('boardRenderer', 'skia');
     expect(createSettingsStore(storage).getState().boardRenderer).toBe('skia');
     createSettingsStore(storage).getState().setSetting('boardRenderer', '3d');
     expect(createSettingsStore(storage).getState().boardRenderer).toBe('3d');
   });
 
-  it('loads a bad or missing value as Skia', () => {
-    expect(sanitizeSettings({}).boardRenderer).toBe('skia');
-    expect(sanitizeSettings({ boardRenderer: 'webgpu' }).boardRenderer).toBe('skia');
+  it('loads a bad or missing value as the default board', () => {
+    expect(sanitizeSettings({}).boardRenderer).toBe(DEFAULT_BOARD_RENDERER);
+    expect(sanitizeSettings({ boardRenderer: 'webgpu' }).boardRenderer).toBe(
+      DEFAULT_BOARD_RENDERER,
+    );
   });
 });

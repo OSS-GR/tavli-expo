@@ -6,6 +6,7 @@
  * Plakoto (the order with no pin on the way wins: hits and pins rank the
  * opposite way), Fevga, the mirrored board (#175) and the flip view.
  */
+import { skiaOnly } from '../../../test/boardRenderer';
 import {
   checkersAt,
   createBoard,
@@ -139,18 +140,21 @@ beforeEach(async () => {
 describe('<GameScreen /> one checker with both dice (#180)', () => {
   const { point, top } = places('right');
 
-  it('Portes: lights 13/8, 13/10 and 13/8/5, and plays 13/8*/5 by tap-tap', async () => {
-    const store = await toPlay('portes', [5, 3], { board: createBoard(DOOR, 'contrary') });
-    await touch(PAN, [top(13, 2)]);
-    // Two single targets and one combined target with two dots.
-    expect(rings()).toBe(3);
-    expect(stepDots()).toBe(2);
-    await touch(PAN, [point(5)]);
-    // 13/10/5 is legal too, but the order that hits on the way wins.
-    expect(played(store)).toEqual(['13/8*', '8/5']);
-    expect(currentBoard(store.getState().flow.game).bar.black).toBe(1);
-    expect(rings()).toBe(0);
-  });
+  skiaOnly('Q5')(
+    'Portes: lights 13/8, 13/10 and 13/8/5, and plays 13/8*/5 by tap-tap',
+    async () => {
+      const store = await toPlay('portes', [5, 3], { board: createBoard(DOOR, 'contrary') });
+      await touch(PAN, [top(13, 2)]);
+      // Two single targets and one combined target with two dots.
+      expect(rings()).toBe(3);
+      expect(stepDots()).toBe(2);
+      await touch(PAN, [point(5)]);
+      // 13/10/5 is legal too, but the order that hits on the way wins.
+      expect(played(store)).toEqual(['13/8*', '8/5']);
+      expect(currentBoard(store.getState().flow.game).bar.black).toBe(1);
+      expect(rings()).toBe(0);
+    },
+  );
 
   it('Portes: plays the combined target by drag and drop, with the hit', async () => {
     const store = await toPlay('portes', [5, 3], { board: createBoard(DOOR, 'contrary') });
@@ -188,7 +192,7 @@ describe('<GameScreen /> one checker with both dice (#180)', () => {
     expect(played(store)).toEqual([]);
   });
 
-  it('a double offers 2, 3 and 4 steps, and plays all four with one tap', async () => {
+  skiaOnly('Q5')('a double offers 2, 3 and 4 steps, and plays all four with one tap', async () => {
     const board = createBoard(
       { white: { points: { 13: 1, 6: 14 } }, black: { points: { 1: 15 } } },
       'contrary',

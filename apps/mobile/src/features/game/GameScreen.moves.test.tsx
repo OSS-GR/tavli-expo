@@ -1,3 +1,4 @@
+import { skiaOnly } from '../../../test/boardRenderer';
 import type { createRecordingFeedback } from '@tavli/contracts';
 import { createSeededRng } from '@tavli/engine';
 import { getLayout, getTheme } from '@tavli/themes';
@@ -98,7 +99,7 @@ describe('<GameScreen /> moves', () => {
     expect(haptics.calls).toEqual(['selection', 'warning']);
   });
 
-  it('moves by tap-tap and shows the legal targets in between', async () => {
+  skiaOnly('Q5')('moves by tap-tap and shows the legal targets in between', async () => {
     const store = await whiteToMove61();
     await touch(PAN, [top(8, 3)]);
     // 8/7 and 8/2: two dashed target rings.
@@ -111,7 +112,7 @@ describe('<GameScreen /> moves', () => {
 
   // #174: on a phone a quick tap never moves far enough to start the pan.
   // The tap gesture must take it, even with a small wobble or a slow press.
-  it('moves by tap-tap with a wobbling finger and a slow press', async () => {
+  skiaOnly('Q5')('moves by tap-tap with a wobbling finger and a slow press', async () => {
     const store = await whiteToMove61();
     const from = top(8, 3);
     // The finger wobbles 5 pt: still a tap, not a drag.
@@ -138,7 +139,7 @@ describe('<GameScreen /> moves', () => {
     expect(haptics.calls).toEqual(['selection', 'light']);
   });
 
-  it('drops the selection on a second tap', async () => {
+  skiaOnly('Q5')('drops the selection on a second tap', async () => {
     const store = await whiteToMove61();
     await touch(PAN, [top(6, 5)]);
     expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBeGreaterThan(0);
@@ -158,7 +159,7 @@ describe('<GameScreen /> moves', () => {
     expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
   });
 
-  it('hides the dragged checker after the move that ends the turn', async () => {
+  skiaOnly('Q5')('hides the dragged checker after the move that ends the turn', async () => {
     await act(async () => {
       settingsStore.setState({ autoConfirmMoves: true });
     });
@@ -171,7 +172,7 @@ describe('<GameScreen /> moves', () => {
     expect(dragOpacity()).toBe(0);
   });
 
-  it('plays no move when the system cancels a drag', async () => {
+  skiaOnly('Q5')('plays no move when the system cancels a drag', async () => {
     const store = await whiteToMove61();
     const from = top(13, 5);
     await touch(PAN, [from, { x: from.x - 30, y: from.y + 30 }, point(7)], { canceled: true });

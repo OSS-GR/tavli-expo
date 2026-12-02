@@ -21,6 +21,8 @@ describe('themes', () => {
   it('has the default theme', () => {
     expect(THEME_IDS).toContain(DEFAULT_THEME_ID);
     expect(isThemeId(DEFAULT_THEME_ID)).toBe(true);
+    // The app colors of the default board (ADR-0012, phase 8).
+    expect(DEFAULT_THEME_ID).toBe('carved-walnut');
     expect(isThemeId('toString')).toBe(false);
     expect(isThemeId(42)).toBe(false);
   });

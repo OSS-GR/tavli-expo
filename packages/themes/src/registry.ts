@@ -20,7 +20,7 @@ const BUNDLED: Readonly<Record<string, unknown>> = {
 };
 
 /** The theme a new install uses. */
-export const DEFAULT_THEME_ID = 'walnut-kafeneio';
+export const DEFAULT_THEME_ID = 'carved-walnut';
 
 const cache = new Map<string, ThemeManifest>();
 

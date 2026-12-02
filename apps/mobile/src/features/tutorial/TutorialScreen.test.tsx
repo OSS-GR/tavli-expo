@@ -1,3 +1,4 @@
+import { skiaOnly } from '../../../test/boardRenderer';
 import type { createRecordingFeedback } from '@tavli/contracts';
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
@@ -164,7 +165,7 @@ describe('<TutorialScreen />', () => {
     expect(screen.queryByTestId('tutorial-move-list')).not.toBeOnTheScreen();
   });
 
-  it('rings the checker to touch, then shows its target', async () => {
+  skiaOnly('Q5')('rings the checker to touch, then shows its target', async () => {
     await open();
     expect(selectRings()).toBe(1);
     expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
@@ -174,7 +175,7 @@ describe('<TutorialScreen />', () => {
     expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(1);
   });
 
-  it('rings both checkers of the "make a door" lesson', async () => {
+  skiaOnly('Q5')('rings both checkers of the "make a door" lesson', async () => {
     await open();
     for (let i = 0; i < 3; i++) {
       await playLessonByTaps(i);
@@ -257,7 +258,7 @@ describe('<TutorialScreen /> in landscape (#185)', () => {
     expect(within(side).getByTestId('tutorial-next')).toBeOnTheScreen();
   });
 
-  it('keeps the lesson and a picked-up checker when the phone turns', async () => {
+  skiaOnly('Q5')('keeps the lesson and a picked-up checker when the phone turns', async () => {
     await setWindow(PORTRAIT_SE);
     const props = await open();
     const board = screen.getByTestId('tutorial-board');

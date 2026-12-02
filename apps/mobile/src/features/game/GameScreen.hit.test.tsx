@@ -3,6 +3,7 @@
  * other die, by tap-tap and by drag. Fevga has no hits: the checker that
  * just moved plays on. Also while the hit checker still flies to the bar.
  */
+import { skiaOnly } from '../../../test/boardRenderer';
 import {
   applyMoveToBoard,
   createBoard,
@@ -110,7 +111,7 @@ beforeEach(async () => {
 describe('<GameScreen /> the same checker after a hit (#179)', () => {
   const door = () => createBoard(DOOR, 'contrary');
 
-  it('Portes: hits by tap-tap, then moves the hitter on by tap-tap', async () => {
+  skiaOnly('Q5')('Portes: hits by tap-tap, then moves the hitter on by tap-tap', async () => {
     const store = await whiteToPlay('portes', door());
     await tapTap(top(13, 2), point(8));
     expect(played(store)).toEqual(['13/8*']);
@@ -157,7 +158,7 @@ describe('<GameScreen /> the same checker after a hit (#179)', () => {
     expect(played(store)).toEqual(['13/10*', '10/5']);
   });
 
-  it('Plakoto: pins, then moves the pinner on by tap-tap', async () => {
+  skiaOnly('Q5')('Plakoto: pins, then moves the pinner on by tap-tap', async () => {
     const store = await whiteToPlay('plakoto', door());
     await tapTap(top(13, 2), point(8));
     expect(played(store)).toEqual(['13/8*']);
@@ -317,7 +318,7 @@ describe('<GameScreen /> the same checker after a hit, Black on the classic boar
     return store;
   }
 
-  it('hits by tap-tap, then moves the hitter on by tap-tap', async () => {
+  skiaOnly('Q5')('hits by tap-tap, then moves the hitter on by tap-tap', async () => {
     const store = await blackToPlay([5, 3]);
     await tapTap(topOf(13, 2), at(8));
     expect(played(store)).toEqual(['13/8*']);

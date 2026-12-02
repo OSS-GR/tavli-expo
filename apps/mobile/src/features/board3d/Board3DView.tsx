@@ -14,10 +14,9 @@
  */
 import type { BoardState } from '@tavli/engine';
 import { getTheme, type ThemeManifest } from '@tavli/themes';
-import { Asset } from 'expo-asset';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, PixelRatio, Platform, View, type LayoutChangeEvent } from 'react-native';
+import { AppState, PixelRatio, View, type LayoutChangeEvent } from 'react-native';
 import {
   GestureDetector,
   useCompetingGestures,
@@ -29,7 +28,6 @@ import {
 import { useReducedMotion } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { StyleSheet } from 'react-native-unistyles';
-import * as THREE from 'three';
 
 import { layoutBoard, toneOf, type BoardView } from '@/features/board/boardModel';
 import { BOARD_GESTURES, type SwipeEnd } from '@/features/board/interaction';
@@ -48,13 +46,11 @@ import {
 import { board3DGeometry } from './geometry3d';
 import type { TopFrame } from './screenMap';
 import type { Chain } from './flights3d';
-import type { BoardModel } from './model';
+import { colorTexture, KEEPS_CONTEXT } from './colorTexture';
 import { board3DFor, FALLBACK_3D_THEME, theme3D, type ModelShape } from './themes3d';
 import { dragOrbit, pinchOrbit } from './orbit';
 
 const BACKGROUND = '#2A1D14';
-/** The GL context survives a size change (expo-gl resizes its buffers on iOS). */
-const KEEPS_CONTEXT = Platform.OS === 'ios';
 
 export interface Board3DViewProps {
   /**
@@ -145,6 +141,8 @@ export interface Board3DViewProps {
    * board in play: its touches and the screen's marks assume the top view.
    */
   freeView?: boolean;
+  /** The board's words for screen readers: the view (its `testID`) is one image (parity X1). */
+  accessibilityLabel?: string;
   /** The view's own layout (its `testID` view), for a caller that measures with it. */
   onViewLayout?: (e: LayoutChangeEvent) => void;
   testID?: string;
@@ -172,23 +170,6 @@ export interface BoardTouch {
   tap(at: BoardPoint | null): boolean;
   /** May a swipe or a tap throw the dice now? */
   canThrow(): boolean;
-}
-
-/** Loads a color map as an expo-gl texture (expo-gl reads the file itself). */
-async function colorTexture(colorMap: number, model: BoardModel): Promise<THREE.Texture> {
-  const asset = Asset.fromModule(colorMap);
-  await asset.downloadAsync();
-  const texture = new THREE.Texture();
-  texture.image = {
-    data: asset,
-    width: asset.width ?? model.colorSize[0],
-    height: asset.height ?? model.colorSize[1],
-  };
-  // three hands a data texture's `data` to `texImage2D` as it is: expo-gl
-  // takes an asset there.
-  (texture as unknown as { isDataTexture: boolean }).isDataTexture = true;
-  texture.needsUpdate = true;
-  return texture;
 }
 
 const FALLBACK_THEME = getTheme(FALLBACK_3D_THEME);
@@ -221,6 +202,7 @@ export function Board3DView({
   shape = 'tall',
   flights,
   freeView: twoFingers3D = true,
+  accessibilityLabel,
   testID,
 }: Board3DViewProps) {
   const { model, colorMap } = board3DFor(theme.id, shape) ?? theme3D(theme.id);
@@ -609,7 +591,14 @@ export function Board3DView({
 
   return (
     <GestureDetector gesture={gesture}>
-      <View style={styles.fill} onLayout={onLayout} collapsable={false} testID={testID}>
+      <View
+        style={styles.fill}
+        onLayout={onLayout}
+        collapsable={false}
+        testID={testID}
+        {...(accessibilityLabel
+          ? { accessible: true, accessibilityLabel, accessibilityRole: 'image' as const }
+          : {})}>
         {surface === '' || !active ? null : (
           <GLView
             // A new theme or quality (and on Android a new size) needs a new GL context and scene.

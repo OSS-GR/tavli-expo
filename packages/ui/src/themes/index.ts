@@ -28,7 +28,7 @@ export type ThemeId = keyof typeof themes;
 export const THEME_IDS = Object.keys(themes) as ThemeId[];
 
 /** The theme to use when nothing else picks one. */
-export const DEFAULT_THEME_ID: ThemeId = 'walnut-kafeneio';
+export const DEFAULT_THEME_ID: ThemeId = 'carved-walnut';
 
 export function isThemeId(value: unknown): value is ThemeId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(themes, value);

@@ -458,12 +458,7 @@ function Board3DPlay({
 
   return (
     <View ref={spaceRef} style={styles.space} collapsable={false}>
-      <View
-        style={styles.fill}
-        collapsable={false}
-        {...(accessibilityLabel
-          ? { accessible: true, accessibilityLabel, accessibilityRole: 'image' as const }
-          : {})}>
+      <View style={styles.fill} collapsable={false}>
         <Board3DView
           theme={theme}
           board={board}
@@ -480,6 +475,7 @@ function Board3DPlay({
           shape={modelShape}
           flights={chains}
           freeView={false}
+          {...(accessibilityLabel ? { accessibilityLabel } : {})}
           onRolled={onRolled}
           rollSound={false}
           {...(diceShown ? { dice: diceShown } : {})}

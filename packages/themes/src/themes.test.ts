@@ -101,6 +101,8 @@ describe('theme registry', () => {
     expect(listThemeIds()).toContain('olive-inlay');
     expect(listThemeIds()).toContain('kafeneio-night');
     expect(listThemeIds()).toContain(DEFAULT_THEME_ID);
+    // A new install gets the 3D board's own theme (ADR-0012, phase 8).
+    expect(DEFAULT_THEME_ID).toBe('carved-walnut');
   });
 
   it('gives every theme the geometry contract of the default theme', () => {

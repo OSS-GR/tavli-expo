@@ -4,6 +4,7 @@
  * and drag), with the dice on the board, the home board side (#175) and
  * the flip view.
  */
+import { skiaOnly } from '../../../test/boardRenderer';
 import { createSeededRng, resolveRules } from '@tavli/engine';
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
@@ -165,30 +166,33 @@ describe('<GameScreen /> board layouts (#184)', () => {
       }
     });
 
-    it('puts the dice on the board, in the dice area, and keeps their canvas in place', async () => {
-      const store = await whiteToMove61(layout);
-      const geo = geoFor(layout);
-      const box = screen.getByTestId('board-dice');
-      const want = boardDiceBox(geo, 2);
-      expect(box.props.style).toEqual(
-        expect.arrayContaining([expect.objectContaining({ left: want.left, top: want.top })]),
-      );
-      expect(box.props.pointerEvents).toBe('none');
-      // The dice lie on the board, not in the button row.
-      const layer = screen.getByTestId('game-board-layer');
-      expect(within(layer).getByLabelText('Dice 6-1, 2 left to play')).toBeOnTheScreen();
-      const dice = screen.getByTestId('dice-row');
-      const path = nativePath(dice);
-      // A move fades a die; the canvas stays in its native views.
-      await touch(PAN, [stackPosition(geo, { kind: 'point', index: 8 }, 3, 2)]);
-      await touch(PAN, [center(slotRect(geo, { kind: 'point', index: 7 }))]);
-      expect(played(store)).toEqual(['8/7']);
-      expect(screen.getByTestId('dice-row') === dice).toBe(true);
-      expect(nativePath(screen.getByTestId('dice-row'))).toBe(path);
-      // One row of two big buttons.
-      expect(screen.getByTestId('undo-button')).toBeOnTheScreen();
-      expect(screen.getByTestId('confirm-button')).toBeOnTheScreen();
-    });
+    skiaOnly('Q5')(
+      'puts the dice on the board, in the dice area, and keeps their canvas in place',
+      async () => {
+        const store = await whiteToMove61(layout);
+        const geo = geoFor(layout);
+        const box = screen.getByTestId('board-dice');
+        const want = boardDiceBox(geo, 2);
+        expect(box.props.style).toEqual(
+          expect.arrayContaining([expect.objectContaining({ left: want.left, top: want.top })]),
+        );
+        expect(box.props.pointerEvents).toBe('none');
+        // The dice lie on the board, not in the button row.
+        const layer = screen.getByTestId('game-board-layer');
+        expect(within(layer).getByLabelText('Dice 6-1, 2 left to play')).toBeOnTheScreen();
+        const dice = screen.getByTestId('dice-row');
+        const path = nativePath(dice);
+        // A move fades a die; the canvas stays in its native views.
+        await touch(PAN, [stackPosition(geo, { kind: 'point', index: 8 }, 3, 2)]);
+        await touch(PAN, [center(slotRect(geo, { kind: 'point', index: 7 }))]);
+        expect(played(store)).toEqual(['8/7']);
+        expect(screen.getByTestId('dice-row') === dice).toBe(true);
+        expect(nativePath(screen.getByTestId('dice-row'))).toBe(path);
+        // One row of two big buttons.
+        expect(screen.getByTestId('undo-button')).toBeOnTheScreen();
+        expect(screen.getByTestId('confirm-button')).toBeOnTheScreen();
+      },
+    );
   });
 
   it('follows a change of the setting during a game at once', async () => {

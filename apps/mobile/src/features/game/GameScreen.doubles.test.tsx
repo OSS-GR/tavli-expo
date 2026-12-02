@@ -389,38 +389,41 @@ describe('<GameScreen /> doubles (#177)', () => {
   });
 
   describe.each(['tall', 'classic'] as const)('on the %s board (#184)', (layout) => {
-    it('splits on the board, in a box that does not move, with the canvas in place', async () => {
-      await act(async () => {
-        settingsStore.setState({ ...DEFAULT_SETTINGS, boardLayout: layout });
-      });
-      const store = newStore();
-      toRoll(store, 'white');
-      await show(store, {}, SPACE[layout]);
-      await act(async () => {
-        store.getState().dispatch({ type: 'roll', player: 'white', dice: [6, 6] });
-      });
-      const geo = fitBoardWithShadow(boardLayout(theme, layout, 'right'), SPACE[layout]);
-      const want = boardDiceBox(geo, 4);
-      const box = () => screen.getByTestId('board-dice');
-      const at = { left: want.left, top: want.top };
-      expect(box().props.style).toEqual(expect.arrayContaining([expect.objectContaining(at)]));
-      // The two rolled dice lie on the board, at the size of any roll.
-      const layer = screen.getByTestId('game-board-layer');
-      expect(within(layer).getByLabelText('Dice 6-6-6-6, 4 left to play')).toBeOnTheScreen();
-      expect(diceDrawn()).toBe(2);
-      expect(want.pairSize).toBe(boardDiceBox(geo, 2).size);
-      expect(doublePlaces(want.size, want.pairSize).width).toBe(want.width);
-      const canvas = screen.getByTestId('dice-row');
-      const path = nativePath(canvas);
+    skiaOnly('Q5')(
+      'splits on the board, in a box that does not move, with the canvas in place',
+      async () => {
+        await act(async () => {
+          settingsStore.setState({ ...DEFAULT_SETTINGS, boardLayout: layout });
+        });
+        const store = newStore();
+        toRoll(store, 'white');
+        await show(store, {}, SPACE[layout]);
+        await act(async () => {
+          store.getState().dispatch({ type: 'roll', player: 'white', dice: [6, 6] });
+        });
+        const geo = fitBoardWithShadow(boardLayout(theme, layout, 'right'), SPACE[layout]);
+        const want = boardDiceBox(geo, 4);
+        const box = () => screen.getByTestId('board-dice');
+        const at = { left: want.left, top: want.top };
+        expect(box().props.style).toEqual(expect.arrayContaining([expect.objectContaining(at)]));
+        // The two rolled dice lie on the board, at the size of any roll.
+        const layer = screen.getByTestId('game-board-layer');
+        expect(within(layer).getByLabelText('Dice 6-6-6-6, 4 left to play')).toBeOnTheScreen();
+        expect(diceDrawn()).toBe(2);
+        expect(want.pairSize).toBe(boardDiceBox(geo, 2).size);
+        expect(doublePlaces(want.size, want.pairSize).width).toBe(want.width);
+        const canvas = screen.getByTestId('dice-row');
+        const path = nativePath(canvas);
 
-      await tick(DOUBLE_SPLIT_AT_MS);
-      expect(diceDrawn()).toBe(4);
-      expect(doublesHint()).toBeOnTheScreen();
-      // The box stays where it was; the canvas keeps its native views (#173).
-      expect(box().props.style).toEqual(expect.arrayContaining([expect.objectContaining(at)]));
-      expect(screen.getByTestId('dice-row') === canvas).toBe(true);
-      expect(nativePath(screen.getByTestId('dice-row'))).toBe(path);
-    });
+        await tick(DOUBLE_SPLIT_AT_MS);
+        expect(diceDrawn()).toBe(4);
+        expect(doublesHint()).toBeOnTheScreen();
+        // The box stays where it was; the canvas keeps its native views (#173).
+        expect(box().props.style).toEqual(expect.arrayContaining([expect.objectContaining(at)]));
+        expect(screen.getByTestId('dice-row') === canvas).toBe(true);
+        expect(nativePath(screen.getByTestId('dice-row'))).toBe(path);
+      },
+    );
   });
   describe('in landscape (#185)', () => {
     beforeEach(async () => {
