@@ -1,6 +1,6 @@
 # ADR-0005: Board rendering approach and art style
 
-- **Status:** Accepted (owner accepts by merging the PR that adds it)
+- **Status:** Accepted (owner accepts by merging the PR that adds it). ADR-0012 (proposed) would replace point 1 for the game board.
 - **Date:** 2026-10-26
 - **Issue:** #8
 

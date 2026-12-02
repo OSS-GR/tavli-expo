@@ -1,0 +1,87 @@
+# ADR-0012: A real-time 3D board (three.js) replaces the Skia board
+
+- **Status:** Proposed
+- **Date:** 2026-12-02
+- **Issue:** to be filed with the epic
+- **Parity list:** [`docs/design/board-3d-parity.md`](../design/board-3d-parity.md)
+- **Changes:** ADR-0005 point 1 for the game board (points 2 to 8 stay), and ADR-0010's "the board
+  stays on Skia"
+
+## Context
+
+ADR-0005 drew the board in 2D with Skia and kept "3D later, behind a `BoardRenderer` boundary"
+(point 8). On 2026-12-01 the owner asked for a try-out of a real 3D board, and on 2026-12-02 decided
+to move the game onto it (`docs/design/board-3d-engine.md`):
+
+- The try-out (`apps/mobile/src/features/board3d/`, dev route `/dev/board3d`) draws the Carved Walnut
+  board from its Blender model with three.js on `expo-gl`: one sun with live shadow maps, turned
+  checkers, real 3D dice that play the game's own throw plan, the game's touch rules, marks, sounds,
+  stacks past five checkers, arcs over the frame, used and lost dice, a double's split.
+- It plays a real Portes game on the engine, both sides on one phone (`useGame3D`).
+- Measured on the owner's iPhone 18 Pro (Top view, Full quality, production bundle, 2026-12-02):
+  60 fps, p95 frame gap 16.8 ms, 0% dropped frames, GL queue at most 1.1 ms (the GPU keeps up),
+  first frame 77 ms. The cost is on the JS thread: 6.0 ms per frame (p95 10.8 ms), 114 draw calls.
+- The owner plays only the Top view at Full quality; the other views are try-out tools.
+- There is no older iPhone to measure on.
+
+What we must not lose: everything the Skia board does today. The full list is
+[`docs/design/board-3d-parity.md`](../design/board-3d-parity.md). The board is used by the game
+screen (local, bot, online), the tutorial, the game review, Home's hero card, the app tour, the
+welcome board step and Settings pickers, the web build, the screenshots tool and many tests.
+
+## Options
+
+| Option | Pros | Cons | Cost |
+| ------ | ---- | ---- | ---- |
+| A. Keep Skia (today) | Nothing to do; small; proven on web | Shadows and light are baked into pictures; no real depth; the owner prefers the 3D look | None |
+| B. three.js on `expo-gl` behind a `BoardRenderer` port, Skia kept until parity, then removed | The look the owner wants; the try-out already runs at 60 fps; three.js runs in a browser too (WebGL); one model per theme from Blender | JS work per frame (6 ms today); about 0.7 MB more JS; every board feature must be built again; every theme needs a 3D model | XL, in phases |
+| C. A native 3D engine (Filament, SceneKit) | Less JS work per frame | No web; a native module per platform; the agents cannot build or test it as easily | XL+ |
+| D. React Three Fiber on top of three.js | React-style scene | Another layer on the JS thread, which is already the cost; the try-out does not need it | XL |
+
+## Decision
+
+We choose **B**: the board is drawn with **three.js on `expo-gl`**, in the **Top view at Full
+quality**, behind a **`BoardRenderer`** boundary (ADR-0005 point 8).
+
+1. **Parity first.** The 3D board replaces the Skia board only when every row of the parity list is
+   done or the owner has dropped it. Until then both run: a dev setting picks the renderer, and the
+   default stays Skia.
+2. **One boundary.** Screens keep the props they pass today (`InteractiveBoard`, `StaticBoard`). A
+   3D twin takes the same props; the rules, the touches (`board/interaction.ts`), the marks
+   (`hintMarks.ts`, `combined.ts`), the flights (`flights.ts`), the dice plan (`features/dice-throw`)
+   and the layout (`boardModel.ts`, `geometry.ts`) stay shared and renderer-free. No rule check moves
+   into a renderer.
+3. **Themes are still data.** Each theme gets a 3D model and color map made in Blender by a script
+   (the Carved Walnut pipeline: `packages/themes/tools/carved-walnut/export_3d.py`) next to its
+   `theme.json`; sounds, haptics, highlights and dice style stay in `theme.json`. Every current
+   theme (Walnut Kafeneio, Kafeneio Night, Olive Inlay, Carved Walnut) gets a 3D board; Carved
+   Walnut is the default wooden board.
+4. **Layouts.** The 3D board draws every layout the game uses today (portrait tall and classic,
+   landscape wide and deep, the rows layout) from the same `geometries()` the themes build.
+5. **Web.** The web build draws the 3D board with WebGL through the same code; a `.web.ts` twin only
+   where `expo-gl` differs. The budget rules of `docs/architecture/web-app.md` stay (first screen
+   under 4 MB with Brotli, at most 12 canvases per screen). three.js loads with the game screen, not
+   the first screen.
+6. **Small boards are pictures.** A still, small board (Home's hero card, the game review, the
+   welcome step, How to play, the Settings pickers, which show four boards at once) stays a
+   `StaticBoard` drawn from top-down images, as today. Each theme's images are rendered in Blender
+   from its 3D model (as `carved-walnut/build_board.py` does), so a small board looks like the big
+   one and a screen never holds more than one live GL context.
+7. **Budget.** On the owner's phone the game screen keeps 60 fps with the sun still and JS work per
+   frame under 4 ms median before the switch (today 6.0 ms with the sun moving). Draw only while
+   something moves (as today).
+8. **Removal.** After the switch and one store build with no 3D-board crash reports, the Skia
+   game board (`InteractiveBoard`'s Skia path, `DiceRow`, `BoardThrow` and its die art, the web
+   sprite and warm-up paths) is removed in its own PR. Skia stays for the small boards, icons and
+   the intro scene, so CanvasKit stays on the web until a later decision.
+
+## Consequences
+
+- The board gets live light and shadows, real dice and checkers in depth, in every theme.
+- Every theme needs a Blender model; the art pipeline becomes 3D-first (`docs/design/art-pipeline.md`
+  and `carved-walnut-prototype.md` show how).
+- More JS per frame and a larger JS bundle; the web first screen must stay in budget.
+- Tests: Jest cannot run WebGL. Renderer-free parts keep unit tests; the 3D renderer gets a fake
+  WebGL harness (`board3dDice.test.ts` shows how) and screen tests keep testing through the shared
+  props and testIDs. A phone check stays part of each phase.
+- Switching back is cheap until the removal PR: the `BoardRenderer` setting picks Skia again.
