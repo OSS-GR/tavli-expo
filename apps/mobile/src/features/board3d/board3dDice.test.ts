@@ -5,7 +5,9 @@
 import { getTheme } from '@tavli/themes';
 import * as THREE from 'three';
 
+import { layoutBoard } from '@/features/board/boardModel';
 import { LOST_OPACITY, USED_OPACITY } from '@/features/board/diceMotion';
+import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
 
 import { Board3D } from './board3d';
 import { BOARD3D_GEO } from './geometry3d';
@@ -129,5 +131,29 @@ describe('the 3D dice at rest', () => {
     b.rollDice([3, 1], null, true);
     settle(b, t);
     expect(made.filter((d) => d.group.visible)).toHaveLength(2);
+  });
+});
+
+describe('the 3D checkers', () => {
+  it('draw as one instanced mesh per color, one instance per checker shown', () => {
+    const b = new Board3D(
+      gl as never,
+      theme3D('carved-walnut').model,
+      BOARD3D_GEO,
+      new THREE.Texture(),
+      '#000',
+      getTheme('carved-walnut').dice,
+    );
+    const meshes = () =>
+      b.scene.children.filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh);
+    expect(meshes()).toHaveLength(2);
+    b.setPicture(
+      layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.start, {
+        viewer: 'white',
+        direction: SAMPLE_DIRECTIONS.start,
+      }),
+    );
+    b.frame(1);
+    expect(meshes().map((m) => m.count)).toEqual([15, 15]);
   });
 });

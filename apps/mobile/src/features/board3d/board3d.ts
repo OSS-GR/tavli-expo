@@ -90,7 +90,12 @@ export interface GlContext extends WebGL2RenderingContext {
 }
 
 interface Piece {
-  readonly mesh: THREE.Mesh;
+  /**
+   * Its place, turn and size. Not in the scene: each frame copies it into its
+   * color's instanced mesh (`syncCheckers`), so all checkers of a color are
+   * one draw call.
+   */
+  readonly pose: THREE.Object3D;
   readonly owner: PlayerId;
   key: string | null;
   /** Where it eases to. */
@@ -152,6 +157,8 @@ export class Board3D {
   /** Button throws alternate their slight sideways angle, as in the game. */
   private buttonTurns = 0;
   private readonly pieces: Piece[] = [];
+  /** One instanced mesh per checker color: two draw calls (and two shadow ones) for 30 checkers. */
+  private readonly checkers: Record<PlayerId, THREE.InstancedMesh>;
   private readonly wood: THREE.MeshStandardMaterial;
   private readonly brass: THREE.MeshStandardMaterial;
   /** The target marks now shown, and the ring round the picked checker. */
@@ -276,15 +283,23 @@ export class Board3D {
             clearcoatRoughness: 0.2,
           }),
         };
+    const instanced = (owner: PlayerId) => {
+      const mesh = new THREE.InstancedMesh(lathe, looks[owner], 15);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      // The checkers spread over the board; the lathe's own bounds sit at the origin.
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      this.scene.add(mesh);
+      return mesh;
+    };
+    this.checkers = { white: instanced('white'), black: instanced('black') };
     for (const owner of ['white', 'black'] as const) {
       for (let i = 0; i < 15; i += 1) {
-        const mesh = new THREE.Mesh(lathe, looks[owner]);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        mesh.visible = false;
-        this.scene.add(mesh);
+        const pose = new THREE.Object3D();
+        pose.visible = false;
         this.pieces.push({
-          mesh,
+          pose,
           owner,
           key: null,
           target: new THREE.Vector3(),
@@ -454,7 +469,7 @@ export class Board3D {
   private heightAt(x: number, y: number): number {
     let top = 0;
     for (const p of this.pieces) {
-      if (!p.mesh.visible || p.standing) continue;
+      if (!p.pose.visible || p.standing) continue;
       if (Math.hypot(p.target.x - x, p.target.z - y) > this.radius * 0.5) continue;
       const kind = slotKindOf(p.key ?? '');
       top = Math.max(top, p.target.y - restHeight(this.model, kind) + this.thickness);
@@ -706,11 +721,11 @@ export class Board3D {
     for (const p of this.pieces) {
       const place = p.key === null ? undefined : wanted.get(p.key);
       if (!place) {
-        p.mesh.visible = false;
+        p.pose.visible = false;
         continue;
       }
-      const wasHidden = !p.mesh.visible;
-      p.mesh.visible = true;
+      const wasHidden = !p.pose.visible;
+      p.pose.visible = true;
       p.standing = place.standing;
       const y =
         restHeight(this.model, slotKindOf(p.key!)) +
@@ -721,10 +736,10 @@ export class Board3D {
         p.base.copy(p.target);
         p.aim.copy(p.target);
         p.trip = 0;
-        p.mesh.position.copy(p.target);
+        p.pose.position.copy(p.target);
       }
     }
-    this.keys = new Set(this.pieces.flatMap((p) => (p.mesh.visible && p.key ? [p.key] : [])));
+    this.keys = new Set(this.pieces.flatMap((p) => (p.pose.visible && p.key ? [p.key] : [])));
   }
 
   /** The checker's height (pt). */
@@ -766,7 +781,7 @@ export class Board3D {
   pickUp(key: string): boolean {
     // On a tower, the checker on top comes up.
     const on = topKeyOf(key, this.keys);
-    const p = this.pieces.find((q) => q.key === on && q.mesh.visible);
+    const p = this.pieces.find((q) => q.key === on && q.pose.visible);
     if (!p) return false;
     this.dragged = p;
     this.dirty = true;
@@ -805,7 +820,7 @@ export class Board3D {
     let ringAt = false;
     const top = this.selected === null ? null : topKeyOf(this.selected, this.keys);
     for (const p of this.pieces) {
-      if (!p.mesh.visible) continue;
+      if (!p.pose.visible) continue;
       if (p === this.dragged) {
         p.aim.copy(p.target);
         p.trip = 0;
@@ -818,16 +833,16 @@ export class Board3D {
       const hop = arcHop(p.peak, p.trip, away);
       // The picked checker rises a little, so the eye finds it.
       const raised = p.key !== null && p.key === top && p !== this.dragged ? PICKED_LIFT : 0;
-      p.mesh.position.set(p.base.x, p.base.y + hop + raised, p.base.z);
+      p.pose.position.set(p.base.x, p.base.y + hop + raised, p.base.z);
       const lifted = p === this.dragged ? 1.08 : 1;
-      const s = p.mesh.scale.x + (lifted - p.mesh.scale.x) * k;
-      p.mesh.scale.setScalar(s);
-      p.mesh.rotation.z = p.standing ? Math.PI / 2 : 0;
+      const s = p.pose.scale.x + (lifted - p.pose.scale.x) * k;
+      p.pose.scale.setScalar(s);
+      p.pose.rotation.z = p.standing ? Math.PI / 2 : 0;
       if (this.selectRing && p.key !== null && p.key === top) {
         this.selectRing.position.set(
-          p.mesh.position.x,
-          p.mesh.position.y + this.radius * CHECKER_THICKNESS * s + 0.4,
-          p.mesh.position.z,
+          p.pose.position.x,
+          p.pose.position.y + this.radius * CHECKER_THICKNESS * s + 0.4,
+          p.pose.position.z,
         );
         ringAt = true;
       }
@@ -892,6 +907,7 @@ export class Board3D {
       return;
     }
     this.dirty = false;
+    this.syncCheckers();
     this.renderer.render(this.scene, this.camera);
     this.gl.endFrameEXP();
     this.stats.drawn(time, performance.now() - began);
@@ -925,12 +941,25 @@ export class Board3D {
     this.probeQueue = probe;
   }
 
+  /** Copies each shown checker's pose into its color's instanced mesh. */
+  private syncCheckers() {
+    const count: Record<PlayerId, number> = { white: 0, black: 0 };
+    for (const p of this.pieces) {
+      if (!p.pose.visible) continue;
+      p.pose.updateMatrix();
+      this.checkers[p.owner].setMatrixAt(count[p.owner]++, p.pose.matrix);
+    }
+    for (const owner of ['white', 'black'] as const) {
+      this.checkers[owner].count = count[owner];
+      this.checkers[owner].instanceMatrix.needsUpdate = true;
+    }
+  }
+
   dispose() {
     this.renderer.dispose();
   }
 }
 
-/** The checker's height in pt, for callers that place things on top of one. */
 /** The dev readout's numbers: frame times, and what one frame draws. */
 export type Board3DStats = FrameSummary & {
   readonly calls: number;
@@ -941,6 +970,7 @@ export type Board3DStats = FrameSummary & {
 /** How often the readout probes the GL queue, ms. */
 const PROBE_EVERY_MS = 500;
 
+/** The checker's height in pt, for callers that place things on top of one. */
 export function checkerHeight(geo: BoardGeometry): number {
   return geo.layout.checker.radius * geo.width * CHECKER_THICKNESS;
 }
