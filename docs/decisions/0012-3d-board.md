@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-02
-- **Issue:** to be filed with the epic
+- **Issue:** #735 (epic), phases #736 to #744
 - **Parity list:** [`docs/design/board-3d-parity.md`](../design/board-3d-parity.md)
 - **Changes:** ADR-0005 point 1 for the game board (points 2 to 8 stay), and ADR-0010's "the board
   stays on Skia"

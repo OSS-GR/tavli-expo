@@ -1,6 +1,6 @@
 # The 3D board: parity list
 
-> Living document. Started 2026-12-02. Decision: [ADR-0012](../decisions/0012-3d-board.md).
+> Living document. Started 2026-12-02. Decision: [ADR-0012](../decisions/0012-3d-board.md). Epic #735, phases #736 to #744.
 > The try-out: [board-3d-engine.md](board-3d-engine.md).
 
 The owner decided (2026-12-02) that the three.js board replaces the Skia board, once it does
