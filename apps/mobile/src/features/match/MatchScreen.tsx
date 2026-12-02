@@ -236,6 +236,7 @@ export function MatchScreen({
         openingTaps={setup.mode === 'bot' ? 'one' : 'perPlayer'}
         {...(bot ? { bot } : {})}
         paused={paused || overlay !== 'none'}
+        away={paused}
         // The menu or a dialog is open: screen readers skip the game under it.
         covered={content !== null}
         onOpenMenu={() => setOverlay('menu')}

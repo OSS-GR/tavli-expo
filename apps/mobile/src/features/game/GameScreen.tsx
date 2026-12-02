@@ -379,6 +379,11 @@ export interface GameScreenProps {
   paused?: boolean;
   /** A menu or dialog covers this screen: screen readers skip it (#153). */
   covered?: boolean;
+  /**
+   * Another screen is on top (not a menu or dialog of this one): the 3D
+   * board gives back its GL context (parity R3). A menu keeps it drawn.
+   */
+  away?: boolean;
   /** Shows the menu button (wireframe 7). */
   onOpenMenu?: () => void;
   /**
@@ -450,6 +455,7 @@ export function GameScreen({
   seats: givenSeats,
   bot,
   paused = false,
+  away = false,
   covered = false,
   onOpenMenu,
   chat,
@@ -2340,7 +2346,7 @@ export function GameScreen({
       {Board3D !== null ? (
         <Board3D
           {...boardProps}
-          active={!paused}
+          active={!away}
           onRendererFailed={onRendererFailed}
           dice={{
             dice: showDice ? dice : [],

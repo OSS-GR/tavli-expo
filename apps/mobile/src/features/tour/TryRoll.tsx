@@ -85,7 +85,8 @@ export function TryRoll({ onDone }: TryRollProps) {
     if (way === 'tap') setTapped(true);
     else setSwiped(true);
     setShowing(0);
-    if (!reduceMotion && geo !== null) setThrowing({ key: String(rolls), values, swipe });
+    // The throw's key is the dice's roll key, so the landed dice do not roll in again.
+    if (!reduceMotion && geo !== null) setThrowing({ key: String(rolls + 1), values, swipe });
   };
 
   // "Show me": the mark goes away by itself.

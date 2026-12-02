@@ -437,4 +437,31 @@ describe('<InteractiveBoard3D />', () => {
     });
     expect(onFlightDone).toHaveBeenCalledWith('f1');
   });
+
+  it('flies an id again once its flight left the list (online views, tour undo)', async () => {
+    const onFlightDone = jest.fn();
+    const flow = rolled();
+    const flight = {
+      id: 'm2:0',
+      delay: 0,
+      from: { x: 10, y: 10 },
+      to: { x: 100, y: 100 },
+      owner: 'white',
+    } as never;
+    const { rerender } = await renderBoard(flow, { onFlightDone, flights: [flight] });
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    // The screen drops it, and a later view brings the same id.
+    await act(async () => {
+      rerender({ onFlightDone, flights: [] });
+    });
+    await act(async () => {
+      rerender({ onFlightDone, flights: [flight] });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(onFlightDone).toHaveBeenCalledTimes(2);
+  });
 });

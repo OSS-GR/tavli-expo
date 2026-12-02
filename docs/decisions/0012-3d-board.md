@@ -64,15 +64,27 @@ quality**, behind a **`BoardRenderer`** boundary (ADR-0005 point 8).
    the first screen.
 6. **Small boards are pictures.** A still, small board (Home's hero card, the game review, the
    welcome step, How to play, the Settings pickers, which show four boards at once) stays a
-   `StaticBoard` drawn from top-down images, as today. Each theme's images are rendered in Blender
-   from its 3D model (as `carved-walnut/build_board.py` does), so a small board looks like the big
-   one and a screen never holds more than one live GL context.
+   `StaticBoard` drawn from top-down images, as today, so a screen never holds more than one live
+   GL context. Carved Walnut's images are rendered in Blender from its 3D model
+   (`carved-walnut/build_board.py`). The flat themes (Walnut Kafeneio, Olive Inlay, Kafeneio Night)
+   go the other way: their 3D board is Carved Walnut's wood model with a color map drawn from their
+   own board images (`board3dColors`), so the small and the big board still match.
 7. **Budget.** Draw only while something moves (as today). The switch needs, on the owner's
    phone, 60 fps and JS work per frame under 4 ms median and 8 ms p95 in each of these cases: a
    throw while the bot thinks, a four-step flight, a drag while a hint runs. Other phones are
    fixed when reports come in (owner decision 3). ADR-0005's "animate with
    Reanimated on the UI thread" no longer holds for the 3D board: its frame loop runs on the JS
    thread, so the bot, the hint and the review must not stall it (parity R1).
+   The try-out measured 6.0 ms median and 10.8 ms p95 (over the gate), so the switch waits for a
+   new measure on the game screen. A production bundle built with `EXPO_PUBLIC_BOARD3D=1` draws the
+   3D board in games once `/dev/board3d` → "Board in games" picks 3D (`useBoardRenderer`), so the
+   three cases are measured where they happen.
+9. **Open before the switch.** Android: only iOS keeps the GL context through a size change
+   (`KEEPS_CONTEXT`), so Android builds the scene again on each resize; it needs its own check
+   before it gets the 3D board. Web: the color map is an expo-gl asset passed as a data texture,
+   which a browser canvas cannot take; the web path (phase 8, W1 to W4) loads it as an image. A lost
+   GL context (a black board with no error) does not reach `onFailed`; the removal waits for a
+   check of that case too.
 8. **Removal.** After the switch and one store build with no 3D-board crash reports, the Skia
    game board (`InteractiveBoard`'s Skia path, `DiceRow`, `BoardThrow` and its die art, the web
    sprite and warm-up paths) is removed in its own PR. Skia stays for the small boards, icons and

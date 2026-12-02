@@ -695,6 +695,7 @@ function OnlineBoard({
         seats={seats}
         online={online}
         paused={paused || covered || overlay.kind !== 'none'}
+        away={paused}
         covered={covered || content !== null}
         onOpenMenu={() => setOverlay({ kind: 'menu' })}
         sideSpace={chatBeside ? Math.min(SIDE_PANEL_WIDTH, window.width * 0.6) : 0}

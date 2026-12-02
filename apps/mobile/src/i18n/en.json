@@ -589,6 +589,11 @@
       "fullView": "Full view",
       "exitFull": "Exit",
       "freeHint": "Two fingers: drag to turn and tilt, pinch to zoom.",
+      "renderer": "Board in games",
+      "renderers": {
+        "skia": "2D (Skia)",
+        "3d": "3D"
+      },
       "mode": "Mode",
       "modes": {
         "play": "Play",

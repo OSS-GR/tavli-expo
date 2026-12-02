@@ -309,6 +309,8 @@ export class Board3D {
         };
     const instanced = (owner: PlayerId) => {
       const mesh = new THREE.InstancedMesh(lathe, looks[owner], 15);
+      // Written again on every frame a checker moves.
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       // The checkers spread over the board; the lathe's own bounds sit at the origin.
@@ -328,6 +330,7 @@ export class Board3D {
       roughness: 0.4,
     });
     this.pinRings = new THREE.InstancedMesh(ring, this.pinRing, 15);
+    this.pinRings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.pinRings.frustumCulled = false;
     this.pinRings.count = 0;
     this.scene.add(this.pinRings);
@@ -916,7 +919,7 @@ export class Board3D {
     return (from - middle) * (to - middle) < 0;
   }
 
-  /** The flight ids already flown (`fly` takes each once). */
+  /** The ids of the flights under way (`fly` takes each once while it lasts). */
   private flown = new Set<string>();
 
   /**
@@ -926,6 +929,10 @@ export class Board3D {
    * Reduce Motion: they stay where `setPicture` put them.
    */
   fly(chains: readonly Chain[]) {
+    // An id no longer in the list is over: the same id may come again (an
+    // online view starts its log anew, the tour after Undo).
+    const now = new Set(chains.flatMap((c) => c.ids));
+    for (const id of this.flown) if (!now.has(id)) this.flown.delete(id);
     for (const chain of chains) {
       if (chain.ids.every((id) => this.flown.has(id))) continue;
       for (const id of chain.ids) this.flown.add(id);
@@ -959,8 +966,6 @@ export class Board3D {
       p.trip = 0;
       this.dirty = true;
     }
-    // Keep the memory small: old ids never come again.
-    if (this.flown.size > 400) this.flown = new Set([...this.flown].slice(-200));
   }
 
   /** Places a checker on its timed flight at `time`; `false` once it has landed. */
@@ -1035,6 +1040,7 @@ export class Board3D {
    * slow GPU (the simulator) does not hold up the JS thread.
    */
   frame(time: number) {
+    if (this.disposed) return;
     const began = performance.now();
     const dt = this.last === 0 ? 0 : Math.min((time - this.last) / 1000, 0.1);
     this.last = time;
@@ -1240,8 +1246,22 @@ export class Board3D {
   }
 
   dispose() {
+    this.disposed = true;
+    // The GPU memory goes too: geometries, materials and their textures.
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+      for (const mat of mats) {
+        for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
+        mat.dispose();
+      }
+    });
     this.renderer.dispose();
   }
+
+  /** `dispose` ran: `frame` draws nothing more (its GL context may be gone). */
+  private disposed = false;
 }
 
 /** The dev readout's numbers: frame times, and what one frame draws. */

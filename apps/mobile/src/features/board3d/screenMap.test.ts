@@ -7,11 +7,14 @@ import type { BoardShape } from '@/features/board/screenLayout';
 
 import { BOARD3D_GEO, board3DGeometry } from './geometry3d';
 import { board3DFor } from './themes3d';
+import { buttonThrow } from '@/features/dice-throw/throwPath';
+import { boardThrowBox } from '@/features/dice-throw/throwField';
 import {
   marksTo3D,
   modelScale,
   slotKindOfKey,
   swipeToModel,
+  throwStartToModel,
   toModel,
   toScreen,
   topFrame,
@@ -179,5 +182,21 @@ describe('the classic and mirrored boards (phase 3)', () => {
     expect(s.dy).toBeCloseTo(-10 * k, 6);
     expect(s.vx).toBeCloseTo(-300 * k, 6);
     expect(s.vy).toBeCloseTo(0, 6);
+  });
+});
+
+describe('throwStartToModel (parity L2)', () => {
+  it('a Roll button throw on the turned board comes from the screen bottom, in from the model side', () => {
+    const turned: ModelPose = { turned: true, mirrored: false };
+    const classic = fitBoardWithShadow(boardLayout(theme, 'classic', 'right'), {
+      width: 390,
+      height: 700,
+    });
+    const start = throwStartToModel(classic, model, buttonThrow(boardThrowBox(classic), 0), turned);
+    // Screen bottom is the model's left: the die starts in the left half
+    // and flies to the right (into the board), not up or down the model.
+    expect(start.at.x).toBeLessThan(model.x + model.width / 2);
+    expect(start.velocity.x).toBeGreaterThan(0);
+    expect(Math.abs(start.velocity.x)).toBeGreaterThan(Math.abs(start.velocity.y));
   });
 });

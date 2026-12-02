@@ -140,6 +140,11 @@ export interface Board3DViewProps {
    * drawing; the caller shows the Skia board and reports it.
    */
   onFailed?: (error: unknown) => void;
+  /**
+   * Two fingers may turn and zoom the view (the try-out screen). Off on a
+   * board in play: its touches and the screen's marks assume the top view.
+   */
+  freeView?: boolean;
   /** The view's own layout (its `testID` view), for a caller that measures with it. */
   onViewLayout?: (e: LayoutChangeEvent) => void;
   testID?: string;
@@ -215,6 +220,7 @@ export function Board3DView({
   onViewLayout,
   shape = 'tall',
   flights,
+  freeView: twoFingers3D = true,
   testID,
 }: Board3DViewProps) {
   const { model, colorMap } = board3DFor(theme.id, shape) ?? theme3D(theme.id);
@@ -253,8 +259,12 @@ export function Board3DView({
 
   useEffect(() => {
     latest.current = { board, view, picture, touch };
-    engine.current?.setPicture(picture);
   }, [board, view, picture, touch]);
+  // Only a new picture moves the checkers: a new `touch` (each render of
+  // the board) must not send a held checker home.
+  useEffect(() => {
+    engine.current?.setPicture(picture);
+  }, [picture]);
   // After the picture: the checkers that land fly on the screen's timing.
   useEffect(() => {
     if (flights) engine.current?.fly(flights);
@@ -518,7 +528,7 @@ export function Board3DView({
   /** Two fingers take the view: from what shows now, into the free view. */
   const freeView = () => {
     const b = engine.current;
-    if (!b) return;
+    if (!b || !twoFingers3D) return;
     // A one-finger drag that a second finger interrupts puts its checker back.
     cancel();
     b.setCamera('free');
@@ -535,6 +545,7 @@ export function Board3DView({
 
   // Two fingers: drag to turn and tilt the board, pinch to bring it nearer.
   const orbitPan = usePanGesture({
+    enabled: twoFingers3D,
     minPointers: 2,
     maxPointers: 2,
     testID: testID ? `${testID}-orbit` : 'board3d-orbit',
@@ -548,6 +559,7 @@ export function Board3DView({
     },
   });
   const pinch = usePinchGesture({
+    enabled: twoFingers3D,
     testID: testID ? `${testID}-pinch` : 'board3d-pinch',
     onActivate: () => {
       'worklet';

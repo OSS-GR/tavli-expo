@@ -15,12 +15,10 @@
  * scene from the same touch (`throwStart`), and the dice at rest fade as
  * the turn goes on.
  *
- * Not yet (parity list, later phases): the classic, wide and deep layouts and
- * the mirrored home side (phase 3: the tall board is drawn), `marks`
- * (Plakoto pins, Asodio frozen checkers and stacks: phase 4), the tutorial's
- * cues, `overlay` (the Skia throw; the 3D dice live in the scene), and
- * flights drawn from `Flight` (the 3D checkers ease and arc to their new
- * place; each flight still ends on time, so the game goes on as on Skia).
+ * Every layout and home side is drawn (`ModelPose`), the marks (pins,
+ * frozen checkers, badges) too, and the checkers fly on the screen's
+ * `Flight` timing (`flights3d.ts`). `overlay` (the Skia throw) is not used:
+ * the 3D dice live in the scene. Two fingers do not turn the view here.
  */
 import {
   useCallback,
@@ -65,7 +63,14 @@ import { BoardMarks3D } from './BoardMarks3D';
 import { Board3DView, type BoardTouch } from './Board3DView';
 import { board3DGeometry } from './geometry3d';
 import { chainFlights } from './flights3d';
-import { marksTo3D, swipeToModel, toModel, toScreen, type ModelPose } from './screenMap';
+import {
+  marksTo3D,
+  swipeToModel,
+  throwStartToModel,
+  toModel,
+  toScreen,
+  type ModelPose,
+} from './screenMap';
 import { board3DFor, theme3D, type ModelShape } from './themes3d';
 
 /** The sun of the game board: the light the board art is drawn with. */
@@ -331,6 +336,14 @@ function Board3DPlay({
     flightDone.current = onFlightDone;
   }, [onFlightDone]);
   useEffect(() => {
+    // A flight that left the list is over: forget it, so an id that comes
+    // again (an online view starts its log anew, the tour after Undo) flies.
+    const now = new Set(flights.map((f) => f.id));
+    for (const [id, timer] of flown.current) {
+      if (now.has(id)) continue;
+      clearTimeout(timer);
+      flown.current.delete(id);
+    }
     for (const f of flights) {
       if (flown.current.has(f.id)) continue;
       flown.current.set(
@@ -366,16 +379,34 @@ function Board3DPlay({
       if (throwing.key === keys.rolledFor) return;
       keys.rolledFor = throwing.key;
       keys.n += 1;
-      const box = boardThrowBox(modelGeo);
-      const start = throwStart(
-        throwing.swipe ? swipeToModel(geo ?? modelGeo, modelGeo, throwing.swipe, pose) : null,
-        box,
-        throwDieSize(modelGeo),
-        throwBar(modelGeo),
-        throwing.nearEnd,
-        throwing.wall ?? 'bottom',
-        THROW_TUNING,
-      );
+      const wall = throwing.wall ?? 'bottom';
+      // The turned board: the throw starts from the screen's walls, so it is
+      // worked out on the screen's board, then taken to the model.
+      const start =
+        pose.turned && geo
+          ? throwStartToModel(
+              geo,
+              modelGeo,
+              throwStart(
+                throwing.swipe,
+                boardThrowBox(geo),
+                throwDieSize(geo),
+                throwBar(geo),
+                throwing.nearEnd,
+                wall,
+                THROW_TUNING,
+              ),
+              pose,
+            )
+          : throwStart(
+              throwing.swipe ? swipeToModel(geo ?? modelGeo, modelGeo, throwing.swipe, pose) : null,
+              boardThrowBox(modelGeo),
+              throwDieSize(modelGeo),
+              throwBar(modelGeo),
+              throwing.nearEnd,
+              wall,
+              THROW_TUNING,
+            );
       setRoll({ key: keys.n, values: throwing.values, start });
     } else if (firstTwo === null) {
       keys.rolledFor = null;
@@ -388,12 +419,19 @@ function Board3DPlay({
     // `firstTwo` is new each render; its values are in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [throwing, rollKey, firstTwo?.[0], firstTwo?.[1], geo, modelGeo, pose]);
+  // The latest props: the scene may call back from a render made before
+  // the throw (a scene built after the roll replays it).
+  const latestThrow = useRef({ throwing, dice, roll });
+  useEffect(() => {
+    latestThrow.current = { throwing, dice, roll };
+  });
   const onRolled = (key: number) => {
     if (key !== throwKeys.current.n) return;
-    throwing?.onDone();
+    const now = latestThrow.current;
+    now.throwing?.onDone();
     // A throw played its own knocks; dice shown at rest land with one, as
     // the Skia dice row's roll-in does.
-    if (roll?.still === true) dice?.onLanded?.();
+    if (now.roll?.still === true) now.dice?.onLanded?.();
   };
 
   const frame = useMemo(
@@ -441,6 +479,7 @@ function Board3DPlay({
           frame={frame}
           shape={modelShape}
           flights={chains}
+          freeView={false}
           onRolled={onRolled}
           rollSound={false}
           {...(diceShown ? { dice: diceShown } : {})}
