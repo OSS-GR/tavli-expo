@@ -4,8 +4,9 @@
  * - `load` creates one native player per take. Creating the player loads
  *   the file, so the first `play` starts at once. A take that was already
  *   loaded keeps its player; takes that are gone are freed.
- * - `play` rewinds the next take of a sound and plays it. Takes go in turn
- *   (round robin), so a quick second click does not cut the first one off.
+ * - `play` rewinds the next take of a sound and plays it once the rewind is
+ *   done. Takes go in turn (round robin), so a quick second click does not
+ *   cut the first one off.
  * - The audio session mixes with other apps (music keeps playing) and
  *   follows the phone's silent switch, as `docs/design/art-pipeline.md` §5 asks.
  *
@@ -97,8 +98,20 @@ export function createExpoSoundPlayer(options: ExpoSoundPlayerOptions = {}): Sou
       const player = sound.takes[sound.next % sound.takes.length];
       sound.next += 1;
       if (!player) return;
-      quietly(() => player.seekTo(0));
-      quietly(() => player.play());
+      // A take that played before sits at its end. The rewind is async: a
+      // play sent before it lands can start at the end and stop at once, so
+      // the sound is lost now and then. Play once the rewind is done (exact,
+      // no tolerance); a take that never played starts at once.
+      const start = () => quietly(() => player.play());
+      if (player.currentTime === 0 && !player.playing) {
+        start();
+        return;
+      }
+      try {
+        player.seekTo(0, 0, 0).then(start, start);
+      } catch {
+        start();
+      }
     },
 
     unload: () => {

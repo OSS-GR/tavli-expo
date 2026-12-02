@@ -144,3 +144,11 @@ From the owner's screen recording on the iPhone 18 Pro (2026-12-01, 28 s, Play m
    steps did not sound "tap, tap, tap". Now each stop plays its own take and the landing ends it
    (`moveFeels` in `moveFeel.ts`). The stops are 230 ms apart and a take lasts 0.19 s, so no take
    cuts the one before.
+7. **No take-back once both dice were played.** Play mode took no touches while the turn waited
+   for Confirm, so the moved checker could not go back by tap-tap or drag; the game allows it then
+   (#626). Now it does (`takeBack3d.test.tsx`).
+8. **Sounds dropped now and then** (owner, after the fixes above). The phone's sound player
+   (`@tavli/audio-expo`, used by the game too) rewound a take with `seekTo(0)` and called `play()`
+   at once. The rewind is async, so a take that had played before could start at its end and stop
+   at once. It now plays once the rewind lands, and a take that never played starts at once. Not
+   heard on the phone yet.

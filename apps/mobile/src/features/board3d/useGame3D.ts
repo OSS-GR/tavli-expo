@@ -12,6 +12,7 @@
  *   target, or drag the checker there (`resolveTap`, `resolveDrop`).
  * - The checker of the last move group may go back where it came from, by
  *   drag or tap-tap (`withTakeBack`, #626): the Undo button on the board.
+ *   It works while the turn waits for Confirm too, as in the game.
  *   Undo takes back a "2+3" move whole (`moveGroups.ts`).
  * - A move of several steps goes point by point, taps at each stop and
  *   lands harder (`moveFeel.ts`).
@@ -100,6 +101,9 @@ export interface Game3D {
   readonly mover: PlayerId;
 }
 
+/** Checkers take touches while moving, and while the turn waits for Confirm (the take-back). */
+const touchable = (flow: GameFlow) => flow.phase === 'moving' || flow.phase === 'awaiting-confirm';
+
 const landingOf = (move: Move): Landing =>
   move.capture === 'hit' ? 'hit' : move.to === 'off' ? 'off' : 'place';
 
@@ -120,15 +124,12 @@ export function useGame3D(rng: Rng): Game3D {
   const mover = flow.state.toMove;
   const board = useMemo(() => currentBoard(flow), [flow]);
   const sources = useMemo<readonly MovableSource[]>(() => {
-    if (flow.phase !== 'moving') return [];
-    const forward = buildSources(
-      BOARD3D_GEO,
-      board,
-      PLAY_VIEW,
-      mover,
-      legalNextMoves(flow),
-      flowPaths(flow),
-    );
+    if (!touchable(flow)) return [];
+    // While the turn waits for Confirm only the take-back is left (#626).
+    const forward =
+      flow.phase === 'moving'
+        ? buildSources(BOARD3D_GEO, board, PLAY_VIEW, mover, legalNextMoves(flow), flowPaths(flow))
+        : [];
     // The legal moves, then the take-back on the checker moved last.
     const back = canUndo(flow) ? takeBackMoves(groups, flow) : [];
     return back.length > 0
@@ -183,7 +184,7 @@ export function useGame3D(rng: Rng): Game3D {
 
   const touch: BoardTouch = {
     pick: (at) => {
-      if (busy || flow.phase !== 'moving') return null;
+      if (busy || !touchable(flow)) return null;
       const i = pickSource(sources, at.x, at.y);
       const source = sources[i];
       if (source === undefined) return null;
@@ -211,7 +212,7 @@ export function useGame3D(rng: Rng): Game3D {
     },
     tap: (at) => {
       if (busy) return true;
-      if (flow.phase !== 'moving') return flow.phase !== 'awaiting-roll';
+      if (!touchable(flow)) return flow.phase !== 'awaiting-roll';
       if (at === null) {
         setSelected(null);
         return true;
