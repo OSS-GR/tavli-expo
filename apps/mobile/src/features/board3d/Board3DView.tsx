@@ -113,6 +113,12 @@ export interface Board3DViewProps {
   touch: BoardTouch;
   /** The move highlights: the picked checker and where it may go. */
   marks?: BoardMarks3D;
+  /**
+   * `false`: the screen is not on top (parity R3). The board stops drawing
+   * and gives back its GL context, so only one is live; it builds its scene
+   * again when it comes back.
+   */
+  active?: boolean;
   testID?: string;
 }
 
@@ -180,6 +186,7 @@ export function Board3DView({
   finish = 'matte',
   touch,
   marks,
+  active = true,
   testID,
 }: Board3DViewProps) {
   const { model, colorMap } = theme3D(theme.id);
@@ -201,6 +208,9 @@ export function Board3DView({
     engine.current?.setFrame(frame ?? null);
   }, [frame]);
   const reduceMotion = useReducedMotion();
+  useEffect(() => {
+    engine.current?.setReduceMotion(reduceMotion);
+  }, [reduceMotion]);
   const feedback = useMemo(() => createGameFeedback({ theme }), [theme]);
   useEffect(() => {
     loadThemeSounds(theme);
@@ -291,7 +301,13 @@ export function Board3DView({
   // Android a new size still gets a new surface, as does a new quality.
   const [surface, setSurface] = useState('');
   /** The surface that is on screen; a replaced one must not build its scene. */
-  const surfaceKey = `${theme.id}-${lowPower ? 'light' : 'full'}-${KEEPS_CONTEXT ? (surface === '' ? '' : 'sized') : surface}`;
+  const surfaceKey = `${theme.id}-${lowPower ? 'light' : 'full'}-${KEEPS_CONTEXT ? (surface === '' ? '' : 'sized') : surface}${active ? '' : '-off'}`;
+  // Off screen: no scene and no context (R3).
+  useEffect(() => {
+    if (active) return;
+    engine.current?.dispose();
+    engine.current = null;
+  }, [active]);
   const currentSurface = useRef('');
   useEffect(() => {
     currentSurface.current = surfaceKey;
@@ -319,6 +335,7 @@ export function Board3DView({
       KEEPS_CONTEXT ? PixelRatio.get() : undefined,
     );
     b.setFrame(latestFrame.current);
+    b.warmUp();
     b.setPicture(latest.current.picture);
     b.setHighlightStyle(theme.highlights);
     b.setMarks(latestMarks.current ?? null);
@@ -326,6 +343,7 @@ export function Board3DView({
     b.setSun(sun.azimuth, sun.elevation);
     b.setFinish(finish);
     b.setSunMoving(sunPlaying);
+    b.setReduceMotion(reduceMotion);
     b.resetStats(statsOn.current);
     // A throw asked for before the scene was ready shows at rest.
     if (latestRoll.current) b.rollDice(latestRoll.current.values, null, true);
@@ -517,7 +535,7 @@ export function Board3DView({
   return (
     <GestureDetector gesture={gesture}>
       <View style={styles.fill} onLayout={onLayout} collapsable={false} testID={testID}>
-        {surface === '' ? null : (
+        {surface === '' || !active ? null : (
           <GLView
             // A new theme or quality (and on Android a new size) needs a new GL context and scene.
             key={surfaceKey}

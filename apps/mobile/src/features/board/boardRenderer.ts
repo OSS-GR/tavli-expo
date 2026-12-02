@@ -54,6 +54,12 @@ export interface BoardDiceProps {
 export interface BoardRendererProps extends InteractiveBoardProps {
   /** The dice; without them the board shows none (the tutorial's fixed dice row stays outside). */
   dice?: BoardDiceProps;
+  /**
+   * `false` while the screen is not on top (a game under the tutorial, a
+   * paused game): the 3D board gives back its GL context (parity R3). The
+   * Skia board ignores it.
+   */
+  active?: boolean;
 }
 
 /**

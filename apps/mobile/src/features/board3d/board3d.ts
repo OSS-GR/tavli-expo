@@ -524,6 +524,13 @@ export class Board3D {
     this.dirty = true;
   }
 
+  /** Reduce Motion (parity R8): checkers and dice at rest go to their place at once, no arc. */
+  private still = false;
+  setReduceMotion(on: boolean) {
+    this.still = on;
+    this.dirty = true;
+  }
+
   setSunMoving(moving: boolean) {
     this.sunMoving = moving;
     this.dirty = true;
@@ -549,6 +556,37 @@ export class Board3D {
       dieSize: throwDieSize(this.geo),
       bar: throwBar(this.geo),
     };
+  }
+
+  /**
+   * The warm-up (parity R10): makes the four dice and draws them once under
+   * the board, out of sight, so their shaders and face textures are ready
+   * before the first throw and it does not stutter. Then hides them.
+   */
+  warmUp() {
+    const { dieSize } = this.throwBox();
+    // A new die is hidden until a throw shows it.
+    const shown = this.dice.map((d) => d.group.visible);
+    while (this.dice.length < 4) {
+      const die = createDie(dieSize, this.dieStyle);
+      this.dice.push(die);
+      this.scene.add(die.group);
+      shown.push(false);
+    }
+    for (const die of this.dice) {
+      die.group.visible = true;
+      die.group.position.set(
+        this.model.width / 2,
+        -this.model.top - dieSize * 2,
+        this.model.height / 2,
+      );
+    }
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
+    this.dice.forEach((d, i) => {
+      d.group.visible = shown[i]!;
+    });
+    this.dirty = true;
   }
 
   /**
@@ -634,7 +672,7 @@ export class Board3D {
     const floor = restHeight(this.model, 'point');
     const places = restDice(this.geo, isDouble(values), this.split);
     const views = viewsByDie(values, this.diceViews);
-    const k = 1 - Math.exp(-14 * dt);
+    const k = this.still ? 1 : 1 - Math.exp(-14 * dt);
     let moving = false;
     places.forEach((place, i) => {
       let die = this.dice[i];
@@ -849,7 +887,7 @@ export class Board3D {
     const began = performance.now();
     const dt = this.last === 0 ? 0 : Math.min((time - this.last) / 1000, 0.1);
     this.last = time;
-    const k = 1 - Math.exp(-EASE * dt);
+    const k = this.still ? 1 : 1 - Math.exp(-EASE * dt);
     let moving = this.dirty || this.sunMoving || this.dragged !== null;
     let ringAt = false;
     const top = this.selected === null ? null : topKeyOf(this.selected, this.keys);
@@ -860,6 +898,7 @@ export class Board3D {
         p.trip = 0;
       } else {
         this.aimFlight(p);
+        if (this.still) p.trip = 0;
       }
       p.base.lerp(p.target, p === this.dragged ? Math.min(1, k * 1.6) : k);
       // A checker that travels flies in an arc (not the one under the finger).

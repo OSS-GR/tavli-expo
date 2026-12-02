@@ -24,6 +24,7 @@ jest.mock('three', () => {
     setPixelRatio() {}
     setSize() {}
     setClearColor() {}
+    compile() {}
     render() {}
     dispose() {}
   }
@@ -111,6 +112,23 @@ describe('the 3D dice at rest', () => {
     expect(made[1]!.slash).toBe(false);
   });
 
+  it('warms up four dice out of sight before the first throw (R10), then throws as before', () => {
+    const b = board();
+    const compile = jest.spyOn(
+      (b as unknown as { renderer: { compile: () => void } }).renderer,
+      'compile',
+    );
+    b.warmUp();
+    expect(compile).toHaveBeenCalledTimes(1);
+    expect(made).toHaveLength(4);
+    expect(made.filter((d) => d.group.visible)).toHaveLength(0);
+    b.rollDice([6, 2], null, true);
+    settle(b, 1);
+    // No new dice: the throw uses the warm ones.
+    expect(made).toHaveLength(4);
+    expect(made.filter((d) => d.group.visible)).toHaveLength(2);
+  });
+
   it('splits a double into four, each in its grid place', () => {
     const b = board();
     b.rollDice([5, 5], null, true);
@@ -155,5 +173,48 @@ describe('the 3D checkers', () => {
     );
     b.frame(1);
     expect(meshes().map((m) => m.count)).toEqual([15, 15]);
+  });
+});
+
+describe('Reduce Motion on the 3D board (parity R8)', () => {
+  const make = () =>
+    new Board3D(
+      gl as never,
+      theme3D('carved-walnut').model,
+      BOARD3D_GEO,
+      new THREE.Texture(),
+      '#000',
+      getTheme('carved-walnut').dice,
+    );
+  const view = { viewer: 'white' as const, direction: SAMPLE_DIRECTIONS.start };
+  /** Every checker's place. */
+  const places = (b: Board3D) =>
+    b.scene.children
+      .filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh)
+      .flatMap((m) =>
+        Array.from({ length: m.count }, (_, i) => {
+          const at = new THREE.Matrix4();
+          m.getMatrixAt(i, at);
+          return new THREE.Vector3().setFromMatrixPosition(at);
+        }),
+      );
+  const moved = (b: Board3D, frames: number) => {
+    b.setPicture(layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.start, view));
+    let t = settle(b, 1);
+    b.setPicture(layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.midgame, view));
+    for (let i = 0; i < frames; i += 1) b.frame((t += 16));
+    return places(b);
+  };
+  /** How many of `these` places have no checker of `those` within half a point. */
+  const misses = (these: THREE.Vector3[], those: THREE.Vector3[]) =>
+    these.filter((p) => !those.some((q) => q.distanceTo(p) < 0.5)).length;
+
+  it('puts the checkers in their new places in one frame, with no arc', () => {
+    const settled = moved(make(), 300);
+    const still = make();
+    still.setReduceMotion(true);
+    expect(misses(moved(still, 1), settled)).toBe(0);
+    // Without it, one frame is still on the way.
+    expect(misses(moved(make(), 1), settled)).toBeGreaterThan(0);
   });
 });

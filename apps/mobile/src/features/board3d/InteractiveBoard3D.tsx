@@ -96,6 +96,7 @@ export function InteractiveBoard3D({
   accessibilityLabel,
   testID,
   dice,
+  active = true,
 }: BoardRendererProps) {
   const [measured, setMeasured] = useState<{ size: Size; key: string } | null>(null);
   const onLayout = (e: LayoutChangeEvent) => {
@@ -304,6 +305,7 @@ export function InteractiveBoard3D({
         {...(diceShown ? { dice: diceShown } : {})}
         lowPower={false}
         touch={touch}
+        active={active}
         {...(marks3d ? { marks: marks3d } : {})}
         {...(testID ? { testID } : {})}
       />

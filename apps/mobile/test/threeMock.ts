@@ -15,6 +15,7 @@ class FakeRenderer {
   setPixelRatio() {}
   setSize() {}
   setClearColor() {}
+  compile() {}
   render() {}
   dispose() {}
 }

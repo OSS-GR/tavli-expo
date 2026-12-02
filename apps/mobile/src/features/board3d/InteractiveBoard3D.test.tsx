@@ -30,7 +30,7 @@ async function renderBoard(
 ) {
   const onMove = jest.fn(() => true);
   const onGeometry = jest.fn<void, [BoardGeometry]>();
-  await renderWithRoot(
+  const element = (more: typeof extra = {}) => (
     <InteractiveBoard3D
       theme={theme}
       board={currentBoard(flow)}
@@ -43,8 +43,10 @@ async function renderBoard(
       onMove={onMove}
       testID="board"
       {...extra}
-    />,
+      {...more}
+    />
   );
+  const { rerender } = await renderWithRoot(element());
   // The space, then the GL view's own fill, get their size.
   const layout = { nativeEvent: { layout: { x: 0, y: 0, ...SIZE } } };
   await act(async () => {
@@ -59,7 +61,7 @@ async function renderBoard(
       await Promise.resolve();
     });
   }
-  return { onMove, onGeometry };
+  return { onMove, onGeometry, rerender: (more: typeof extra) => rerender(element(more)) };
 }
 
 describe('<InteractiveBoard3D />', () => {
@@ -161,6 +163,45 @@ describe('<InteractiveBoard3D />', () => {
       touch('board-tap', [{ x: SIZE.width / 2, y: SIZE.height / 2 }]);
     });
     expect(onBoardTap).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives back its GL view while the screen is not on top, and builds it again (R3)', async () => {
+    const onMove = jest.fn(() => true);
+    const flow = rolled();
+    const onGeometry = jest.fn();
+    const { rerender } = await renderBoard(flow, { onMove, onGeometry });
+    expect(screen.getByTestId('gl-view')).toBeOnTheScreen();
+    await act(async () => {
+      await rerender({ onMove, onGeometry, active: false });
+    });
+    expect(screen.queryByTestId('gl-view')).toBeNull();
+    await act(async () => {
+      await rerender({ onMove, onGeometry, active: true });
+    });
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+    expect(screen.getByTestId('gl-view')).toBeOnTheScreen();
+    // The new scene takes taps again.
+    const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
+    const sources = buildSources(
+      geo,
+      currentBoard(flow),
+      PLAY_VIEW,
+      'white',
+      legalNextMoves(flow),
+      [],
+    );
+    const source = sources[0]!;
+    await act(async () => {
+      touch('board-tap', [centre(source.rect)]);
+    });
+    await act(async () => {
+      touch('board-tap', [centre(source.targets[0]!.rect)]);
+    });
+    expect(onMove).toHaveBeenCalledTimes(1);
   });
 
   it('ends each flight on time', async () => {
