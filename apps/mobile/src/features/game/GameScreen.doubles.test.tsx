@@ -40,6 +40,7 @@ import { nativeParent, nativePath } from '../../../test/nativeParent';
 import { renderWithRoot } from '../../../test/render';
 import { findAllNodes, type JsonNode } from '../../../test/tree';
 import { LANDSCAPE_SE, resetWindow, setWindow } from '../../../test/window';
+import { skiaOnly } from '../../../test/boardRenderer';
 
 const theme = getTheme('walnut-kafeneio');
 /** The space each layout gives the board on an iPhone SE (375 pt wide). */
@@ -122,33 +123,36 @@ afterEach(async () => {
 });
 
 describe('<GameScreen /> doubles (#177)', () => {
-  it('shows the two dice first, then four dice and "Doubles!" a beat after they land', async () => {
-    const store = newStore();
-    toRoll(store, 'white');
-    await show(store);
-    await act(async () => {
-      store.getState().dispatch({ type: 'roll', player: 'white', dice: [4, 4] });
-    });
-    // The two rolled dice, as for any roll.
-    expect(diceDrawn()).toBe(2);
-    expect(doublesHint()).toBeNull();
-    // The canvas says what the dice are worth from the start.
-    expect(screen.getByLabelText('Dice 4-4-4-4, 4 left to play')).toBeOnTheScreen();
+  skiaOnly('Q2')(
+    'shows the two dice first, then four dice and "Doubles!" a beat after they land',
+    async () => {
+      const store = newStore();
+      toRoll(store, 'white');
+      await show(store);
+      await act(async () => {
+        store.getState().dispatch({ type: 'roll', player: 'white', dice: [4, 4] });
+      });
+      // The two rolled dice, as for any roll.
+      expect(diceDrawn()).toBe(2);
+      expect(doublesHint()).toBeNull();
+      // The canvas says what the dice are worth from the start.
+      expect(screen.getByLabelText('Dice 4-4-4-4, 4 left to play')).toBeOnTheScreen();
 
-    await tick(DOUBLE_SPLIT_AT_MS - 1);
-    expect(diceDrawn()).toBe(2);
-    expect(doublesHint()).toBeNull();
-    await tick(1);
-    expect(diceDrawn()).toBe(4);
-    expect(doublesHint()).toBeOnTheScreen();
+      await tick(DOUBLE_SPLIT_AT_MS - 1);
+      expect(diceDrawn()).toBe(2);
+      expect(doublesHint()).toBeNull();
+      await tick(1);
+      expect(diceDrawn()).toBe(4);
+      expect(doublesHint()).toBeOnTheScreen();
 
-    // The label is short; the four dice stay.
-    await tick(DOUBLE_LABEL_MS - 1);
-    expect(doublesHint()).toBeOnTheScreen();
-    await tick(1);
-    expect(doublesHint()).toBeNull();
-    expect(diceDrawn()).toBe(4);
-  });
+      // The label is short; the four dice stay.
+      await tick(DOUBLE_LABEL_MS - 1);
+      expect(doublesHint()).toBeOnTheScreen();
+      await tick(1);
+      expect(doublesHint()).toBeNull();
+      expect(diceDrawn()).toBe(4);
+    },
+  );
 
   it('screen readers hear "You rolled double 4: four moves of 4" once', async () => {
     const store = newStore();
@@ -172,64 +176,70 @@ describe('<GameScreen /> doubles (#177)', () => {
     expect(said.filter((t) => /double/i.test(t))).toHaveLength(1);
   });
 
-  it('keeps one dice canvas in the same native view through the split (#173)', async () => {
-    const store = newStore();
-    toRoll(store, 'white');
-    await show(store);
-    await act(async () => {
-      store.getState().dispatch({ type: 'roll', player: 'white', dice: [5, 5] });
-    });
-    const canvas = screen.getByTestId('dice-row');
-    const parent = nativeParent(canvas);
-    expect(parent?.props.collapsable).toBe(false);
-    await tick(DOUBLE_SPLIT_AT_MS);
-    expect(diceDrawn()).toBe(4);
-    const after = screen.getByTestId('dice-row');
-    expect(after === canvas).toBe(true);
-    expect(nativeParent(after) === parent).toBe(true);
-  });
-
-  it('used dice grey out one by one, and a quick move shows the four dice at once', async () => {
-    const store = newStore();
-    toRoll(store, 'white');
-    await show(store);
-    await act(async () => {
-      store.getState().dispatch({ type: 'roll', player: 'white', dice: [3, 3] });
-    });
-    expect(diceDrawn()).toBe(2);
-    const play = async () => {
-      const move = legalNextMoves(store.getState().flow.game)[0]!.moves[0]!;
+  skiaOnly('Q2')(
+    'keeps one dice canvas in the same native view through the split (#173)',
+    async () => {
+      const store = newStore();
+      toRoll(store, 'white');
+      await show(store);
       await act(async () => {
-        store.getState().dispatch({ type: 'move', player: 'white', move });
+        store.getState().dispatch({ type: 'roll', player: 'white', dice: [5, 5] });
       });
-    };
-    // A move before the split: the used die is one of four.
-    await play();
-    expect(diceDrawn()).toBe(4);
-    expect(screen.getByLabelText('Dice 3-3-3-3, 3 left to play')).toBeOnTheScreen();
-    // An undo does not take the four dice back to two.
-    await act(async () => {
-      store.getState().dispatch({ type: 'undo', player: 'white' });
-    });
-    expect(screen.getByLabelText('Dice 3-3-3-3, 4 left to play')).toBeOnTheScreen();
-    expect(diceDrawn()).toBe(4);
-    await play();
-    expect(diceOpacity()).toEqual([USED_OPACITY, 1, 1, 1]);
-    await play();
-    expect(screen.getByLabelText('Dice 3-3-3-3, 2 left to play')).toBeOnTheScreen();
-    expect(diceOpacity()).toEqual([USED_OPACITY, USED_OPACITY, 1, 1]);
-    await play();
-    expect(diceOpacity()).toEqual([USED_OPACITY, USED_OPACITY, USED_OPACITY, 1]);
-    await play();
-    expect(diceOpacity()).toEqual([USED_OPACITY, USED_OPACITY, USED_OPACITY, USED_OPACITY]);
-    expect(screen.getByLabelText('Dice 3-3-3-3, 0 left to play')).toBeOnTheScreen();
-    // "All dice used" wins over "Doubles!": one note at a time.
-    await tick(DOUBLE_SPLIT_AT_MS);
-    expect(screen.getByTestId('confirm-hint')).toBeOnTheScreen();
-    expect(doublesHint()).toBeNull();
-  });
+      const canvas = screen.getByTestId('dice-row');
+      const parent = nativeParent(canvas);
+      expect(parent?.props.collapsable).toBe(false);
+      await tick(DOUBLE_SPLIT_AT_MS);
+      expect(diceDrawn()).toBe(4);
+      const after = screen.getByTestId('dice-row');
+      expect(after === canvas).toBe(true);
+      expect(nativeParent(after) === parent).toBe(true);
+    },
+  );
 
-  it('a move before the split shows no late "Doubles!" label', async () => {
+  skiaOnly('Q2')(
+    'used dice grey out one by one, and a quick move shows the four dice at once',
+    async () => {
+      const store = newStore();
+      toRoll(store, 'white');
+      await show(store);
+      await act(async () => {
+        store.getState().dispatch({ type: 'roll', player: 'white', dice: [3, 3] });
+      });
+      expect(diceDrawn()).toBe(2);
+      const play = async () => {
+        const move = legalNextMoves(store.getState().flow.game)[0]!.moves[0]!;
+        await act(async () => {
+          store.getState().dispatch({ type: 'move', player: 'white', move });
+        });
+      };
+      // A move before the split: the used die is one of four.
+      await play();
+      expect(diceDrawn()).toBe(4);
+      expect(screen.getByLabelText('Dice 3-3-3-3, 3 left to play')).toBeOnTheScreen();
+      // An undo does not take the four dice back to two.
+      await act(async () => {
+        store.getState().dispatch({ type: 'undo', player: 'white' });
+      });
+      expect(screen.getByLabelText('Dice 3-3-3-3, 4 left to play')).toBeOnTheScreen();
+      expect(diceDrawn()).toBe(4);
+      await play();
+      expect(diceOpacity()).toEqual([USED_OPACITY, 1, 1, 1]);
+      await play();
+      expect(screen.getByLabelText('Dice 3-3-3-3, 2 left to play')).toBeOnTheScreen();
+      expect(diceOpacity()).toEqual([USED_OPACITY, USED_OPACITY, 1, 1]);
+      await play();
+      expect(diceOpacity()).toEqual([USED_OPACITY, USED_OPACITY, USED_OPACITY, 1]);
+      await play();
+      expect(diceOpacity()).toEqual([USED_OPACITY, USED_OPACITY, USED_OPACITY, USED_OPACITY]);
+      expect(screen.getByLabelText('Dice 3-3-3-3, 0 left to play')).toBeOnTheScreen();
+      // "All dice used" wins over "Doubles!": one note at a time.
+      await tick(DOUBLE_SPLIT_AT_MS);
+      expect(screen.getByTestId('confirm-hint')).toBeOnTheScreen();
+      expect(doublesHint()).toBeNull();
+    },
+  );
+
+  skiaOnly('Q2')('a move before the split shows no late "Doubles!" label', async () => {
     const store = newStore();
     toRoll(store, 'white');
     await show(store);
@@ -251,7 +261,7 @@ describe('<GameScreen /> doubles (#177)', () => {
     expect(diceDrawn()).toBe(4);
   });
 
-  it('a roll that is not a double shows its two dice and no label', async () => {
+  skiaOnly('Q2')('a roll that is not a double shows its two dice and no label', async () => {
     const store = newStore();
     toRoll(store, 'white');
     await show(store);
@@ -264,85 +274,91 @@ describe('<GameScreen /> doubles (#177)', () => {
     expect(doublesHint()).toBeNull();
   });
 
-  it('the bot’s double splits too, and its first move waits for the four dice', async () => {
-    const store = newStore(fours);
-    toRoll(store, 'black');
-    const seats: PerPlayer<Seat> = {
-      white: { name: 'You', label: 'You', turnLabel: 'Your turn', you: true },
-      black: { name: 'Bot', label: 'Bot · Easy', turnLabel: 'Playing', you: false },
-    };
-    const bot: BotSeat = {
-      player: 'black',
-      difficulty: 'easy',
-      runner: new InlineBotRunner(createBot()),
-      rng: createSeededRng(1),
-      timing: { thinkMs: () => 0 },
-    };
-    await show(store, { seats, bot });
-    const { beforeRollMs, afterRollMs, doubleMs } = BOT_TIMING;
-    await tick(beforeRollMs);
-    expect(store.getState().flow.game.state.dice).toEqual([4, 4]);
-    expect(diceDrawn()).toBe(2);
-    expect(announce).toHaveBeenCalledWith('Bot rolled double 4: four moves of 4.');
+  skiaOnly('Q2')(
+    'the bot’s double splits too, and its first move waits for the four dice',
+    async () => {
+      const store = newStore(fours);
+      toRoll(store, 'black');
+      const seats: PerPlayer<Seat> = {
+        white: { name: 'You', label: 'You', turnLabel: 'Your turn', you: true },
+        black: { name: 'Bot', label: 'Bot · Easy', turnLabel: 'Playing', you: false },
+      };
+      const bot: BotSeat = {
+        player: 'black',
+        difficulty: 'easy',
+        runner: new InlineBotRunner(createBot()),
+        rng: createSeededRng(1),
+        timing: { thinkMs: () => 0 },
+      };
+      await show(store, { seats, bot });
+      const { beforeRollMs, afterRollMs, doubleMs } = BOT_TIMING;
+      await tick(beforeRollMs);
+      expect(store.getState().flow.game.state.dice).toEqual([4, 4]);
+      expect(diceDrawn()).toBe(2);
+      expect(announce).toHaveBeenCalledWith('Bot rolled double 4: four moves of 4.');
 
-    await tick(DOUBLE_SPLIT_AT_MS);
-    expect(diceDrawn()).toBe(4);
-    expect(doublesHint()).toBeOnTheScreen();
-    expect(store.getState().flow.game.played).toHaveLength(0);
-
-    // The first move comes after the four dice show and a pause.
-    await tick(afterRollMs + doubleMs - DOUBLE_SPLIT_AT_MS - 1);
-    expect(store.getState().flow.game.played).toHaveLength(0);
-    await tick(1);
-    expect(store.getState().flow.game.played).toHaveLength(1);
-    expect(screen.getByLabelText('Dice 4-4-4-4, 3 left to play')).toBeOnTheScreen();
-  });
-
-  it('a double chosen after a 1-2 (Acey-Deucey) shows four dice at rest at once, no label', async () => {
-    const rules = resolveRules('asodio.aceyDeuceyGreek');
-    const store = createGameStore({
-      players: { white: 'Ann', black: 'Bob' },
-      targetPoints: 1,
-      rules,
-      rng: createSeededRng(5),
-    });
-    const { flow } = store.getState();
-    const state = asodio.initialState({ startingPlayer: 'white', rules });
-    store.setState({ flow: { ...flow, game: createGameFlow({ state, starter: 'white' }) } });
-    await show(store);
-    const { dispatch } = store.getState();
-    await act(async () => {
-      dispatch({ type: 'roll', player: 'white', dice: [1, 2] });
-    });
-    await act(async () => {
-      for (let next = legalNextMoves(store.getState().flow.game)[0]; next;) {
-        dispatch({ type: 'move', player: 'white', move: next.moves[0]! });
-        next = legalNextMoves(store.getState().flow.game)[0];
-      }
-      dispatch({ type: 'confirm', player: 'white' });
-    });
-    expect(store.getState().flow.game.phase).toBe('awaiting-answer');
-    await tick(DOUBLE_SPLIT_AT_MS + DOUBLE_LABEL_MS);
-    await act(async () => {
-      dispatch({ type: 'answer', player: 'white', choice: '4' });
-    });
-    expect(store.getState().flow.game.state.dice).toEqual([4, 4]);
-    // No roll: the four dice show at once, not a pair first.
-    expect(diceDrawn()).toBe(4);
-    expect(diceOpacity()).toEqual([1, 1, 1, 1]);
-    expect(screen.getByLabelText('Dice 4-4-4-4, 4 left to play')).toBeOnTheScreen();
-    const canvas = screen.getByTestId('dice-row');
-    const parent = nativeParent(canvas);
-    expect(parent?.props.collapsable).toBe(false);
-    // No split and no late "Doubles!" label.
-    for (let ms = 0; ms <= DOUBLE_SPLIT_AT_MS + DOUBLE_LABEL_MS; ms += 100) {
-      expect(screen.queryByTestId('doubles-hint')).toBeNull();
+      await tick(DOUBLE_SPLIT_AT_MS);
       expect(diceDrawn()).toBe(4);
-      await tick(100);
-    }
-    expect(screen.getByTestId('dice-row') === canvas).toBe(true);
-    expect(nativeParent(screen.getByTestId('dice-row')) === parent).toBe(true);
-  });
+      expect(doublesHint()).toBeOnTheScreen();
+      expect(store.getState().flow.game.played).toHaveLength(0);
+
+      // The first move comes after the four dice show and a pause.
+      await tick(afterRollMs + doubleMs - DOUBLE_SPLIT_AT_MS - 1);
+      expect(store.getState().flow.game.played).toHaveLength(0);
+      await tick(1);
+      expect(store.getState().flow.game.played).toHaveLength(1);
+      expect(screen.getByLabelText('Dice 4-4-4-4, 3 left to play')).toBeOnTheScreen();
+    },
+  );
+
+  skiaOnly('Q2')(
+    'a double chosen after a 1-2 (Acey-Deucey) shows four dice at rest at once, no label',
+    async () => {
+      const rules = resolveRules('asodio.aceyDeuceyGreek');
+      const store = createGameStore({
+        players: { white: 'Ann', black: 'Bob' },
+        targetPoints: 1,
+        rules,
+        rng: createSeededRng(5),
+      });
+      const { flow } = store.getState();
+      const state = asodio.initialState({ startingPlayer: 'white', rules });
+      store.setState({ flow: { ...flow, game: createGameFlow({ state, starter: 'white' }) } });
+      await show(store);
+      const { dispatch } = store.getState();
+      await act(async () => {
+        dispatch({ type: 'roll', player: 'white', dice: [1, 2] });
+      });
+      await act(async () => {
+        for (let next = legalNextMoves(store.getState().flow.game)[0]; next;) {
+          dispatch({ type: 'move', player: 'white', move: next.moves[0]! });
+          next = legalNextMoves(store.getState().flow.game)[0];
+        }
+        dispatch({ type: 'confirm', player: 'white' });
+      });
+      expect(store.getState().flow.game.phase).toBe('awaiting-answer');
+      await tick(DOUBLE_SPLIT_AT_MS + DOUBLE_LABEL_MS);
+      await act(async () => {
+        dispatch({ type: 'answer', player: 'white', choice: '4' });
+      });
+      expect(store.getState().flow.game.state.dice).toEqual([4, 4]);
+      // No roll: the four dice show at once, not a pair first.
+      expect(diceDrawn()).toBe(4);
+      expect(diceOpacity()).toEqual([1, 1, 1, 1]);
+      expect(screen.getByLabelText('Dice 4-4-4-4, 4 left to play')).toBeOnTheScreen();
+      const canvas = screen.getByTestId('dice-row');
+      const parent = nativeParent(canvas);
+      expect(parent?.props.collapsable).toBe(false);
+      // No split and no late "Doubles!" label.
+      for (let ms = 0; ms <= DOUBLE_SPLIT_AT_MS + DOUBLE_LABEL_MS; ms += 100) {
+        expect(screen.queryByTestId('doubles-hint')).toBeNull();
+        expect(diceDrawn()).toBe(4);
+        await tick(100);
+      }
+      expect(screen.getByTestId('dice-row') === canvas).toBe(true);
+      expect(nativeParent(screen.getByTestId('dice-row')) === parent).toBe(true);
+    },
+  );
 
   // Greek names each double by its value (the owner's words), in the label
   // and in what screen readers hear.
@@ -414,7 +430,7 @@ describe('<GameScreen /> doubles (#177)', () => {
       await resetWindow();
     });
 
-    it('splits on the board: the box does not move, the canvas stays', async () => {
+    skiaOnly('P2')('splits on the board: the box does not move, the canvas stays', async () => {
       const store = newStore();
       toRoll(store, 'white');
       await show(store, {}, LANDSCAPE_SPACE);

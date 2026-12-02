@@ -12,6 +12,7 @@
     "ios": "expo start --ios",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tools",
     "test": "jest",
+    "test:board3d": "TEST_BOARD_RENDERER=3d jest src/features/game",
     "screenshots": "vitest run --config tools/screenshots/vitest.config.mts",
     "build:icons": "node assets/icon/tools/build-icons.mjs"
   },

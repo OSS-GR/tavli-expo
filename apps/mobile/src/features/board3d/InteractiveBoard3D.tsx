@@ -23,10 +23,13 @@
  * place; each flight still ends on time, so the game goes on as on Skia).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, type LayoutChangeEvent } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 
 import type { BoardRendererProps } from '@/features/board/boardRenderer';
+import { boardDiceBox } from '@/features/board/boardDice';
+import { diceLabel } from '@/features/board/diceLabel';
 import { InteractiveBoard } from '@/features/board/InteractiveBoard';
 import { boardLayout, type Size } from '@/features/board/boardTheme';
 import { flightMs } from '@/features/board/flights';
@@ -129,6 +132,7 @@ function Board3DPlay({
   active = true,
   onFailed,
 }: BoardRendererProps & { onFailed: (error: unknown) => void }) {
+  const { t } = useTranslation();
   const [measured, setMeasured] = useState<{ size: Size; key: string } | null>(null);
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -273,18 +277,28 @@ function Board3DPlay({
     return () => timers.forEach(clearTimeout);
   }, []);
 
-  // The throw: the screen's touch, in model points, on the model's throw field.
-  const throwKeys = useRef({ key: null as string | null, n: 0 });
+  // The dice. A throw plays in the scene from the screen's touch (in model
+  // points, on the model's throw field). Dice that no throw gave (Reduce
+  // Motion, the opening dice, a chosen double) show at rest. `rolledFor`
+  // is the roll key the scene shows, so the dice of a throw are not shown
+  // again when the screen re-keys the same roll after it.
+  const throwKeys = useRef({ rolledFor: null as string | null, n: 0 });
   const [roll, setRoll] = useState<{
     key: number;
     values: readonly [number, number];
     start: ThrowStart | null;
+    still?: boolean;
   } | null>(null);
   const throwing = dice?.throwing ?? null;
   const shown = useMemo(() => dice?.dice ?? [], [dice?.dice]);
+  const rollKey = dice?.rollKey ?? null;
+  const firstTwo = shown.length >= 2 ? ([shown[0]!.value, shown[1]!.value] as const) : null;
   useEffect(() => {
-    if (throwing && throwing.key !== throwKeys.current.key) {
-      throwKeys.current = { key: throwing.key, n: throwKeys.current.n + 1 };
+    const keys = throwKeys.current;
+    if (throwing) {
+      if (throwing.key === keys.rolledFor) return;
+      keys.rolledFor = throwing.key;
+      keys.n += 1;
       const box = boardThrowBox(modelGeo);
       const start = throwStart(
         throwing.swipe ? swipeToModel(geo ?? modelGeo, modelGeo, throwing.swipe) : null,
@@ -295,15 +309,24 @@ function Board3DPlay({
         throwing.wall ?? 'bottom',
         THROW_TUNING,
       );
-      setRoll({ key: throwKeys.current.n, values: throwing.values, start });
-    } else if (shown.length === 0) {
+      setRoll({ key: keys.n, values: throwing.values, start });
+    } else if (firstTwo === null) {
+      keys.rolledFor = null;
       setRoll(null);
+    } else if (rollKey !== null && rollKey !== keys.rolledFor) {
+      keys.rolledFor = rollKey;
+      keys.n += 1;
+      setRoll({ key: keys.n, values: firstTwo, start: null, still: true });
     }
-  }, [throwing, shown.length, geo, modelGeo]);
+    // `firstTwo` is new each render; its values are in the deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [throwing, rollKey, firstTwo?.[0], firstTwo?.[1], geo, modelGeo]);
   const onRolled = (key: number) => {
     if (key !== throwKeys.current.n) return;
     throwing?.onDone();
-    dice?.onLanded?.();
+    // A throw played its own knocks; dice shown at rest land with one, as
+    // the Skia dice row's roll-in does.
+    if (roll?.still === true) dice?.onLanded?.();
   };
 
   const frame = geo && fresh ? { x: geo.x, y: geo.y, width: geo.width, height: geo.height } : null;
@@ -312,35 +335,59 @@ function Board3DPlay({
     [shown, dice?.split],
   );
 
+  // The dice are in the scene; screen readers read them from a box over
+  // the dice area, as they read the Skia dice row (same words, `diceLabel`).
+  const diceBox = geo && fresh && shown.length > 0 ? boardDiceBox(geo, shown.length) : null;
+
   return (
-    <View
-      style={styles.space}
-      onLayout={onLayout}
-      {...(accessibilityLabel
-        ? { accessible: true, accessibilityLabel, accessibilityRole: 'image' as const }
-        : {})}>
-      <Board3DView
-        theme={theme}
-        board={board}
-        view={view}
-        camera="top"
-        sun={SUN}
-        sunPlaying={false}
-        roll={roll}
-        onThrowAsked={() => {}}
-        onSwipe={(swipe) => {
-          if (forward.length === 0) onBoardSwipe?.(swipe);
-        }}
-        frame={frame}
-        onRolled={onRolled}
-        {...(diceShown ? { dice: diceShown } : {})}
-        lowPower={false}
-        touch={touch}
-        active={active}
-        onFailed={onFailed}
-        {...(marks3d ? { marks: marks3d } : {})}
-        {...(testID ? { testID } : {})}
-      />
+    <View style={styles.space} collapsable={false}>
+      <View
+        style={styles.fill}
+        collapsable={false}
+        {...(accessibilityLabel
+          ? { accessible: true, accessibilityLabel, accessibilityRole: 'image' as const }
+          : {})}>
+        <Board3DView
+          theme={theme}
+          board={board}
+          view={view}
+          camera="top"
+          sun={SUN}
+          sunPlaying={false}
+          roll={roll}
+          onThrowAsked={() => {}}
+          onSwipe={(swipe) => {
+            if (forward.length === 0) onBoardSwipe?.(swipe);
+          }}
+          frame={frame}
+          onRolled={onRolled}
+          rollSound={false}
+          {...(diceShown ? { dice: diceShown } : {})}
+          lowPower={false}
+          touch={touch}
+          active={active}
+          onFailed={onFailed}
+          onViewLayout={onLayout}
+          {...(marks3d ? { marks: marks3d } : {})}
+          {...(testID ? { testID } : {})}
+        />
+      </View>
+      {diceBox ? (
+        <View
+          testID={testID ? `${testID}-dice` : undefined}
+          pointerEvents="none"
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={diceLabel(t, shown, dice?.lostReason)}
+          style={{
+            position: 'absolute',
+            left: diceBox.left,
+            top: diceBox.top,
+            width: diceBox.width,
+            height: diceBox.height,
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -349,5 +396,8 @@ const styles = StyleSheet.create({
   space: {
     flex: 1,
     alignSelf: 'stretch',
+  },
+  fill: {
+    flex: 1,
   },
 });

@@ -74,7 +74,18 @@ export interface Board3DViewProps {
    * A dice throw: a new `key` throws again. `start` is the swipe or tap
    * that asked for it, `null` the Roll button. `null` clears the dice.
    */
-  roll: { key: number; values: readonly [number, number]; start: ThrowStart | null } | null;
+  roll: {
+    key: number;
+    values: readonly [number, number];
+    start: ThrowStart | null;
+    /** The dice show at rest, with no throw (dice that no throw gave). */
+    still?: boolean;
+  } | null;
+  /**
+   * The throw plays its own `diceRoll` sound (default). The game plays it
+   * from its store events instead (parity R9); the knocks stay here.
+   */
+  rollSound?: boolean;
   /** A swipe or a tap on the board asks for a throw (the screen rolls the values). */
   onThrowAsked: (start: ThrowStart) => void;
   /**
@@ -124,6 +135,8 @@ export interface Board3DViewProps {
    * drawing; the caller shows the Skia board and reports it.
    */
   onFailed?: (error: unknown) => void;
+  /** The view's own layout (its `testID` view), for a caller that measures with it. */
+  onViewLayout?: (e: LayoutChangeEvent) => void;
   testID?: string;
 }
 
@@ -192,7 +205,9 @@ export function Board3DView({
   touch,
   marks,
   active = true,
+  rollSound = true,
   onFailed,
+  onViewLayout,
   testID,
 }: Board3DViewProps) {
   const { model, colorMap } = theme3D(theme.id);
@@ -256,8 +271,9 @@ export function Board3DView({
     return () => clearInterval(id);
   }, [sunPlaying, onSunMoved]);
   const throwNow = (b: Board3D, r: NonNullable<typeof roll>) => {
-    const { cues, durationMs } = b.rollDice(r.values, r.start, reduceMotion);
-    if (!reduceMotion) feedback.event('diceRoll');
+    const still = reduceMotion || r.still === true;
+    const { cues, durationMs } = b.rollDice(r.values, r.start, still);
+    if (!still && rollSound) feedback.event('diceRoll');
     const timers = cues.map((ms) => setTimeout(() => feedback.event('diceLand'), ms));
     timers.push(setTimeout(() => onRolled?.(r.key), durationMs));
     return () => timers.forEach(clearTimeout);
@@ -372,7 +388,7 @@ export function Board3DView({
     b.setReduceMotion(reduceMotion);
     b.resetStats(statsOn.current);
     // A throw asked for before the scene was ready shows at rest.
-    if (latestRoll.current) b.rollDice(latestRoll.current.values, null, true);
+    if (latestRoll.current) throwNow(b, { ...latestRoll.current, start: null, still: true });
     if (latestDice.current) b.setDice(latestDice.current.views, latestDice.current.split);
     engine.current?.dispose();
     engine.current = b;
@@ -392,6 +408,7 @@ export function Board3DView({
   };
 
   const onLayout = (e: LayoutChangeEvent) => {
+    onViewLayout?.(e);
     const { width, height } = e.nativeEvent.layout;
     viewSize.current = { width, height };
     engine.current?.resize(width, height, KEEPS_CONTEXT ? PixelRatio.get() : undefined);

@@ -21,6 +21,8 @@ import { resetTourForTest } from '../src/features/tour/tourStore';
 import { resetUpdateCheckForTest } from '../src/features/update/updateCheck';
 import { markWhatsNewSeenForTest } from '../src/features/whats-new/seen';
 
+import { settingsStore } from '../src/features/settings/store';
+
 import { resetOnlineFake } from './onlineFake';
 import { Orientation, setOrientation } from './screenOrientationMock';
 
@@ -71,3 +73,12 @@ beforeEach(() => {
   // ask card. A test of it calls `resetSupportAskForTest('new')`.
   resetSupportAskForTest('never');
 });
+
+// The 3D board run (ADR-0012, parity E2): `TEST_BOARD_RENDERER=3d` runs the
+// screen suites with the 3D board picked (`pnpm --filter @tavli/mobile
+// test:board3d`). The default run keeps the Skia board.
+if (process.env.TEST_BOARD_RENDERER === '3d') {
+  beforeEach(() => {
+    settingsStore.setState({ boardRenderer: '3d' });
+  });
+}

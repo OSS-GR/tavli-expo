@@ -39,6 +39,7 @@ import { touch } from '../../../test/gestureHandlerMock';
 import { nativePath } from '../../../test/nativeParent';
 import { renderWithRoot } from '../../../test/render';
 import { DUO_OPEN, LANDSCAPE_SE, PORTRAIT_SE, resetWindow, setWindow } from '../../../test/window';
+import { skiaOnly } from '../../../test/boardRenderer';
 
 const theme = getTheme('walnut-kafeneio');
 /** The board's space in landscape on an iPhone SE: between the two rails (and their 2 pt gaps). */
@@ -179,21 +180,24 @@ describe('<GameScreen /> in landscape (#185)', () => {
     },
   );
 
-  it('shows Roll in the right column, and the bottom player strip with the turn', async () => {
-    const store = await whiteToMove61();
-    await tapMove(landscapeGeo(), 8, 3, 7);
-    await tapMove(landscapeGeo(), 13, 5, 7);
-    await press('confirm-button');
-    expect(store.getState().flow.game.phase).toBe('awaiting-roll');
-    expect(within(screen.getByTestId('game-right')).getByTestId('roll-button')).toBeOnTheScreen();
-    expect(screen.queryByTestId('undo-button')).toBeNull();
-    // Each strip keeps all its parts, one per line. The board flipped: Bob's turn, at the bottom.
-    expect(screen.getByTestId('strip-bottom')).toBeSelected();
-    expect(screen.getByTestId('strip-bottom').props.accessibilityLabel).toMatch(
-      /^Bob, .*Your turn$/,
-    );
-    expect(screen.getByTestId('strip-top')).not.toBeSelected();
-  });
+  skiaOnly('P2')(
+    'shows Roll in the right column, and the bottom player strip with the turn',
+    async () => {
+      const store = await whiteToMove61();
+      await tapMove(landscapeGeo(), 8, 3, 7);
+      await tapMove(landscapeGeo(), 13, 5, 7);
+      await press('confirm-button');
+      expect(store.getState().flow.game.phase).toBe('awaiting-roll');
+      expect(within(screen.getByTestId('game-right')).getByTestId('roll-button')).toBeOnTheScreen();
+      expect(screen.queryByTestId('undo-button')).toBeNull();
+      // Each strip keeps all its parts, one per line. The board flipped: Bob's turn, at the bottom.
+      expect(screen.getByTestId('strip-bottom')).toBeSelected();
+      expect(screen.getByTestId('strip-bottom').props.accessibilityLabel).toMatch(
+        /^Bob, .*Your turn$/,
+      );
+      expect(screen.getByTestId('strip-top')).not.toBeSelected();
+    },
+  );
 
   it.each([
     ['portes', 'flip', 'right', 3],
@@ -213,7 +217,7 @@ describe('<GameScreen /> in landscape (#185)', () => {
     120_000,
   );
 
-  it.each([1, 2])(
+  skiaOnly('P2').each([1, 2])(
     'lays out the rails: seats and score left, Undo and Confirm right (font scale %s)',
     async (fontScale) => {
       await setWindow({ ...LANDSCAPE_SE, fontScale });
@@ -276,7 +280,7 @@ describe('<GameScreen /> in landscape (#185)', () => {
     },
   );
 
-  it('puts the dice on the board, in its dice area, as in portrait', async () => {
+  skiaOnly('P2')('puts the dice on the board, in its dice area, as in portrait', async () => {
     const store = await whiteToMove61();
     const box = screen.getByTestId('board-dice');
     const want = boardDiceBox(landscapeGeo(), 2);
@@ -302,7 +306,7 @@ describe('<GameScreen /> turning the phone mid-turn (#185)', () => {
     await setWindow(PORTRAIT_SE);
   });
 
-  it('keeps the game, the picked-up checker and the dice', async () => {
+  skiaOnly('P2')('keeps the game, the picked-up checker and the dice', async () => {
     const store = await whiteToMove61(TALL_SPACE);
     expect(screen.queryByTestId('game-left')).toBeNull();
     // 13/7 is played, and the checker on 8 is picked up (tap), in portrait.
@@ -338,40 +342,43 @@ describe('<GameScreen /> turning the phone mid-turn (#185)', () => {
     expect(played(store)).toEqual(['13/7']);
   });
 
-  it('hides the dice until the board has its new place, then puts them there (#185)', async () => {
-    await whiteToMove61(TALL_SPACE);
-    const dice = screen.getByTestId('dice-row');
-    const styleOf = () => StyleSheet.flatten(screen.getByTestId('board-dice').props.style);
-    expect(styleOf()).toMatchObject(boardDiceBoxAt(tallGeo()));
-    expect(styleOf().opacity).toBeUndefined();
+  skiaOnly('P2')(
+    'hides the dice until the board has its new place, then puts them there (#185)',
+    async () => {
+      await whiteToMove61(TALL_SPACE);
+      const dice = screen.getByTestId('dice-row');
+      const styleOf = () => StyleSheet.flatten(screen.getByTestId('board-dice').props.style);
+      expect(styleOf()).toMatchObject(boardDiceBoxAt(tallGeo()));
+      expect(styleOf().opacity).toBeUndefined();
 
-    // The phone turns. The board has not measured its new space yet: the
-    // dice stay mounted (no new roll) but hide, at no new place.
-    await setWindow(LANDSCAPE_SE);
-    expect(screen.getByTestId('dice-row')).toBe(dice);
-    expect(styleOf().opacity).toBe(0);
-    // The first render after the board's layout puts them on the landscape board.
-    await layoutBoard(LANDSCAPE_SPACE);
-    expect(styleOf()).toMatchObject(boardDiceBoxAt(landscapeGeo()));
-    expect(styleOf().opacity).toBeUndefined();
-    expect(screen.getByTestId('dice-row')).toBe(dice);
+      // The phone turns. The board has not measured its new space yet: the
+      // dice stay mounted (no new roll) but hide, at no new place.
+      await setWindow(LANDSCAPE_SE);
+      expect(screen.getByTestId('dice-row')).toBe(dice);
+      expect(styleOf().opacity).toBe(0);
+      // The first render after the board's layout puts them on the landscape board.
+      await layoutBoard(LANDSCAPE_SPACE);
+      expect(styleOf()).toMatchObject(boardDiceBoxAt(landscapeGeo()));
+      expect(styleOf().opacity).toBeUndefined();
+      expect(screen.getByTestId('dice-row')).toBe(dice);
 
-    // A window that changes size in landscape (split screen): hidden again until measured.
-    const narrow = { width: LANDSCAPE_SPACE.width - 40, height: LANDSCAPE_SPACE.height - 20 };
-    await setWindow({ width: LANDSCAPE_SE.width - 40, height: LANDSCAPE_SE.height - 20 });
-    expect(styleOf().opacity).toBe(0);
-    await layoutBoard(narrow);
-    const geo = fitBoardWithShadow(boardLayout(theme, 'wide'), narrow);
-    expect(styleOf()).toMatchObject(boardDiceBoxAt(geo));
-    expect(styleOf().opacity).toBeUndefined();
+      // A window that changes size in landscape (split screen): hidden again until measured.
+      const narrow = { width: LANDSCAPE_SPACE.width - 40, height: LANDSCAPE_SPACE.height - 20 };
+      await setWindow({ width: LANDSCAPE_SE.width - 40, height: LANDSCAPE_SE.height - 20 });
+      expect(styleOf().opacity).toBe(0);
+      await layoutBoard(narrow);
+      const geo = fitBoardWithShadow(boardLayout(theme, 'wide'), narrow);
+      expect(styleOf()).toMatchObject(boardDiceBoxAt(geo));
+      expect(styleOf().opacity).toBeUndefined();
 
-    // Back upright: on the tall board again, in its dice area.
-    await setWindow(PORTRAIT_SE);
-    expect(styleOf().opacity).toBe(0);
-    await layoutBoard(TALL_SPACE);
-    expect(styleOf()).toMatchObject(boardDiceBoxAt(tallGeo()));
-    expect(screen.getByTestId('dice-row')).toBe(dice);
-  });
+      // Back upright: on the tall board again, in its dice area.
+      await setWindow(PORTRAIT_SE);
+      expect(styleOf().opacity).toBe(0);
+      await layoutBoard(TALL_SPACE);
+      expect(styleOf()).toMatchObject(boardDiceBoxAt(tallGeo()));
+      expect(screen.getByTestId('dice-row')).toBe(dice);
+    },
+  );
 
   it('keeps the classic layout setting for portrait', async () => {
     await setSettings({ boardLayout: 'classic' });

@@ -164,7 +164,9 @@ import {
   type Flight,
 } from '@/features/board/flights';
 import { boxRatioWithShadow, type BoardGeometry } from '@/features/board/geometry';
-import { InteractiveBoard } from '@/features/board/InteractiveBoard';
+import { InteractiveBoard, type InteractiveBoardProps } from '@/features/board/InteractiveBoard';
+import { useBoardRenderer } from '@/features/board/useBoardRenderer';
+import { GameBoard3D } from '@/features/board3d/gameBoard3D';
 import { sideMargins, useIslandSide, type IslandSide } from '@/features/board/islandSide';
 import { boardModeOf, useScreenLayout } from '@/features/board/screenLayout';
 import { useDoubleReveal } from '@/features/board/useDoubleReveal';
@@ -2297,6 +2299,40 @@ export function GameScreen({
     </Pressable>
   ) : null;
 
+  // The board renderer (ADR-0012): the dev setting picks the 3D board; a 3D
+  // board that failed draws as Skia, and the screen shows the Skia dice too.
+  const rendererChoice = useBoardRenderer();
+  const [board3DFailed, setBoard3DFailed] = useState(false);
+  const Board3D = rendererChoice === '3d' && !board3DFailed ? GameBoard3D : null;
+
+  const boardProps: InteractiveBoardProps = {
+    testID: 'game-board',
+    accessibilityLabel: boardLabel,
+    theme,
+    layout: boardModeOf(layout),
+    spaceKey,
+    board: view.board,
+    view: boardView,
+    mover: view.toMove,
+    legal: blocked || othersTurn ? [] : view.legal,
+    // Online the log holds only your moves: the view's version names the rest.
+    positionKey:
+      online === undefined ? String(flow.log.length) : `${online.version}:${flow.log.length}`,
+    flights,
+    onFlightDone,
+    onMove,
+    paths: blocked || othersTurn ? [] : paths,
+    onSteps,
+    ...(takeBackNow.length > 0 ? { takeBack: { moves: takeBackNow, onTakeBack } } : {}),
+    onGeometry,
+    onBoardTap: (at) => roll({ x: at.x, y: at.y }),
+    onBoardSwipe: roll,
+    onPickUp: () => feedback.event('checkerPickUp'),
+    onIllegalDrop: () => feedback.event('invalidMove'),
+    marks,
+    hint: blocked || othersTurn ? null : shownHint,
+  };
+
   const boardLayer = (
     <View
       testID="game-board-layer"
@@ -2304,51 +2340,54 @@ export function GameScreen({
       collapsable={false}
       importantForAccessibility={hideBoard ? 'no-hide-descendants' : 'auto'}
       accessibilityElementsHidden={hideBoard}>
-      <InteractiveBoard
-        testID="game-board"
-        accessibilityLabel={boardLabel}
-        theme={theme}
-        layout={boardModeOf(layout)}
-        spaceKey={spaceKey}
-        board={view.board}
-        view={boardView}
-        mover={view.toMove}
-        legal={blocked || othersTurn ? [] : view.legal}
-        // Online the log holds only your moves: the view's version names the rest.
-        positionKey={
-          online === undefined ? String(flow.log.length) : `${online.version}:${flow.log.length}`
-        }
-        flights={flights}
-        onFlightDone={onFlightDone}
-        onMove={onMove}
-        paths={blocked || othersTurn ? [] : paths}
-        onSteps={onSteps}
-        {...(takeBackNow.length > 0 ? { takeBack: { moves: takeBackNow, onTakeBack } } : {})}
-        onGeometry={onGeometry}
-        onBoardTap={(at) => roll({ x: at.x, y: at.y })}
-        onBoardSwipe={roll}
-        onPickUp={() => feedback.event('checkerPickUp')}
-        onIllegalDrop={() => feedback.event('invalidMove')}
-        marks={marks}
-        hint={blocked || othersTurn ? null : shownHint}
-        overlay={
-          throwReq !== null && placeGeo !== null ? (
-            <BoardThrow
-              key={throwReq.key}
-              theme={theme}
-              values={throwReq.values}
-              swipe={throwReq.swipe}
-              nearEnd={nearEnd}
-              wall={throwReq.wall}
-              settle={settle}
-              geo={placeGeo}
-              feedback={feedback}
-              onDone={endThrow}
-            />
-          ) : null
-        }
-      />
-      {diceMountBox ? (
+      {Board3D !== null ? (
+        <Board3D
+          {...boardProps}
+          active={!paused}
+          onRendererFailed={() => setBoard3DFailed(true)}
+          dice={{
+            dice: showDice ? dice : [],
+            rollKey: showDice ? turnKey : null,
+            split: reveal.split,
+            onLanded: onDiceLanded,
+            ...(dice === view.dice && lost !== null && lostRoll !== null
+              ? { lostReason: lostReason(t, lost, lostRoll) }
+              : {}),
+            throwing:
+              throwReq === null
+                ? null
+                : {
+                    key: throwReq.key,
+                    values: throwReq.values,
+                    swipe: throwReq.swipe,
+                    nearEnd,
+                    ...(throwReq.wall ? { wall: throwReq.wall } : {}),
+                    onDone: endThrow,
+                  },
+          }}
+        />
+      ) : (
+        <InteractiveBoard
+          {...boardProps}
+          overlay={
+            throwReq !== null && placeGeo !== null ? (
+              <BoardThrow
+                key={throwReq.key}
+                theme={theme}
+                values={throwReq.values}
+                swipe={throwReq.swipe}
+                nearEnd={nearEnd}
+                wall={throwReq.wall}
+                settle={settle}
+                geo={placeGeo}
+                feedback={feedback}
+                onDone={endThrow}
+              />
+            ) : null
+          }
+        />
+      )}
+      {Board3D === null && diceMountBox ? (
         // The dice lie on the board, in the theme's dice area (#184), in
         // every layout. Touches go through. The dice canvas keeps its
         // own native view (`DiceRow`, #173), and this box is a native view
