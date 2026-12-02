@@ -75,6 +75,7 @@ const routes = {
   'game/[id]/match-end': stub('match end'),
   'game/[id]/review': stub('review'),
   'dev/board': stub('dev board'),
+  'dev/board3d': stub('dev board 3d'),
   'dev/online': stub('dev online'),
   'dev/race': stub('dev race'),
   'invite/[code]': stub('invite'),
