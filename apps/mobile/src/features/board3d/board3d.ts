@@ -524,6 +524,11 @@ export class Board3D {
     this.dirty = true;
   }
 
+  /** Draws the next frame even if nothing moved (back from the background). */
+  redraw() {
+    this.dirty = true;
+  }
+
   /** Reduce Motion (parity R8): checkers and dice at rest go to their place at once, no arc. */
   private still = false;
   setReduceMotion(on: boolean) {

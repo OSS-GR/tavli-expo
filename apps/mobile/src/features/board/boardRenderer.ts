@@ -60,6 +60,11 @@ export interface BoardRendererProps extends InteractiveBoardProps {
    * Skia board ignores it.
    */
   active?: boolean;
+  /**
+   * The 3D board failed and now draws as the Skia board (parity R4): the
+   * screen shows the Skia dice too. The Skia board never calls it.
+   */
+  onRendererFailed?: () => void;
 }
 
 /**

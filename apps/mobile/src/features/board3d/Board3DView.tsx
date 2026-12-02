@@ -17,7 +17,7 @@ import { getTheme, type ThemeManifest } from '@tavli/themes';
 import { Asset } from 'expo-asset';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PixelRatio, Platform, View, type LayoutChangeEvent } from 'react-native';
+import { AppState, PixelRatio, Platform, View, type LayoutChangeEvent } from 'react-native';
 import {
   GestureDetector,
   useCompetingGestures,
@@ -119,6 +119,11 @@ export interface Board3DViewProps {
    * again when it comes back.
    */
   active?: boolean;
+  /**
+   * The scene could not start or a frame threw (parity R4). The view stops
+   * drawing; the caller shows the Skia board and reports it.
+   */
+  onFailed?: (error: unknown) => void;
   testID?: string;
 }
 
@@ -187,6 +192,7 @@ export function Board3DView({
   touch,
   marks,
   active = true,
+  onFailed,
   testID,
 }: Board3DViewProps) {
   const { model, colorMap } = theme3D(theme.id);
@@ -312,9 +318,29 @@ export function Board3DView({
   useEffect(() => {
     currentSurface.current = surfaceKey;
   }, [surfaceKey]);
+  const failedRef = useRef(onFailed);
+  useEffect(() => {
+    failedRef.current = onFailed;
+  }, [onFailed]);
+  const fail = (e: unknown) => {
+    engine.current?.dispose();
+    engine.current = null;
+    if (failedRef.current) failedRef.current(e);
+    else console.error('[board3d] failed', e);
+  };
+  // In the background a GL draw is not allowed (iOS): the loop waits (R4).
+  const awake = useRef(AppState.currentState !== 'background');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      awake.current = state === 'active';
+      // Back in front: draw the board once, whatever happened meanwhile.
+      if (awake.current) engine.current?.redraw();
+    });
+    return () => sub.remove();
+  }, []);
   const onContextCreate = (gl: ExpoWebGLRenderingContext) => {
     const mine = currentSurface.current;
-    start(gl, mine).catch((e: unknown) => console.error('[board3d] start failed', e));
+    start(gl, mine).catch(fail);
   };
   const start = async (gl: ExpoWebGLRenderingContext, mine: string) => {
     const texture = await colorTexture(colorMap, model);
@@ -352,7 +378,14 @@ export function Board3DView({
     engine.current = b;
     const loop = (time: number) => {
       if (!alive.current || engine.current !== b) return;
-      b.frame(time);
+      if (awake.current) {
+        try {
+          b.frame(time);
+        } catch (e) {
+          fail(e);
+          return;
+        }
+      }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -541,6 +574,7 @@ export function Board3DView({
             key={surfaceKey}
             style={GL_FILL}
             onContextCreate={onContextCreate}
+            {...(testID ? { testID: `${testID}-canvas` } : {})}
             msaaSamples={lowPower ? 0 : 4}
           />
         )}

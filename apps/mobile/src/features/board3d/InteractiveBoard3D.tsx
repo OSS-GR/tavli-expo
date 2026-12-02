@@ -22,11 +22,12 @@
  * flights drawn from `Flight` (the 3D checkers ease and arc to their new
  * place; each flight still ends on time, so the game goes on as on Skia).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 
 import type { BoardRendererProps } from '@/features/board/boardRenderer';
+import { InteractiveBoard } from '@/features/board/InteractiveBoard';
 import { boardLayout, type Size } from '@/features/board/boardTheme';
 import { flightMs } from '@/features/board/flights';
 import { fitBoardWithShadow, type ScreenPoint } from '@/features/board/geometry';
@@ -43,6 +44,7 @@ import type { BoardHighlights, Mark } from '@/features/board/marks';
 import { boardThrowBox, throwBar, throwDieSize } from '@/features/dice-throw/throwField';
 import { THROW_TUNING, type ThrowStart } from '@/features/dice-throw/throwPath';
 import { throwStart } from '@/features/dice-throw/throwStart';
+import { crashReporter } from '@/services';
 
 import { BOARD_SUN } from './board3d';
 import { Board3DView, type BoardTouch } from './Board3DView';
@@ -71,7 +73,35 @@ function highlightsFor(
   return { select: source.checker, targets };
 }
 
-export function InteractiveBoard3D({
+/**
+ * The 3D board, or the Skia board when the 3D one failed (parity R4): a
+ * scene that cannot start or a frame that throws is reported, and the game
+ * goes on on the Skia board. A black board would not crash, so the switch's
+ * crash gate would not see it without this report.
+ */
+export function InteractiveBoard3D(props: BoardRendererProps) {
+  const [failed, setFailed] = useState(false);
+  const latest = useRef(props);
+  useEffect(() => {
+    latest.current = props;
+  });
+  const onFailed = useCallback((error: unknown) => {
+    crashReporter.captureException(error, { tags: { feature: 'board3d' } });
+    setFailed(true);
+    // A throw in flight ends, so the turn goes on.
+    const { dice, onRendererFailed } = latest.current;
+    dice?.throwing?.onDone();
+    dice?.onLanded?.();
+    onRendererFailed?.();
+  }, []);
+  if (failed) {
+    const { dice: _dice, active: _active, onRendererFailed: _failed, ...skia } = props;
+    return <InteractiveBoard {...skia} />;
+  }
+  return <Board3DPlay {...props} onFailed={onFailed} />;
+}
+
+function Board3DPlay({
   theme,
   spaceKey = '',
   board,
@@ -97,7 +127,8 @@ export function InteractiveBoard3D({
   testID,
   dice,
   active = true,
-}: BoardRendererProps) {
+  onFailed,
+}: BoardRendererProps & { onFailed: (error: unknown) => void }) {
   const [measured, setMeasured] = useState<{ size: Size; key: string } | null>(null);
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -306,6 +337,7 @@ export function InteractiveBoard3D({
         lowPower={false}
         touch={touch}
         active={active}
+        onFailed={onFailed}
         {...(marks3d ? { marks: marks3d } : {})}
         {...(testID ? { testID } : {})}
       />

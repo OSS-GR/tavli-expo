@@ -22,9 +22,10 @@ export interface GLViewProps {
   onContextCreate?: (gl: ReturnType<typeof fakeGlContext>) => void;
   style?: ViewStyle;
   msaaSamples?: number;
+  testID?: string;
 }
 
-export function GLView({ onContextCreate, style }: GLViewProps) {
+export function GLView({ onContextCreate, style, testID = 'gl-view' }: GLViewProps) {
   useEffect(() => {
     // expo-gl makes the context on the native side and calls back later,
     // after the effects of this render (the board's too) have run.
@@ -32,5 +33,5 @@ export function GLView({ onContextCreate, style }: GLViewProps) {
     // One context per mount, as expo-gl.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return <View style={style} testID="gl-view" />;
+  return <View style={style} testID={testID} />;
 }

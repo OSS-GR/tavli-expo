@@ -16,8 +16,9 @@
  *    dice first, #177), so the dice land and the player can read them. Dice
  *    that were already there (the opening roll, a turn that goes on after
  *    the menu) get only the think time. After its own roll the search starts
- *    only once the dice landed (and a double split): it blocks the JS
- *    thread, where the 3D board draws the throw (ADR-0012, parity R1);
+ *    only once the dice landed (and a double split) and the board throw
+ *    ended (`untilStill`): it blocks the JS thread, where the 3D board draws
+ *    the throw (ADR-0012, parity R1);
  * 3. play the moves one by one, `moveMs` apart, plus `hitMs` after a hit;
  * 4. after the last move wait `landMs` (and `HIT_DELAY_MS` more after a
  *    hit), so the checker lands, then confirm.
@@ -83,7 +84,17 @@ export interface BotTurnOptions {
   readonly timing?: Partial<BotTiming>;
   /** A bot error that is not a cancel. The turn stops. */
   readonly onError?: (error: unknown) => void;
+  /**
+   * Resolves when the dice throw on the board has ended (the game screen
+   * knows). The bot starts its search only then, since the search blocks the
+   * JS thread, where the 3D board draws (ADR-0012, parity R1). It waits at
+   * most `STILL_WAIT_CAP_MS`.
+   */
+  readonly untilStill?: () => Promise<void>;
 }
+
+/** The longest the bot waits for the throw to end before it thinks anyway. */
+export const STILL_WAIT_CAP_MS = 3000;
 
 export type BotStep = 'answer' | 'roll' | 'play' | 'confirm';
 
@@ -160,6 +171,9 @@ export function startBotTurn(options: BotTurnOptions): BotTurnHandle {
     // Both timers start now, so the whole wait does not grow by the search.
     const waited = sleep(wait);
     if (landed > 0) await sleep(landed);
+    if (rolled && options.untilStill) {
+      await Promise.race([options.untilStill(), sleep(STILL_WAIT_CAP_MS)]);
+    }
     if (cancelled) return false;
     const [turn] = await Promise.all([
       runner.chooseMove({

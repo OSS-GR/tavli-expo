@@ -6,6 +6,11 @@ import { boardLayout } from '@/features/board/boardTheme';
 import { fitBoardWithShadow, type BoardGeometry } from '@/features/board/geometry';
 import { buildSources } from '@/features/board/interaction';
 
+import type { RecordingCrashReporter } from '@tavli/contracts';
+import { Asset } from 'expo-asset';
+
+import { crashReporter } from '@/services';
+
 import { touch } from '../../../test/gestureHandlerMock';
 import { renderWithRoot } from '../../../test/render';
 import { InteractiveBoard3D } from './InteractiveBoard3D';
@@ -170,11 +175,11 @@ describe('<InteractiveBoard3D />', () => {
     const flow = rolled();
     const onGeometry = jest.fn();
     const { rerender } = await renderBoard(flow, { onMove, onGeometry });
-    expect(screen.getByTestId('gl-view')).toBeOnTheScreen();
+    expect(screen.getByTestId('board-canvas')).toBeOnTheScreen();
     await act(async () => {
       await rerender({ onMove, onGeometry, active: false });
     });
-    expect(screen.queryByTestId('gl-view')).toBeNull();
+    expect(screen.queryByTestId('board-canvas')).toBeNull();
     await act(async () => {
       await rerender({ onMove, onGeometry, active: true });
     });
@@ -183,7 +188,7 @@ describe('<InteractiveBoard3D />', () => {
         await Promise.resolve();
       });
     }
-    expect(screen.getByTestId('gl-view')).toBeOnTheScreen();
+    expect(screen.getByTestId('board-canvas')).toBeOnTheScreen();
     // The new scene takes taps again.
     const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
     const sources = buildSources(
@@ -202,6 +207,29 @@ describe('<InteractiveBoard3D />', () => {
       touch('board-tap', [centre(source.targets[0]!.rect)]);
     });
     expect(onMove).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the Skia board and reports when the 3D scene cannot start (R4)', async () => {
+    const reporter = crashReporter as RecordingCrashReporter;
+    reporter.clear();
+    const load = jest.spyOn(Asset, 'fromModule').mockReturnValue({
+      downloadAsync: () => Promise.reject(new Error('no texture')),
+    } as never);
+    const onRendererFailed = jest.fn();
+    const onLanded = jest.fn();
+    await renderBoard(rolled(), {
+      onRendererFailed,
+      dice: { dice: [], rollKey: 0, onLanded, throwing: null } as never,
+    });
+    load.mockRestore();
+    expect(screen.queryByTestId('board-canvas')).toBeNull();
+    // The Skia board took its place (it draws its canvas after its own layout).
+    expect(screen.getByTestId('board', { includeHiddenElements: true })).toBeTruthy();
+    expect(onRendererFailed).toHaveBeenCalledTimes(1);
+    expect(onLanded).toHaveBeenCalledTimes(1);
+    expect(reporter.reports).toEqual([
+      expect.objectContaining({ kind: 'exception', context: { tags: { feature: 'board3d' } } }),
+    ]);
   });
 
   it('ends each flight on time', async () => {

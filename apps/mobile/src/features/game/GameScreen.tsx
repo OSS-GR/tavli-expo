@@ -864,6 +864,23 @@ export function GameScreen({
   const rollArrived =
     rollSent !== null && rollSent.from !== flow && flow.log.at(-1)?.type === 'roll';
   const throwPlaying = throwReq !== null || rollArrived;
+  // The bot thinks only once the throw ended (parity R1): it waits on these.
+  const throwPlayingNow = useRef(throwPlaying);
+  const stillWaiters = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    throwPlayingNow.current = throwPlaying;
+    if (throwPlaying) return;
+    const waiting = stillWaiters.current;
+    stillWaiters.current = [];
+    for (const wake of waiting) wake();
+  }, [throwPlaying]);
+  const untilStill = useCallback(
+    () =>
+      throwPlayingNow.current
+        ? new Promise<void>((resolve) => stillWaiters.current.push(resolve))
+        : Promise.resolve(),
+    [],
+  );
   // Arms the throw of the roll just dispatched: the swipe that caused it
   // plays it back (`null`: the throw comes from the near wall — the button,
   // a tap, the bot). With Reduce Motion the dice appear as before.
@@ -1297,9 +1314,10 @@ export function GameScreen({
         answer: (choice) => botAnswer(side, choice),
       },
       onError: (error) => console.error('bot turn failed', error),
+      untilStill,
     });
     return handle.cancel;
-  }, [botActive, botKey, store, autoSide, fastForwarding]);
+  }, [botActive, botKey, store, autoSide, fastForwarding, untilStill]);
 
   // Texts that say "you" for the human vs the bot.
   const nameOf = (player: PlayerId) => seats[player].name;
