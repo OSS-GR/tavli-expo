@@ -13,7 +13,7 @@ import type { HighlightStyles } from '@tavli/themes';
 import * as THREE from 'three';
 
 import type { BoardPicture } from '@/features/board/boardModel';
-import type { BoardGeometry } from '@/features/board/geometry';
+import type { BoardGeometry, ScreenRect } from '@/features/board/geometry';
 
 import { boardDiceBox, settleTargets } from '@/features/board/boardDice';
 
@@ -38,6 +38,7 @@ import { arcHop, arcPeak, topKeyOf, towerPlaces } from './stacks3d';
 import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
 import { FrameStats, type FrameSummary } from './frameStats';
+import { topFrame } from './screenMap';
 import { dieOpacity, isDouble, restDice, viewsByDie } from './restDice';
 import type { DieView } from '@/features/game/gameStore';
 
@@ -170,6 +171,8 @@ export class Board3D {
   private dragged: Piece | null = null;
   private readonly ray = new THREE.Raycaster();
   private size = { width: 1, height: 1 };
+  /** The screen rect the top view frames the board on (`setFrame`). */
+  private frame: ScreenRect | null = null;
   private last = 0;
   /** The camera place that perspective modes ease to. */
   private readonly eye = new THREE.Vector3();
@@ -372,13 +375,35 @@ export class Board3D {
       halfH = H / 2 + margin;
       halfW = halfH * aspect;
     }
-    Object.assign(this.top, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
+    if (this.frame) {
+      // The game's screen geometry: the model's board lands on its rect.
+      const f = topFrame(this.frame, this.model, { width, height });
+      Object.assign(this.top, {
+        left: f.left - W / 2,
+        right: f.right - W / 2,
+        top: H / 2 - f.top,
+        bottom: H / 2 - f.bottom,
+      });
+    } else {
+      Object.assign(this.top, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
+    }
     this.top.position.set(W / 2, 1500, H / 2);
     this.top.up.set(0, 0, -1);
     this.top.lookAt(W / 2, 0, H / 2);
     this.top.updateProjectionMatrix();
     this.persp.aspect = aspect;
     this.persp.updateProjectionMatrix();
+  }
+
+  /**
+   * Frames the top view so the model's board lands on `frame` (view points):
+   * the game screen's board rect, so touches, flights and overlays placed from
+   * the screen geometry meet the 3D board (`screenMap.ts`). `null`: the board
+   * fits the view with a small margin (the try-out).
+   */
+  setFrame(frame: ScreenRect | null) {
+    this.frame = frame;
+    this.resize(this.size.width, this.size.height);
   }
 
   /** The board's middle, on the table. */
