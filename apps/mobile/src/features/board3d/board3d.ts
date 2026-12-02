@@ -172,7 +172,7 @@ export class Board3D {
   private readonly ray = new THREE.Raycaster();
   private size = { width: 1, height: 1 };
   /** The screen rect the top view frames the board on (`setFrame`). */
-  private frame: ScreenRect | null = null;
+  private screenFrame: ScreenRect | null = null;
   private last = 0;
   /** The camera place that perspective modes ease to. */
   private readonly eye = new THREE.Vector3();
@@ -375,9 +375,9 @@ export class Board3D {
       halfH = H / 2 + margin;
       halfW = halfH * aspect;
     }
-    if (this.frame) {
+    if (this.screenFrame) {
       // The game's screen geometry: the model's board lands on its rect.
-      const f = topFrame(this.frame, this.model, { width, height });
+      const f = topFrame(this.screenFrame, this.model, { width, height });
       Object.assign(this.top, {
         left: f.left - W / 2,
         right: f.right - W / 2,
@@ -402,7 +402,7 @@ export class Board3D {
    * fits the view with a small margin (the try-out).
    */
   setFrame(frame: ScreenRect | null) {
-    this.frame = frame;
+    this.screenFrame = frame;
     this.resize(this.size.width, this.size.height);
   }
 

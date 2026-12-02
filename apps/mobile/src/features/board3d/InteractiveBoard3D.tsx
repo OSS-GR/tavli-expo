@@ -1,0 +1,319 @@
+/**
+ * The playing board drawn in 3D (ADR-0012, parity list section 1): the twin
+ * of `InteractiveBoard`. It takes the same props (`BoardRendererProps`), so a
+ * screen does not change when the renderer does.
+ *
+ * The game logic stays shared: the touch sources, taps and drops come from
+ * `board/interaction.ts`, the hint from `hintMarks.ts`, the combined targets
+ * from `paths`. The board is fitted on screen exactly as the Skia board is
+ * (`fitBoardWithShadow`), and the 3D top view is framed on that rect, so the
+ * geometry `onGeometry` reports, the flights and the overlays placed from it
+ * all meet the 3D board. Touches arrive in model points and go back to
+ * screen points (`screenMap.ts`) before the shared hit tests.
+ *
+ * The dice are part of the board here (`dice`): the throw plays in the
+ * scene from the same touch (`throwStart`), and the dice at rest fade as
+ * the turn goes on.
+ *
+ * Not yet (parity list, later phases): the classic, wide and deep layouts and
+ * the mirrored home side (phase 3: the tall board is drawn), `marks`
+ * (Plakoto pins, Asodio frozen checkers and stacks: phase 4), the tutorial's
+ * cues, `overlay` (the Skia throw; the 3D dice live in the scene), and
+ * flights drawn from `Flight` (the 3D checkers ease and arc to their new
+ * place; each flight still ends on time, so the game goes on as on Skia).
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { View, type LayoutChangeEvent } from 'react-native';
+import { StyleSheet } from 'react-native-unistyles';
+
+import type { BoardRendererProps } from '@/features/board/boardRenderer';
+import { boardLayout, type Size } from '@/features/board/boardTheme';
+import { flightMs } from '@/features/board/flights';
+import { fitBoardWithShadow, type ScreenPoint } from '@/features/board/geometry';
+import { hintHighlights } from '@/features/board/hintMarks';
+import {
+  buildSources,
+  pickSource,
+  resolveDrop,
+  resolveTap,
+  withTakeBack,
+  type MovableSource,
+} from '@/features/board/interaction';
+import type { BoardHighlights, Mark } from '@/features/board/marks';
+import { boardThrowBox, throwBar, throwDieSize } from '@/features/dice-throw/throwField';
+import { THROW_TUNING, type ThrowStart } from '@/features/dice-throw/throwPath';
+import { throwStart } from '@/features/dice-throw/throwStart';
+
+import { BOARD_SUN } from './board3d';
+import { Board3DView, type BoardTouch } from './Board3DView';
+import { board3DGeometry } from './geometry3d';
+import { marksTo3D, swipeToModel, toScreen } from './screenMap';
+import { theme3D } from './themes3d';
+
+/** The sun of the game board: the light the board art is drawn with. */
+const SUN = { azimuth: BOARD_SUN.azimuth, elevation: BOARD_SUN.elevation };
+
+function highlightsFor(
+  source: MovableSource | undefined,
+  cues: readonly MovableSource[],
+): BoardHighlights | undefined {
+  if (source === undefined) {
+    if (cues.length === 0) return undefined;
+    return { select: null, targets: [], cues: cues.map((s) => s.checker) };
+  }
+  const targets: Mark[] = source.targets.map((t) => ({
+    key: t.key,
+    x: t.landing.x,
+    y: t.landing.y,
+    r: t.r,
+    ...(t.moves.length > 1 ? { steps: t.moves.length } : {}),
+  }));
+  return { select: source.checker, targets };
+}
+
+export function InteractiveBoard3D({
+  theme,
+  spaceKey = '',
+  board,
+  view,
+  mover,
+  legal,
+  positionKey,
+  flights,
+  onFlightDone,
+  onMove,
+  paths,
+  onSteps,
+  onBoardTap,
+  onBoardSwipe,
+  takeBack,
+  onMissTap,
+  cue = false,
+  onPickUp,
+  onIllegalDrop,
+  onGeometry,
+  hint,
+  accessibilityLabel,
+  testID,
+  dice,
+}: BoardRendererProps) {
+  const [measured, setMeasured] = useState<{ size: Size; key: string } | null>(null);
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setMeasured((old) =>
+      old && old.size.width === width && old.size.height === height && old.key === spaceKey
+        ? old
+        : { size: { width, height }, key: spaceKey },
+    );
+  };
+  const size = measured?.size ?? null;
+  const fresh = measured !== null && measured.key === spaceKey;
+
+  const model = theme3D(theme.id).model;
+  const modelGeo = board3DGeometry(model);
+  // The 3D model is the tall board, not mirrored (layouts: phase 3).
+  const geo = useMemo(
+    () => (size ? fitBoardWithShadow(boardLayout(theme, 'tall', 'right'), size) : null),
+    [size, theme],
+  );
+  useEffect(() => {
+    if (geo && fresh) onGeometry?.(geo);
+  }, [geo, fresh, onGeometry]);
+
+  const combined = onSteps && legal.length > 0 ? (paths ?? []) : [];
+  const forward = useMemo(
+    () => (geo ? buildSources(geo, board, view, mover, legal, combined) : []),
+    // `combined` is a new empty list on some renders; its source is `paths`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [geo, board, view, mover, legal, paths, onSteps],
+  );
+  const sources = useMemo(
+    () =>
+      geo && takeBack && takeBack.moves.length > 0
+        ? withTakeBack(geo, board, view, mover, forward, takeBack.moves)
+        : forward,
+    [geo, board, view, mover, forward, takeBack],
+  );
+
+  // The selected source belongs to one position, as on the Skia board.
+  const [selection, setSelection] = useState<{ key: string; source: number } | null>(null);
+  const selected = selection?.key === positionKey ? selection.source : null;
+  const setSelected = (source: number | null) =>
+    setSelection(source === null ? null : { key: positionKey, source });
+  /** The source a drag picked up. */
+  const dragging = useRef<number | null>(null);
+  const [dragOn, setDragOn] = useState(false);
+
+  const toScreenPoint = (p: ScreenPoint) => (geo ? toScreen(geo, modelGeo, p) : p);
+
+  const doMove = (source: number, target: number, from: ScreenPoint | null): boolean => {
+    const chosen = sources[source]?.targets[target];
+    const moves = chosen?.moves ?? [];
+    const [move] = moves;
+    setSelected(null);
+    if (move === undefined || geo === null) return false;
+    if (chosen?.undo === true) return takeBack?.onTakeBack(moves, geo, from) ?? false;
+    if (moves.length > 1) return onSteps?.(moves, geo, from) ?? false;
+    return onMove(move, geo, from);
+  };
+
+  const touch: BoardTouch = {
+    pick: (at) => {
+      const p = toScreenPoint(at);
+      const i = pickSource(sources, p.x, p.y);
+      const source = sources[i];
+      if (source === undefined) return null;
+      dragging.current = i;
+      setDragOn(true);
+      setSelected(i);
+      onPickUp?.();
+      return source.checker.key;
+    },
+    drop: (at) => {
+      const i = dragging.current;
+      dragging.current = null;
+      setDragOn(false);
+      if (i === null || at === null) return false;
+      const p = toScreenPoint(at);
+      const result = resolveDrop(sources, i, p.x, p.y);
+      if (result.kind === 'move') return doMove(i, result.target, p);
+      if (result.kind === 'illegal') onIllegalDrop?.();
+      return false;
+    },
+    cancel: () => {
+      dragging.current = null;
+      setDragOn(false);
+      setSelected(null);
+    },
+    tap: (at) => {
+      if (at === null) {
+        setSelected(null);
+        return true;
+      }
+      const p = toScreenPoint(at);
+      const result = resolveTap(sources, selected, p.x, p.y);
+      if (result.kind === 'move') {
+        doMove(result.source, result.target, null);
+      } else if (result.kind === 'select') {
+        setSelected(result.source);
+        onPickUp?.();
+      } else {
+        setSelected(null);
+        if (sources.length === 0 || selected === null) onBoardTap?.(p);
+        // A second tap on the selected checker only drops it; a tap elsewhere missed.
+        else if (pickSource(sources, p.x, p.y, 0) !== selected) onMissTap?.();
+      }
+      // The board never throws by itself: the screen rolls, then hands the throw back.
+      return true;
+    },
+    // A swipe is reported only while no checker can move on (a take-back alone does not count).
+    canThrow: () => forward.length === 0 && onBoardSwipe !== undefined,
+  };
+
+  // The marks: the selected checker wins over the hint; the hint comes back when it is dropped.
+  const current = selected === null ? undefined : sources[selected];
+  const marks3d = useMemo(() => {
+    if (!geo) return null;
+    const lit =
+      current === undefined && hint && hint.length > 0
+        ? hintHighlights(geo, board, view, mover, hint)
+        : highlightsFor(current, cue && !dragOn ? sources : []);
+    return marksTo3D(geo, modelGeo, lit);
+  }, [geo, modelGeo, current, hint, board, view, mover, cue, dragOn, sources]);
+
+  // Each flight ends on time, as on the Skia board, so the game goes on.
+  const flown = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const flightDone = useRef(onFlightDone);
+  useEffect(() => {
+    flightDone.current = onFlightDone;
+  }, [onFlightDone]);
+  useEffect(() => {
+    for (const f of flights) {
+      if (flown.current.has(f.id)) continue;
+      flown.current.set(
+        f.id,
+        setTimeout(() => flightDone.current(f.id), f.delay + flightMs(f)),
+      );
+    }
+  }, [flights]);
+  useEffect(() => {
+    const timers = flown.current;
+    return () => timers.forEach(clearTimeout);
+  }, []);
+
+  // The throw: the screen's touch, in model points, on the model's throw field.
+  const throwKeys = useRef({ key: null as string | null, n: 0 });
+  const [roll, setRoll] = useState<{
+    key: number;
+    values: readonly [number, number];
+    start: ThrowStart | null;
+  } | null>(null);
+  const throwing = dice?.throwing ?? null;
+  const shown = useMemo(() => dice?.dice ?? [], [dice?.dice]);
+  useEffect(() => {
+    if (throwing && throwing.key !== throwKeys.current.key) {
+      throwKeys.current = { key: throwing.key, n: throwKeys.current.n + 1 };
+      const box = boardThrowBox(modelGeo);
+      const start = throwStart(
+        throwing.swipe ? swipeToModel(geo ?? modelGeo, modelGeo, throwing.swipe) : null,
+        box,
+        throwDieSize(modelGeo),
+        throwBar(modelGeo),
+        throwing.nearEnd,
+        throwing.wall ?? 'bottom',
+        THROW_TUNING,
+      );
+      setRoll({ key: throwKeys.current.n, values: throwing.values, start });
+    } else if (shown.length === 0) {
+      setRoll(null);
+    }
+  }, [throwing, shown.length, geo, modelGeo]);
+  const onRolled = (key: number) => {
+    if (key !== throwKeys.current.n) return;
+    throwing?.onDone();
+    dice?.onLanded?.();
+  };
+
+  const frame = geo && fresh ? { x: geo.x, y: geo.y, width: geo.width, height: geo.height } : null;
+  const diceShown = useMemo(
+    () => (shown.length > 0 ? { views: shown, split: dice?.split ?? false } : undefined),
+    [shown, dice?.split],
+  );
+
+  return (
+    <View
+      style={styles.space}
+      onLayout={onLayout}
+      {...(accessibilityLabel
+        ? { accessible: true, accessibilityLabel, accessibilityRole: 'image' as const }
+        : {})}>
+      <Board3DView
+        theme={theme}
+        board={board}
+        view={view}
+        camera="top"
+        sun={SUN}
+        sunPlaying={false}
+        roll={roll}
+        onThrowAsked={() => {}}
+        onSwipe={(swipe) => {
+          if (forward.length === 0) onBoardSwipe?.(swipe);
+        }}
+        frame={frame}
+        onRolled={onRolled}
+        {...(diceShown ? { dice: diceShown } : {})}
+        lowPower={false}
+        touch={touch}
+        {...(marks3d ? { marks: marks3d } : {})}
+        {...(testID ? { testID } : {})}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  space: {
+    flex: 1,
+    alignSelf: 'stretch',
+  },
+});

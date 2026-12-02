@@ -9,8 +9,9 @@ says where the feature lives today, what the 3D board has, and the phase that br
 
 **Status:** ✅ done in the 3D board · ◐ partly · ☐ not yet · — not needed (with the reason).
 
-In section 1, ✅ means the try-out **does** it, inside its own `useGame3D`. No `InteractiveBoard3D`
-takes these as props yet (review, 2026-12-02): every prop row is still work for phase 2.
+In section 1, ✅ means `board3d/InteractiveBoard3D.tsx` takes the prop and a test drives it
+(`InteractiveBoard3D.test.tsx`, through the `GLView` and three mocks and the gesture mock). It
+draws the tall layout only until phase 3. "(in `useGame3D`)" means only the try-out does it yet.
 
 Paths are under `apps/mobile/src/features/` unless they say otherwise.
 
@@ -63,24 +64,24 @@ Every prop the screens pass today (game screen, tutorial, tour). The 3D twin tak
 | ---- | -------------------------------------- | ----------------------------------------------------------------------------------------------------- | --- | ----- |
 | P1   | `theme`                                | The board theme                                                                                      | ◐ The 3D board takes the theme (dice, highlights, sounds); its model is Carved Walnut's until a theme has its own (`themes3d.ts`) | 1, 5 |
 | P2   | `layout` (`tall`, `classic`, `wide`, `deep`) | Which theme layout to draw                                                                     | ◐ tall only | 3 |
-| P3   | `spaceKey`                             | Keeps the old layout until the new space is measured; no `onGeometry` before                         | ☐   | 2 |
-| P4   | `board`, `view`, `mover`, `legal`      | The position, who sits at the bottom, who moves, the legal moves                                     | ✅ (in `useGame3D`) | 2 |
-| P5   | `positionKey`                          | A new key clears the selection and the drag                                                          | ☐   | 2 |
-| P6   | `flights`, `onFlightDone`              | Checkers in the air, from `flights.ts`; the board only draws them                                    | ◐ own easing, not `Flight` | 2 |
-| P7   | `onMove(move, geo, from)`              | A single move; `false` flies the checker back                                                        | ◐   | 2 |
+| P3   | `spaceKey`                             | Keeps the old layout until the new space is measured; no `onGeometry` before                         | ✅  | 2 |
+| P4   | `board`, `view`, `mover`, `legal`      | The position, who sits at the bottom, who moves, the legal moves                                     | ✅  | 2 |
+| P5   | `positionKey`                          | A new key clears the selection and the drag                                                          | ✅  | 2 |
+| P6   | `flights`, `onFlightDone`              | Checkers in the air, from `flights.ts`; the board only draws them                                    | ◐ each flight ends on time; drawn with the 3D board's own easing, not `Flight` | 2 |
+| P7   | `onMove(move, geo, from)`              | A single move; `false` flies the checker back                                                        | ✅ (tap and drag; `from` in screen points) | 2 |
 | P8   | `paths`, `onSteps`                     | "2+3" targets, lit only with `onSteps`                                                               | ✅  | 2 |
 | P9   | `onBoardTap`                           | A tap on no movable checker (tap to roll; the point picks the wall)                                  | ✅  | 2 |
 | P10  | `onBoardSwipe`                         | A swipe not on a checker, only while no checker can move forward (#625)                              | ✅  | 2 |
 | P11  | `takeBack`                             | Drag or tap-tap the last group back (#626)                                                           | ✅  | 2 |
-| P12  | `onMissTap`                            | A tap after a selection that hits no target (tutorial "wrong")                                       | ☐   | 2 |
+| P12  | `onMissTap`                            | A tap after a selection that hits no target (tutorial "wrong")                                       | ◐ no test yet | 2 |
 | P13  | `overlay`                              | Drawn in the board, over the checkers: the thrown dice (`BoardThrow`)                                | ◐ dice thrown in the scene instead | 2 |
-| P14  | `cue`                                  | Rings every movable checker while none is selected (tutorial, tour)                                  | ☐   | 2 |
+| P14  | `cue`                                  | Rings every movable checker while none is selected (tutorial, tour)                                  | ◐ lit through `marksTo3D`; no test yet | 2 |
 | P15  | `onPickUp`, `onIllegalDrop`            | Feedback hooks (pick-up sound, invalid move)                                                         | ✅  | 2 |
-| P16  | `onGeometry`                           | The fitted geometry after each layout (flights, dice box, tests)                                     | ☐   | 2 |
+| P16  | `onGeometry`                           | The fitted geometry after each layout (flights, dice box, tests)                                     | ✅  | 2 |
 | P17  | `marks.frozen`                         | Asodio checkers frozen by the quarter lock                                                           | ☐   | 4 |
-| P18  | `hint`                                 | Rings the hint's checkers and targets while none is selected (#209)                                  | ☐   | 2 |
-| P19  | `accessibilityLabel`                   | The board is one `image` with this label                                                             | ☐   | 2 |
-| P20  | `testID` (+ `-pan`, `-tap`, `-canvas`) | Tests fire `layout` on it and drive the gestures by these ids                                        | ☐   | 2 |
+| P18  | `hint`                                 | Rings the hint's checkers and targets while none is selected (#209)                                  | ◐ lit through `hintHighlights` + `marksTo3D`; no test yet | 2 |
+| P19  | `accessibilityLabel`                   | The board is one `image` with this label                                                             | ✅  | 2 |
+| P20  | `testID` (+ `-pan`, `-tap`, `-canvas`) | Tests fire `layout` on it and drive the gestures by these ids                                        | ◐ `-pan`, `-tap`; no `-canvas` | 2 |
 
 `StaticBoard` props: `board`, `view`, `marks`, `theme`, `homeSide`, `layout`, `turn` (rings a turn
 like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how small boards draw.
@@ -242,7 +243,7 @@ big one. It is decided in ADR-0012 point 6.
 | Q1  | Screen tests find `game-board`, `-pan`, `-canvas`, `dice-row`, `board-dice` and fire `layout` on them         | 2     |
 | Q2  | Tests that read the Skia tree (dashed rings, dots, dice transforms: `GameScreen.combined`, `.moves`, `.doubles`, `.houseRules`, `.opening`, `TutorialScreen`, `ReviewScreen`, `DiceThrowBoard`) read the 3D board's marks and dice through a test-visible model instead | 2, 6 |
 | Q3  | `test/nativeParent.ts`: the board and dice keep their native parent (#173)                                 | 2     |
-| Q4  | A Jest mock for `expo-gl` `GLView` (no WebGL in Jest), like `skiaMock.tsx`                                 | 2     |
+| Q4  | A Jest mock for `expo-gl` `GLView` (no WebGL in Jest), like `skiaMock.tsx`: done, `test/glViewMock.tsx` (the context comes after the effects, as on a phone) and `test/threeMock.ts` (real three, fake renderer) | ✅ 2 |
 | Q5  | `test/boardPlay.ts`, `test/tutorialTaps.ts` play by geometry: they keep working when `onGeometry` matches   | 2     |
 | Q6  | Screenshots tool (`tools/screenshots`) draws `BoardScene` headless; a 3D twin renders with headless WebGL or stays 2D from the Blender images | 8 |
 | Q7  | Maestro flows use no board testIDs (the bot plays)                                                          | —     |
@@ -253,13 +254,13 @@ These are not drawing features, but the screens depend on them (review, 2026-12-
 
 | #   | Feature                                                                                                                                                         | 3D  | Phase |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ----- |
-| R1  | **No frame stall while the bot, the hint or the review thinks.** Skia moves the drag, the fly-back, the flights and the throw on the UI thread (Reanimated). The 3D frame loop and pan updates run on the JS thread, where the bot's `chooseMove` runs during the throw (`botTurn.ts`), and the 2-ply hint and the review analyzer run too. Measure a throw while the bot thinks and a drag while a hint runs; if frames drop, move the bot, hint and analyzer off the JS thread (a worker runner) or run them in slices. **Measured (phase 1, 2026-12-02):** one 2-ply hint is one blocking call of median 2 to 38 ms and worst 63 to 165 ms by preset (`pnpm --filter @tavli/bot bench:hint`, 500 positions per game, Node on a Mac; Hermes on a phone is slower). The worst hint alone drops 4 to 10 frames, so the fix is needed: phase 2 runs the bot, the hint and the review analyzer in slices between frames or off the JS thread. | ◐ measured | 2 (fix) |
+| R1  | **No frame stall while the bot, the hint or the review thinks.** Skia moves the drag, the fly-back, the flights and the throw on the UI thread (Reanimated). The 3D frame loop and pan updates run on the JS thread, where the bot's `chooseMove` runs during the throw (`botTurn.ts`), and the 2-ply hint and the review analyzer run too. Measure a throw while the bot thinks and a drag while a hint runs; if frames drop, move the bot, hint and analyzer off the JS thread (a worker runner) or run them in slices. **Measured (phase 1, 2026-12-02):** one 2-ply hint is one blocking call of median 2 to 38 ms and worst 63 to 165 ms by preset (`pnpm --filter @tavli/bot bench:hint`, 500 positions per game, Node on a Mac; Hermes on a phone is slower). The worst hint alone drops 4 to 10 frames, so the fix is needed. **Phase 2:** the bot starts its search only once its dice landed and a double split (`botTurn.ts`, the whole wait is unchanged), so no search runs during a throw. The hint runs on a tap of Hint, while the board is at rest (it draws nothing then); the review ranks behind small boards, which are pictures (ADR point 6). Owner check: a throw and a hint on the phone. | ◐ phone check | 2 |
 | R2  | **A size change keeps the GL context.** Today a new size makes a new `GLView` (expo-gl keeps the buffer size it was made at), which builds the scene, texture and shaders again. That breaks "turning the phone never remounts the board" (#185), the Duo fold (#655) and the chat side panel (`sideSpace`, #716). Prove a resize without a new context (a buffer at the largest size and a viewport) before the layouts phase. **Phase 1:** expo-gl on iOS resizes its buffers itself when the view's size changes (`GLView.swift` `layoutSubviews`), but the JS `drawingBufferWidth` stays the first size. So on iOS the `GLView` now stays, and `Board3D.resize(width, height, pixelRatio)` sets the renderer to the new pixel size (`KEEPS_CONTEXT` in `Board3DView.tsx`). Android still makes a new surface (owner decision 3: fix other phones when reports come). Owner check: Full view on and off keeps the board without a reload. | ◐ iOS, phone check | 1 |
 | R3  | **One live GL context at a time.** Expo Router keeps earlier screens mounted (a game under the tutorial, a rematch). A board that is not on top stops drawing and gives back its context. | ☐ | 2 |
 | R4  | **GL lifetime:** the app going to the background and back, a lost context (Android), a context that fails. A failed board falls back to the Skia board and sends a crash report (a black board does not crash, so the removal gate would not see it). | ☐ | 2 |
 | R5  | **Timing contracts.** The screens and the bot time themselves by the shared numbers: `FLIGHT_MS` 200, `HIT_DELAY_MS`, `REMOTE_PACE`, `turnMoveDelay`, `flightsEndMs` (`flights.ts`); `DICE_LAND_MS`, `DOUBLE_*` (`diceMotion.ts`); the Bot speed setting (`botSpeed.ts`: `moveMs` ≥ `FLIGHT_MS` + 200); `ONLINE_PASS_DICE_MS`, `PASS_AFTER_THROW_MS` (`GameScreen`). The 3D board keeps these numbers. Its own `STEP_MS` 230 and `REST_HOLD_MS` 450 either become the shared numbers (then every user and test changes in the same PR) or go. | ☐ | 2 |
 | R6  | **Fast forward a race:** dice at rest with no throw and no split, `FAST_FORWARD_TIMING.moveMs` 260 (a 200 ms flight).                                          | ☐ | 6 |
-| R7  | **The 3D projection equals the 2D `BoardGeometry` to the point** (`fitBoardWithShadow`, not `fitBoard`): the dice box, `PassInlay` on the bar, the tour's `Finger` and the test helpers place things from `onGeometry`. A test checks points, bar and trays. | ☐ | 2 |
+| R7  | **The 3D projection equals the 2D `BoardGeometry` to the point** (`fitBoardWithShadow`, not `fitBoard`): the dice box, `PassInlay` on the bar, the tour's `Finger` and the test helpers place things from `onGeometry`. A test checks points, bar and trays: `InteractiveBoard3D.test.tsx` checks `onGeometry` equals `fitBoardWithShadow`, and its taps hit the checkers through the real raycasts. | ✅ tall | 2, 3 |
 | R8  | **Reduce Motion:** Reanimated's timings follow the system setting; the 3D loop must do it on purpose: flights, fly-backs, the throw and the double split end at once. | ◐ dice only | 2 |
 | R9  | **Who plays each sound.** The try-out plays `diceRoll` and `diceLand` itself; the game plays `diceRoll` from store events (`useGameFeedback`). In the game, the knocks come from the throw and every other sound from store events, as today. | ☐ | 6 |
 | R10 | **Warm-up:** compile the shaders and draw the dice once before the first throw (the web board has `WarmDice`), so the first throw does not stutter. | ☐ | 2 |

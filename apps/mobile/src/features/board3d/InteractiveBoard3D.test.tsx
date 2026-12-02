@@ -1,0 +1,186 @@
+import { applyGameAction, currentBoard, legalNextMoves, type GameFlow } from '@tavli/engine';
+import { getTheme } from '@tavli/themes';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+
+import { boardLayout } from '@/features/board/boardTheme';
+import { fitBoardWithShadow, type BoardGeometry } from '@/features/board/geometry';
+import { buildSources } from '@/features/board/interaction';
+
+import { touch } from '../../../test/gestureHandlerMock';
+import { renderWithRoot } from '../../../test/render';
+import { InteractiveBoard3D } from './InteractiveBoard3D';
+import { newGame, PLAY_VIEW } from './useGame3D';
+
+const theme = getTheme('carved-walnut');
+const SIZE = { width: 390, height: 700 };
+
+const centre = (r: { x: number; y: number; width: number; height: number }) => ({
+  x: r.x + r.width / 2,
+  y: r.y + r.height / 2,
+});
+
+/** White has rolled 3-1 at the start of a Portes game. */
+function rolled(): GameFlow {
+  return applyGameAction(newGame(), { type: 'roll', player: 'white', dice: [3, 1] });
+}
+
+async function renderBoard(
+  flow: GameFlow,
+  extra: Partial<Parameters<typeof InteractiveBoard3D>[0]> = {},
+) {
+  const onMove = jest.fn(() => true);
+  const onGeometry = jest.fn<void, [BoardGeometry]>();
+  await renderWithRoot(
+    <InteractiveBoard3D
+      theme={theme}
+      board={currentBoard(flow)}
+      view={PLAY_VIEW}
+      mover={flow.state.toMove}
+      legal={legalNextMoves(flow)}
+      positionKey="p1"
+      flights={[]}
+      onFlightDone={() => {}}
+      onMove={onMove}
+      testID="board"
+      {...extra}
+    />,
+  );
+  // The space, then the GL view's own fill, get their size.
+  const layout = { nativeEvent: { layout: { x: 0, y: 0, ...SIZE } } };
+  await act(async () => {
+    fireEvent(screen.getByTestId('board').parent!, 'layout', layout);
+  });
+  await act(async () => {
+    fireEvent(screen.getByTestId('board'), 'layout', layout);
+  });
+  // The engine starts after its color map loads.
+  for (let i = 0; i < 5; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+  return { onMove, onGeometry };
+}
+
+describe('<InteractiveBoard3D />', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('reports the same geometry the Skia board fits on screen', async () => {
+    const onGeometry = jest.fn();
+    await renderBoard(rolled(), { onGeometry });
+    expect(onGeometry).toHaveBeenCalled();
+    const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
+    // Parity R7: the points, the bar and the trays are the Skia board's, to the point.
+    expect(geo).toEqual(fitBoardWithShadow(boardLayout(theme, 'tall', 'right'), SIZE));
+  });
+
+  it('plays a move with tap, tap in screen points', async () => {
+    const onGeometry = jest.fn();
+    const flow = rolled();
+    const { onMove } = await renderBoard(flow, { onGeometry });
+    const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
+    const sources = buildSources(
+      geo,
+      currentBoard(flow),
+      PLAY_VIEW,
+      'white',
+      legalNextMoves(flow),
+      [],
+    );
+    const source = sources[0]!;
+    const target = source.targets[0]!;
+    await act(async () => {
+      touch('board-tap', [centre(source.rect)]);
+    });
+    await act(async () => {
+      touch('board-tap', [centre(target.rect)]);
+    });
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onMove).toHaveBeenCalledWith(target.moves[0], geo, null);
+  });
+
+  it('plays a move with a drag, from where the finger let go', async () => {
+    const onGeometry = jest.fn();
+    const flow = rolled();
+    const { onMove } = await renderBoard(flow, { onGeometry });
+    const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
+    const sources = buildSources(
+      geo,
+      currentBoard(flow),
+      PLAY_VIEW,
+      'white',
+      legalNextMoves(flow),
+      [],
+    );
+    const source = sources[0]!;
+    const target = source.targets[0]!;
+    const from = centre(source.rect);
+    const to = centre(target.rect);
+    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    await act(async () => {
+      touch('board-pan', [from, mid, to]);
+    });
+    expect(onMove).toHaveBeenCalledTimes(1);
+    const [move, , at] = onMove.mock.calls[0] as unknown as [
+      unknown,
+      unknown,
+      { x: number; y: number },
+    ];
+    expect(move).toEqual(target.moves[0]);
+    // The drop point comes back in screen points.
+    expect(at.x).toBeCloseTo(to.x, 0);
+    expect(at.y).toBeCloseTo(to.y, 0);
+  });
+
+  it('reports a swipe in screen points when no checker can move', async () => {
+    const onBoardSwipe = jest.fn();
+    await renderBoard(newGame(), { onBoardSwipe });
+    await act(async () => {
+      touch('board-pan', [
+        { x: 200, y: 500 },
+        { x: 200, y: 420 },
+        { x: 200, y: 300 },
+      ]);
+    });
+    expect(onBoardSwipe).toHaveBeenCalledTimes(1);
+    const swipe = onBoardSwipe.mock.calls[0][0] as { x: number; y: number; dy: number };
+    expect(swipe.x).toBeCloseTo(200, 0);
+    expect(swipe.y).toBeCloseTo(500, 0);
+    expect(swipe.dy).toBeLessThan(0);
+  });
+
+  it('reports a tap on the board when no checker can move', async () => {
+    const onBoardTap = jest.fn();
+    await renderBoard(newGame(), { onBoardTap });
+    await act(async () => {
+      touch('board-tap', [{ x: SIZE.width / 2, y: SIZE.height / 2 }]);
+    });
+    expect(onBoardTap).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends each flight on time', async () => {
+    const onFlightDone = jest.fn();
+    const flow = rolled();
+    await renderBoard(flow, {
+      onFlightDone,
+      flights: [
+        {
+          id: 'f1',
+          delay: 0,
+          from: { x: 10, y: 10 },
+          to: { x: 100, y: 100 },
+          owner: 'white',
+        } as never,
+      ],
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(onFlightDone).toHaveBeenCalledWith('f1');
+  });
+});

@@ -569,6 +569,33 @@ describe('startBotTurn timing (#172)', () => {
     await handle.done;
   });
 
+  it('thinks only once its dice landed, so the search never stalls the throw (ADR-0012, R1)', async () => {
+    const store = botToRoll();
+    const { at, actions } = timed(store, [6, 5]);
+    const { beforeRollMs, afterRollMs } = BOT_TIMING;
+    const asked: number[] = [];
+    const runner = fakeRunner((req) => {
+      asked.push(Date.now());
+      return getVariant(VARIANT_REGISTRY, req.state.variant).legalTurns(req.state, req.dice)[0]!;
+    });
+    const t0 = Date.now();
+    const handle = startBotTurn({
+      player: 'black',
+      difficulty: 'easy',
+      runner,
+      rng: createSeededRng(9),
+      getFlow: () => store.getState().flow,
+      actions,
+      timing: {},
+    });
+    await jest.advanceTimersByTimeAsync(beforeRollMs + afterRollMs + 5000);
+    await handle.done;
+
+    expect(asked).toEqual([t0 + beforeRollMs + DICE_LAND_MS]);
+    // The first move keeps its time.
+    expect(at[1]).toEqual({ what: 'move', ms: t0 + beforeRollMs + afterRollMs });
+  });
+
   it('waits the think time when it is longer than afterRollMs', async () => {
     const store = botToRoll();
     const { at, actions } = timed(store, [6, 5]);

@@ -32,7 +32,8 @@ import { StyleSheet } from 'react-native-unistyles';
 import * as THREE from 'three';
 
 import { layoutBoard, type BoardView } from '@/features/board/boardModel';
-import { BOARD_GESTURES } from '@/features/board/interaction';
+import type { ScreenRect } from '@/features/board/geometry';
+import { BOARD_GESTURES, type SwipeEnd } from '@/features/board/interaction';
 import { swipeToThrow, tapThrow, type ThrowStart } from '@/features/dice-throw/throwPath';
 import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
 import type { DieView } from '@/features/game/gameStore';
@@ -76,6 +77,18 @@ export interface Board3DViewProps {
   roll: { key: number; values: readonly [number, number]; start: ThrowStart | null } | null;
   /** A swipe or a tap on the board asks for a throw (the screen rolls the values). */
   onThrowAsked: (start: ThrowStart) => void;
+  /**
+   * With this, a swipe is reported in view points instead (where it began,
+   * how far and how fast it went), and the screen decides what it does: the
+   * game board's `onBoardSwipe` (`InteractiveBoard3D`).
+   */
+  onSwipe?: (swipe: SwipeEnd) => void;
+  /**
+   * The top view frames the model's board on this rect (view points): the
+   * game screen's board geometry (`screenMap.ts`). Without it the board fits
+   * the view with a small margin.
+   */
+  frame?: ScreenRect | null;
   /** Two fingers moved the view: it is the free view now. */
   onFreeView?: () => void;
   /** How the thrown dice look as the turn goes on (Play mode): played, lost, a double's four. */
@@ -156,6 +169,8 @@ export function Board3DView({
   onSunMoved,
   roll,
   onThrowAsked,
+  onSwipe,
+  frame,
   onRolled,
   dice,
   onStats,
@@ -178,6 +193,13 @@ export function Board3DView({
   const drag = useRef(false);
   /** A pan that did not start on a checker: a swipe to throw, from this board point. */
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  /** Where that swipe began, in view points (for `onSwipe`). */
+  const swipeAt = useRef<{ x: number; y: number } | null>(null);
+  const latestFrame = useRef(frame ?? null);
+  useEffect(() => {
+    latestFrame.current = frame ?? null;
+    engine.current?.setFrame(frame ?? null);
+  }, [frame]);
   const reduceMotion = useReducedMotion();
   const feedback = useMemo(() => createGameFeedback({ theme }), [theme]);
   useEffect(() => {
@@ -296,6 +318,7 @@ export function Board3DView({
       viewSize.current.height,
       KEEPS_CONTEXT ? PixelRatio.get() : undefined,
     );
+    b.setFrame(latestFrame.current);
     b.setPicture(latest.current.picture);
     b.setHighlightStyle(theme.highlights);
     b.setMarks(latestMarks.current ?? null);
@@ -333,7 +356,10 @@ export function Board3DView({
     if (!key || !b.pickUp(key)) {
       if (key) t.cancel();
       // Not on a checker that may move: a swipe to throw the dice.
-      if (t.canThrow()) swipe.current = p;
+      if (t.canThrow()) {
+        swipe.current = p;
+        swipeAt.current = { x, y };
+      }
       return;
     }
     drag.current = true;
@@ -350,7 +376,13 @@ export function Board3DView({
     const d = drag.current;
     drag.current = false;
     const from = swipe.current;
+    const fromAt = swipeAt.current;
     swipe.current = null;
+    swipeAt.current = null;
+    if (from && fromAt && onSwipe) {
+      onSwipe({ x: fromAt.x, y: fromAt.y, dx, dy, vx, vy });
+      return;
+    }
     if (b && from) {
       // The swipe in board points: where it ended, and the finger speed
       // scaled by the board points per screen point along the swipe.
@@ -384,6 +416,7 @@ export function Board3DView({
   /** A touch the system took away (a call, the notification shade) throws nothing. */
   const cancel = () => {
     swipe.current = null;
+    swipeAt.current = null;
     if (drag.current) {
       drag.current = false;
       engine.current?.drop();

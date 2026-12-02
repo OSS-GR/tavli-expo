@@ -101,6 +101,11 @@ jest.mock('react-native-worklets', () => ({
 // (`touch()` in test/gestureHandlerMock.tsx).
 jest.mock('react-native-gesture-handler', () => jest.requireActual('./test/gestureHandlerMock'));
 
+// The 3D board (ADR-0012): no WebGL in Jest. GLView hands the board a fake
+// context and three's renderer draws nothing; the rest of three is real.
+jest.mock('expo-gl', () => jest.requireActual('./test/glViewMock'));
+jest.mock('three', () => jest.requireActual('./test/threeMock'));
+
 // The interface orientation, which a test can turn (#611, the island side).
 jest.mock('expo-screen-orientation', () => jest.requireActual('./test/screenOrientationMock'));
 

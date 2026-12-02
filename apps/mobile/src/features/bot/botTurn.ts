@@ -15,7 +15,9 @@
  *    `afterRollMs` (`doubleMs` more for a double, which splits into four
  *    dice first, #177), so the dice land and the player can read them. Dice
  *    that were already there (the opening roll, a turn that goes on after
- *    the menu) get only the think time;
+ *    the menu) get only the think time. After its own roll the search starts
+ *    only once the dice landed (and a double split): it blocks the JS
+ *    thread, where the 3D board draws the throw (ADR-0012, parity R1);
  * 3. play the moves one by one, `moveMs` apart, plus `hitMs` after a hit;
  * 4. after the last move wait `landMs` (and `HIT_DELAY_MS` more after a
  *    hit), so the checker lands, then confirm.
@@ -43,6 +45,7 @@ import {
   type VariantPrompt,
 } from '@tavli/engine';
 
+import { DICE_LAND_MS } from '@/features/board/diceMotion';
 import { HIT_DELAY_MS } from '@/features/board/flights';
 
 import { BOT_TIMING, type BotTiming } from './botSpeed';
@@ -137,6 +140,8 @@ export function startBotTurn(options: BotTurnOptions): BotTurnHandle {
   /** How long the bot's own roll stays on screen before its first move. */
   const diceOnScreenMs = (dice: Dice) =>
     timing.afterRollMs + (isDouble(dice) ? timing.doubleMs : 0);
+  /** When the bot's own throw is still: the dice landed, and a double split. */
+  const diceLandedMs = (dice: Dice) => DICE_LAND_MS + (isDouble(dice) ? timing.doubleMs : 0);
 
   /** `rolled`: the bot rolled these dice just now, so they must stay on screen a moment. */
   const play = async (rolled: boolean) => {
@@ -145,15 +150,26 @@ export function startBotTurn(options: BotTurnOptions): BotTurnHandle {
     if (dice === null) return false;
     const forced =
       getVariant(VARIANT_REGISTRY, game.state.variant).legalTurns(game.state, dice).length === 1;
+    // The seed first, then the think time: the order the rng had before.
+    const seed = rng.nextUint32();
+    const wait = Math.max(thinkMs(difficulty, rng, forced), rolled ? diceOnScreenMs(dice) : 0);
+    // The search blocks the JS thread, where the 3D board draws its throw
+    // (ADR-0012, parity R1): think only once the dice have landed (and a
+    // double has split). The whole wait stays the same.
+    const landed = rolled ? Math.min(wait, diceLandedMs(dice)) : 0;
+    // Both timers start now, so the whole wait does not grow by the search.
+    const waited = sleep(wait);
+    if (landed > 0) await sleep(landed);
+    if (cancelled) return false;
     const [turn] = await Promise.all([
       runner.chooseMove({
         variant: game.state.variant,
         state: game.state,
         dice,
         difficulty,
-        seed: rng.nextUint32(),
+        seed,
       }),
-      sleep(Math.max(thinkMs(difficulty, rng, forced), rolled ? diceOnScreenMs(dice) : 0)),
+      waited,
     ]);
     if (cancelled) return false;
 
