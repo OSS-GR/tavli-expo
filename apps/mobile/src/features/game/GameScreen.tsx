@@ -165,8 +165,7 @@ import {
 } from '@/features/board/flights';
 import { boxRatioWithShadow, type BoardGeometry } from '@/features/board/geometry';
 import { InteractiveBoard, type InteractiveBoardProps } from '@/features/board/InteractiveBoard';
-import { useBoardRenderer } from '@/features/board/useBoardRenderer';
-import { GameBoard3D } from '@/features/board3d/gameBoard3D';
+import { useBoard3D } from '@/features/board3d/useBoard3D';
 import { sideMargins, useIslandSide, type IslandSide } from '@/features/board/islandSide';
 import { boardModeOf, useScreenLayout } from '@/features/board/screenLayout';
 import { useDoubleReveal } from '@/features/board/useDoubleReveal';
@@ -2301,9 +2300,7 @@ export function GameScreen({
 
   // The board renderer (ADR-0012): the dev setting picks the 3D board; a 3D
   // board that failed draws as Skia, and the screen shows the Skia dice too.
-  const rendererChoice = useBoardRenderer();
-  const [board3DFailed, setBoard3DFailed] = useState(false);
-  const Board3D = rendererChoice === '3d' && !board3DFailed ? GameBoard3D : null;
+  const { Board3D, onRendererFailed } = useBoard3D();
 
   const boardProps: InteractiveBoardProps = {
     testID: 'game-board',
@@ -2344,7 +2341,7 @@ export function GameScreen({
         <Board3D
           {...boardProps}
           active={!paused}
-          onRendererFailed={() => setBoard3DFailed(true)}
+          onRendererFailed={onRendererFailed}
           dice={{
             dice: showDice ? dice : [],
             rollKey: showDice ? turnKey : null,

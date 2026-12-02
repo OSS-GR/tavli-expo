@@ -117,7 +117,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | M3  | Selected checker: halo and solid ring (theme `highlights.select`)                       | `BoardScene`                  | ✅ (and it rises) | — |
 | M4  | Cues on every movable checker                                                           | `cue`                         | ☐   | 2     |
 | M5  | Hint rings and ghosts, runs grouped by checker, stacked ghosts (#209)                    | `hintMarks.ts`                | ☐   | 2     |
-| M6  | Review: a turn ringed like the hint (#230)                                              | `StaticBoard turn`            | ☐   | 7     |
+| M6  | Review: a turn ringed like the hint (#230)                                              | `StaticBoard turn`            | ✅ the review keeps `StaticBoard` (ADR-0012 point 6: a still board is a picture) | 7     |
 | M7  | Pinned checker peeks out under its pinner, ring in the badge color, hidden while the pinner flies | `BoardScene`, `PIN_PEEK` | ✅ (lies under the pinner, which rests on it; a brass ring in the badge color once the pinner lands) | 4 |
 | M8  | Asodio frozen checkers: shade and frost ring                                            | `FROZEN_MARK`                 | ✅ (`BoardMarks3D`, over the picture) | 4     |
 | M9  | Count badge on a stack past five                                                         | `BoardScene` badges           | — towers instead (owner, 2026-12-01) | — |
@@ -154,7 +154,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | D9  | Reduce Motion shows the dice at rest                                                     | `diceMotion`                   | ✅  | —     |
 | D10 | Die look from theme `dice` (face, pips, ace pip, corner, edge)                           | `DieShape`                     | ◐ Carved Walnut hard-coded | 5 |
 | D11 | Opening roll card: one die each, its own canvas                                          | `game/OpeningCard.tsx` (`AnimatedDie`) | ☐ | 6 |
-| D12 | Tutorial, tour and review show dice at rest off the board                                | `DiceRow` `rollKey={null}`     | ☐   | 7     |
+| D12 | Tutorial, tour and review show dice at rest off the board                                | `DiceRow` `rollKey={null}`     | ✅ they keep `DiceRow` at rest off the board; the 3D board gets no `dice` there | 7     |
 
 ## 6. Layouts and orientation
 
@@ -208,6 +208,14 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | S8  | How to play: start pictures                                | `StaticBoard`                                                   | 7     |
 | S9  | Dev: `/dev/board`, `DiceThrowBoard`                        | `StaticBoard`, `BoardCanvas`                                    | 8 (may stay Skia) |
 | S10 | Opening roll card                                          | `AnimatedDie`, `WarmDice`                                       | 6     |
+
+**Phase 7.** The tutorial (S2) and the tour's Try a move (S3) draw the 3D board through `useBoard3D()`
+(`features/board3d/useBoard3D.ts`, the same pick as the game screen), with their dice row at rest off
+the board. Try a roll hands its dice and its throw to the 3D board, as the game screen does.
+`test:board3d` runs the tutorial and tour suites on the 3D board too. The small boards (S4 to S8)
+stay `StaticBoard` pictures, as below: Carved Walnut's board images are rendered from its 3D model
+(`build_board.py`), and the flat themes' 3D color maps come from their board images, so the
+pictures and the live board match.
 
 **Small boards (S4 to S8).** A screen may show several boards at once (the theme picker shows
 four). One live GL context per board is too many (a browser keeps about 16, and `web:smoke` allows
@@ -272,7 +280,7 @@ These are not drawing features, but the screens depend on them (review, 2026-12-
 | #   | Feature                                                                                                                                                       | Phase |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | E1  | The iOS simulator draws GL on the CPU (seconds a frame). Maestro flows and agents' simulator checks pick the Skia board (a launch flag) until a fast path exists. | 2 |
-| E2  | Key screen suites (`GameScreen.*`, tutorial, tour, `nativeParent`) run on **both** renderers from phase 2, so a row can be done with a screen test.            **Phase 2:** `GameScreen` picks the board with `useBoardRenderer()` (dev builds; `features/board3d/gameBoard3D.ts` keeps three.js out of store and web bundles). `pnpm --filter @tavli/mobile test:board3d` (CI job `test-app-board3d`) runs the `GameScreen.*` suites with the 3D board: 348 pass, 13 are `skiaOnly('Q2')` (they read the Skia dice row's own views). The tutorial and tour still draw Skia (phase 7). | ◐ | 2 |
+| E2  | Key screen suites (`GameScreen.*`, tutorial, tour, `nativeParent`) run on **both** renderers from phase 2, so a row can be done with a screen test.            **Phase 2:** `GameScreen` picks the board with `useBoardRenderer()` (dev builds; `features/board3d/gameBoard3D.ts` keeps three.js out of store and web bundles). `pnpm --filter @tavli/mobile test:board3d` (CI job `test-app-board3d`) runs the `GameScreen.*`, tutorial and tour suites with the 3D board; 13 are `skiaOnly('Q2')` (they read the Skia dice row's own views). | ✅ | 2 |
 | E3  | No hidden setting: only dev builds show the 3D board until the switch (owner decision 4).                                                                    | —     |
 | E4  | `web:smoke` fails when three.js is in the first screen's download.                                                                                            | 8     |
 | E5  | The art tools keep `BoardScene` (`export_3d.py` needs the `introEnd` screenshot).                                                                            | —     |
