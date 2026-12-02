@@ -13,8 +13,8 @@
  * - The checker of the last move group may go back where it came from, by
  *   drag or tap-tap (`withTakeBack`, #626): the Undo button on the board.
  *   Undo takes back a "2+3" move whole (`moveGroups.ts`).
- * - A move of several steps goes point by point and lands harder
- *   (`moveFeel.ts`).
+ * - A move of several steps goes point by point, taps at each stop and
+ *   lands harder (`moveFeel.ts`).
  */
 import {
   applyGameAction,
@@ -63,9 +63,9 @@ import {
   DROP_LAND_MS,
   LAND_MS,
   landingFeel,
+  moveFeels,
   playFeel,
   STEP_MS,
-  STOP_FEEL,
   type Landing,
 } from './moveFeel';
 
@@ -170,20 +170,14 @@ export function useGame3D(rng: Rng): Game3D {
     if (steps > 1) setGroups(addGroup(groups, at, steps));
     setSelected(null);
     setBusy(true);
-    flows.forEach((next, i) => {
-      const move = target.moves[i] as Move;
-      const last = i === steps - 1;
-      const start = i * STEP_MS;
-      later(start, () => setFlow(next));
-      later(start + (dropped && i === 0 ? DROP_LAND_MS : LAND_MS), () => {
-        if (last) {
-          playFeel(landingFeel(steps, landingOf(move)));
-          setBusy(false);
-        } else {
-          playFeel(move.capture === 'hit' ? landingFeel(1, 'hit') : STOP_FEEL);
-        }
-      });
-    });
+    flows.forEach((next, i) => later(i * STEP_MS, () => setFlow(next)));
+    const feels = moveFeels(target.moves.map(landingOf), dropped);
+    feels.forEach(({ at, feel }, i) =>
+      later(at, () => {
+        playFeel(feel);
+        if (i === feels.length - 1) setBusy(false);
+      }),
+    );
     return true;
   };
 

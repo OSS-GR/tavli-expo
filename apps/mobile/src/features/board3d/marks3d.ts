@@ -21,7 +21,9 @@ const LAYER = 0.04;
 function flat(color: string, opacity: number, order: number): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({
     color,
-    transparent: opacity < 1,
+    // All see-through: three draws solid things before see-through ones,
+    // whatever their order, so a solid gold ring went under its dark halo.
+    transparent: true,
     opacity,
     depthWrite: false,
     toneMapped: false,

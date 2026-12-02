@@ -34,6 +34,7 @@ import {
 import { createDie, dieCorner, type Die3D } from './dice3d';
 import { flightHeight, glideTurn, lowestReach, REST_HOLD_MS, sceneTurn } from './diceMath';
 import { disposeMark, selectMark, targetMark } from './marks3d';
+import { arcHop, arcPeak, topKeyOf, towerPlaces } from './stacks3d';
 import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
 
@@ -73,9 +74,8 @@ export const SUN_TURN = (Math.PI * 2) / 300;
 
 /** How high a picked-up checker floats above the board's top (pt). */
 const LIFT = 34;
-/** A checker that travels hops: this much height per point still to go, at most `HOP_MAX`. */
-const HOP_PER_PT = 0.22;
-const HOP_MAX = 16;
+/** How far above the frame's top a flight that crosses it passes (pt). */
+const FRAME_CLEAR = 10;
 /** How far the picked checker rises (pt). */
 const PICKED_LIFT = 10;
 /** How fast a checker eases to its place (per second; bigger is quicker). */
@@ -96,6 +96,10 @@ interface Piece {
   readonly base: THREE.Vector3;
   /** Standing on its edge (borne off, in a tray). */
   standing: boolean;
+  /** The flight now under way: the target it set off for, its length and its peak. */
+  readonly aim: THREE.Vector3;
+  trip: number;
+  peak: number;
 }
 
 function slotKindOf(key: string): 'point' | 'bar' | 'tray' {
@@ -270,6 +274,9 @@ export class Board3D {
           target: new THREE.Vector3(),
           base: new THREE.Vector3(),
           standing: false,
+          aim: new THREE.Vector3(),
+          trip: 0,
+          peak: 0,
         });
       }
     }
@@ -418,12 +425,25 @@ export class Board3D {
     if (this.highlights) {
       for (const t of marks?.targets ?? []) {
         const m = targetMark(this.highlights, this.radius, t.steps);
-        m.position.set(t.x, restHeight(this.model, t.kind) + 0.6, t.y);
+        // On the checkers already there, so a full point shows its mark too.
+        m.position.set(t.x, restHeight(this.model, t.kind) + this.heightAt(t.x, t.y) + 0.6, t.y);
         this.scene.add(m);
         this.targetMarks.push(m);
       }
     }
     this.dirty = true;
+  }
+
+  /** How high the checkers resting at (x, y) stand (pt): 0 on bare wood. */
+  private heightAt(x: number, y: number): number {
+    let top = 0;
+    for (const p of this.pieces) {
+      if (!p.mesh.visible || p.standing) continue;
+      if (Math.hypot(p.target.x - x, p.target.z - y) > this.radius * 0.5) continue;
+      const kind = slotKindOf(p.key ?? '');
+      top = Math.max(top, p.target.y - restHeight(this.model, kind) + this.thickness);
+    }
+    return top;
   }
 
   /** The theme's highlight look (`theme.highlights`), for `setMarks`. */
@@ -530,9 +550,16 @@ export class Board3D {
   /** Places the checkers of `picture` (laid out on `geo`, in layout pt). */
   setPicture(picture: BoardPicture) {
     this.dirty = true;
-    const wanted = new Map<string, { x: number; y: number; standing: boolean; owner: PlayerId }>();
+    const wanted = new Map<
+      string,
+      { x: number; y: number; standing: boolean; owner: PlayerId; layer: number }
+    >();
     for (const c of picture.checkers) {
-      wanted.set(c.key, { x: c.x, y: c.y, standing: false, owner: c.owner });
+      wanted.set(c.key, { x: c.x, y: c.y, standing: false, owner: c.owner, layer: 0 });
+    }
+    // Past the fifth, checkers stand on the fifth: the 3D board has no count badge.
+    for (const [key, place] of towerPlaces(picture)) {
+      wanted.set(key, { ...place, standing: false });
     }
     for (const tray of picture.trays) {
       tray.rects.forEach((rect, i) => {
@@ -541,6 +568,7 @@ export class Board3D {
           y: rect.y + rect.height / 2,
           standing: true,
           owner: tray.owner,
+          layer: 0,
         });
       });
     }
@@ -568,13 +596,44 @@ export class Board3D {
       const wasHidden = !p.mesh.visible;
       p.mesh.visible = true;
       p.standing = place.standing;
-      const y = restHeight(this.model, slotKindOf(p.key!)) + (place.standing ? this.radius : 0);
+      const y =
+        restHeight(this.model, slotKindOf(p.key!)) +
+        (place.standing ? this.radius : 0) +
+        place.layer * this.thickness;
       p.target.set(place.x, y, place.y);
       if (wasHidden) {
         p.base.copy(p.target);
+        p.aim.copy(p.target);
+        p.trip = 0;
         p.mesh.position.copy(p.target);
       }
     }
+    this.keys = new Set(this.pieces.flatMap((p) => (p.mesh.visible && p.key ? [p.key] : [])));
+  }
+
+  /** The checker's height (pt). */
+  private get thickness(): number {
+    return this.radius * CHECKER_THICKNESS;
+  }
+
+  /** The keys of the checkers on the board now. */
+  private keys = new Set<string>();
+
+  /**
+   * Sets off a flight when `p`'s target moved: an arc over what stands
+   * between, and over the frame when it changes halves or goes to a tray.
+   */
+  private aimFlight(p: Piece) {
+    if (p.aim.distanceToSquared(p.target) < 1) return;
+    p.aim.copy(p.target);
+    p.trip = Math.hypot(p.target.x - p.base.x, p.target.z - p.base.z);
+    const middle = this.model.height / 2;
+    const halves = (p.base.z - middle) * (p.target.z - middle) < 0;
+    // Changing halves passes the frame between them; a bear-off, the tray's wall.
+    const walls = halves || p.standing;
+    const floor = Math.min(p.base.y, p.target.y);
+    const clear = walls ? this.model.top - floor + FRAME_CLEAR : 0;
+    p.peak = arcPeak(p.trip, clear);
   }
 
   /** The board point (layout pt) under a touch on the view, on the plane at `height`. */
@@ -589,7 +648,9 @@ export class Board3D {
 
   /** Picks up the piece with `key`; it lifts and follows the finger. */
   pickUp(key: string): boolean {
-    const p = this.pieces.find((q) => q.key === key && q.mesh.visible);
+    // On a tower, the checker on top comes up.
+    const on = topKeyOf(key, this.keys);
+    const p = this.pieces.find((q) => q.key === on && q.mesh.visible);
     if (!p) return false;
     this.dragged = p;
     this.dirty = true;
@@ -625,21 +686,27 @@ export class Board3D {
     const k = 1 - Math.exp(-EASE * dt);
     let moving = this.dirty || this.sunMoving || this.dragged !== null;
     let ringAt = false;
+    const top = this.selected === null ? null : topKeyOf(this.selected, this.keys);
     for (const p of this.pieces) {
       if (!p.mesh.visible) continue;
+      if (p === this.dragged) {
+        p.aim.copy(p.target);
+        p.trip = 0;
+      } else {
+        this.aimFlight(p);
+      }
       p.base.lerp(p.target, p === this.dragged ? Math.min(1, k * 1.6) : k);
-      // A checker that travels hops along the way (not the one under the finger).
+      // A checker that travels flies in an arc (not the one under the finger).
       const away = Math.hypot(p.target.x - p.base.x, p.target.z - p.base.z);
-      const hop = p === this.dragged ? 0 : Math.min(HOP_MAX, away * HOP_PER_PT);
+      const hop = arcHop(p.peak, p.trip, away);
       // The picked checker rises a little, so the eye finds it.
-      const raised =
-        p.key !== null && p.key === this.selected && p !== this.dragged ? PICKED_LIFT : 0;
+      const raised = p.key !== null && p.key === top && p !== this.dragged ? PICKED_LIFT : 0;
       p.mesh.position.set(p.base.x, p.base.y + hop + raised, p.base.z);
       const lifted = p === this.dragged ? 1.08 : 1;
       const s = p.mesh.scale.x + (lifted - p.mesh.scale.x) * k;
       p.mesh.scale.setScalar(s);
       p.mesh.rotation.z = p.standing ? Math.PI / 2 : 0;
-      if (this.selectRing && p.key !== null && p.key === this.selected) {
+      if (this.selectRing && p.key !== null && p.key === top) {
         this.selectRing.position.set(
           p.mesh.position.x,
           p.mesh.position.y + this.radius * CHECKER_THICKNESS * s + 0.4,

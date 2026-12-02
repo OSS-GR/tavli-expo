@@ -26,13 +26,18 @@ Open it in a development build: `tavlaki://dev/board3d`.
   a faint gold fill, a dark halo and a dashed gold ring; a target reached with several dice has no
   fill, shorter dashes and one gold dot per die. The picked checker rises a little with a solid gold
   ring round it.
-- **Move sounds** (`moveFeel.ts`): only the theme's own takes. One step lands with one
-  `checkerPlace` take; two steps lay two takes 22 ms apart (medium haptic); three or four (a double
-  with one checker) lay three (heavy haptic). A hit lands with `checkerHit`, a bear-off with
-  `bearOff`. Stops on the way only tick (a haptic), so nothing cuts the landing short. Undo and the
-  take-back land with `checkerPlace`; a pick-up and a wrong drop play the game's `checkerPickUp` and
-  `invalidMove`. (Owner, 2026-12-01: the first try with made sounds and a tap on every stop sounded
-  bad and broken.)
+- **Move sounds** (`moveFeel.ts`): only the theme's own takes. A checker moved with several dice
+  goes point by point and each stop taps with its own take, so three steps sound "tap, tap, tap"
+  (owner, 2026-12-01); the stops tick a light haptic and the landing's haptic grows with the steps.
+  A hit plays `checkerHit`, a bear-off `bearOff`. One take per stop, 230 ms apart: a take lasts
+  0.19 s and the player rotates three, so none cuts another. (An earlier try laid two or three
+  takes on the landing, 22 ms apart; the rotated takes cut each other and it sounded broken.) Undo
+  and the take-back land with `checkerPlace`; a pick-up and a wrong drop play the game's
+  `checkerPickUp` and `invalidMove`.
+- **Stacks and flights** (`stacks3d.ts`): past the fifth checker on a point the others stand on the
+  fifth, one layer each (the flat board shows a count badge instead); a touch picks the top one.
+  A checker that travels flies in an arc, higher for a long move and over the frame between the
+  halves.
 - **Light and finish:** the sun starts at the bottom left, 51° up, and goes round once in 5 minutes
   (`SUN_TURN`, owner, 2026-12-01). A low sun shone harshly on the wood: a smooth, half-metal surface
   gives a sharp highlight at grazing light. **Wood finish** sets the roughness: Matte (the default,
@@ -112,6 +117,30 @@ expo-gl notes:
 - Not timed on a phone yet.
 - In Tilted and Seated, the checkers in the far row of each half show only as faint outlines
   (seen on the simulator, Light). Not found yet.
-- One layout (portrait); no count badges for stacks over 5; no doubles grid for the dice.
+- One layout (portrait); no doubles grid for the dice.
 - Moving it into the game means the game's touch, flights, hints and screen-reader move list on top
   of `Board3D`, behind a setting. That is the real cost, and a decision for the owner after trying it.
+
+## Bugs seen on the phone
+
+From the owner's screen recording on the iPhone 18 Pro (2026-12-01, 28 s, Play mode, top view, roll
+2-3), and the owner's note after it. All fixed the same day; the cause of each is below.
+
+1. **A moved checker went invisible.** A drop on the point with 5 checkers made it 6, and the flat
+   layout draws at most 5 and a count badge (`layoutBoard`). The 3D board drew no badge, so the
+   sixth checker had no place and was hidden. Now the checkers past the fifth stand on the fifth,
+   one layer each (`towerPlaces` in `stacks3d.ts`); a touch there picks the top one (`topKeyOf`),
+   and a target mark sits on top of the checkers already there.
+2. **Undo put the position back but not the checker.** Same cause as 1.
+3. **A 2+3 move hid the checker for a moment.** Its first stop was that same point with 5.
+   Same cause as 1.
+4. **Flights went through things.** A checker flew too low and slid under the stacks and under
+   the frame between the halves. Now it flies in an arc (`arcPeak`, `arcHop`): higher for a long
+   move, over the frame when it changes halves, at full height over most of the trip.
+5. **The select ring was dark, not gold.** three draws solid things before see-through ones, so
+   the solid gold ring went under its see-through dark halo. Every mark layer is see-through now,
+   so they draw in their order.
+6. **No tap at each stop.** A move of several steps by one checker made one landing sound, so 3
+   steps did not sound "tap, tap, tap". Now each stop plays its own take and the landing ends it
+   (`moveFeels` in `moveFeel.ts`). The stops are 230 ms apart and a take lasts 0.19 s, so no take
+   cuts the one before.
