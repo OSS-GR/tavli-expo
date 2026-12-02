@@ -34,7 +34,7 @@ import { boardDiceBox } from '@/features/board/boardDice';
 import { diceLabel } from '@/features/board/diceLabel';
 import { InteractiveBoard } from '@/features/board/InteractiveBoard';
 import { boardLayout, useHomeBoardSide, type Size } from '@/features/board/boardTheme';
-import { flightMs } from '@/features/board/flights';
+import { FLIGHT_MS, flightMs } from '@/features/board/flights';
 import { fitBoardWithShadow, type ScreenPoint } from '@/features/board/geometry';
 import { hintHighlights } from '@/features/board/hintMarks';
 import {
@@ -55,7 +55,8 @@ import { BOARD_SUN } from './board3d';
 import { BoardMarks3D } from './BoardMarks3D';
 import { Board3DView, type BoardTouch } from './Board3DView';
 import { board3DGeometry } from './geometry3d';
-import { marksTo3D, swipeToModel, toScreen, type ModelPose } from './screenMap';
+import { chainFlights } from './flights3d';
+import { marksTo3D, swipeToModel, toModel, toScreen, type ModelPose } from './screenMap';
 import { board3DFor, theme3D, type ModelShape } from './themes3d';
 
 /** The sun of the game board: the light the board art is drawn with. */
@@ -283,6 +284,24 @@ function Board3DPlay({
     return marksTo3D(geo, modelGeo, lit, pose);
   }, [geo, modelGeo, pose, current, hint, board, view, mover, cue, dragOn, sources]);
 
+  // The flights in model points, joined per checker: the 3D checkers fly on
+  // the screen's timing (a hit's delay, the other player's pace, fast forward).
+  const chains = useMemo(() => {
+    if (!geo) return [];
+    const at = (p: ScreenPoint) => toModel(geo, modelGeo, p, pose);
+    return chainFlights(
+      flights.map((f) => ({
+        id: f.id,
+        owner: f.owner,
+        from: at(f.from),
+        to: at(f.to),
+        via: (f.via ?? []).map(at),
+        delay: f.delay,
+        legMs: f.legMs ?? FLIGHT_MS,
+      })),
+    );
+  }, [flights, geo, modelGeo, pose]);
+
   // Each flight ends on time, as on the Skia board, so the game goes on.
   const flown = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const flightDone = useRef(onFlightDone);
@@ -399,6 +418,7 @@ function Board3DPlay({
           }}
           frame={frame}
           shape={modelShape}
+          flights={chains}
           onRolled={onRolled}
           rollSound={false}
           {...(diceShown ? { dice: diceShown } : {})}

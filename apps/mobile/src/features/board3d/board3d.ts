@@ -36,6 +36,7 @@ import { createDie, dieCorner, type Die3D, type DieStyle } from './dice3d';
 import { flightHeight, glideTurn, lowestReach, REST_HOLD_MS, sceneTurn } from './diceMath';
 import { disposeMark, selectMark, targetMark } from './marks3d';
 import { arcHop, arcPeak, topKeyOf, towerPlaces } from './stacks3d';
+import { chainAt, legEase, type Chain } from './flights3d';
 import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
 import { FrameStats, type FrameSummary } from './frameStats';
@@ -110,6 +111,17 @@ interface Piece {
   readonly aim: THREE.Vector3;
   trip: number;
   peak: number;
+  /** A flight the screen timed (`fly`): its legs in scene points, and when it began. */
+  path: { legs: PathLeg[]; t0: number | null } | null;
+}
+
+/** One leg of a timed flight, in the scene's points (y up). */
+interface PathLeg {
+  readonly start: number;
+  readonly ms: number;
+  readonly from: THREE.Vector3;
+  readonly to: THREE.Vector3;
+  readonly peak: number;
 }
 
 function slotKindOf(key: string): 'point' | 'bar' | 'tray' {
@@ -329,6 +341,7 @@ export class Board3D {
           aim: new THREE.Vector3(),
           trip: 0,
           peak: 0,
+          path: null,
         });
       }
     }
@@ -866,19 +879,93 @@ export class Board3D {
     if (p.aim.distanceToSquared(p.target) < 1) return;
     p.aim.copy(p.target);
     p.trip = Math.hypot(p.target.x - p.base.x, p.target.z - p.base.z);
+    const halves = this.crossesBar(p.base, p.target);
+    // Changing halves passes the frame between them; a bear-off, the tray's wall.
+    const walls = halves || p.standing;
+    const floor = Math.min(p.base.y, p.target.y);
+    const clear = walls ? this.model.top - floor + FRAME_CLEAR : 0;
+    p.peak = arcPeak(p.trip, clear);
+  }
+
+  /** Does a flight from `a` to `b` (scene points) change halves, over the bar? */
+  private crossesBar(a: THREE.Vector3, b: THREE.Vector3): boolean {
     // The bar splits the halves: across a tall board, down a landscape one.
     const bar = this.geo.layout.bar.rect;
     const across = bar.w * this.geo.width > bar.h * this.geo.height;
     const middle = across
       ? this.geo.y + (bar.y + bar.h / 2) * this.geo.height
       : this.geo.x + (bar.x + bar.w / 2) * this.geo.width;
-    const [from, to] = across ? [p.base.z, p.target.z] : [p.base.x, p.target.x];
-    const halves = (from - middle) * (to - middle) < 0;
-    // Changing halves passes the frame between them; a bear-off, the tray's wall.
-    const walls = halves || p.standing;
-    const floor = Math.min(p.base.y, p.target.y);
-    const clear = walls ? this.model.top - floor + FRAME_CLEAR : 0;
-    p.peak = arcPeak(p.trip, clear);
+    const [from, to] = across ? [a.z, b.z] : [a.x, b.x];
+    return (from - middle) * (to - middle) < 0;
+  }
+
+  /** The flight ids already flown (`fly` takes each once). */
+  private flown = new Set<string>();
+
+  /**
+   * Flies checkers on the screen's timing (`flights3d.ts`): each chain's
+   * checker is the one that rests where it lands. It waits at the chain's
+   * start, then flies leg by leg, each in an arc. Call after `setPicture`.
+   * Reduce Motion: they stay where `setPicture` put them.
+   */
+  fly(chains: readonly Chain[]) {
+    for (const chain of chains) {
+      if (chain.ids.every((id) => this.flown.has(id))) continue;
+      for (const id of chain.ids) this.flown.add(id);
+      if (this.still) continue;
+      const p = this.pieces.find(
+        (q) =>
+          q.pose.visible &&
+          q.owner === chain.owner &&
+          q.path === null &&
+          q !== this.dragged &&
+          Math.hypot(q.target.x - chain.to.x, q.target.z - chain.to.y) < this.radius * 0.6,
+      );
+      if (!p) continue;
+      const floor = restHeight(this.model, 'point');
+      const legs = chain.legs.map((leg, i) => {
+        const from = new THREE.Vector3(leg.from.x, floor, leg.from.y);
+        // The first leg leaves from where the checker is, when it is there.
+        if (i === 0 && Math.hypot(p.base.x - leg.from.x, p.base.z - leg.from.y) < this.radius) {
+          from.y = p.base.y;
+        }
+        const last = i === chain.legs.length - 1;
+        const to = last ? p.target.clone() : new THREE.Vector3(leg.to.x, floor, leg.to.y);
+        const trip = Math.hypot(to.x - from.x, to.z - from.z);
+        const walls = this.crossesBar(from, to) || (last && p.standing);
+        const clear = walls ? this.model.top - Math.min(from.y, to.y) + FRAME_CLEAR : 0;
+        return { start: leg.start, ms: leg.ms, from, to, peak: arcPeak(trip, clear) };
+      });
+      p.path = { legs, t0: null };
+      p.base.copy(legs[0]!.from);
+      p.aim.copy(p.target);
+      p.trip = 0;
+      this.dirty = true;
+    }
+    // Keep the memory small: old ids never come again.
+    if (this.flown.size > 400) this.flown = new Set([...this.flown].slice(-200));
+  }
+
+  /** Places a checker on its timed flight at `time`; `false` once it has landed. */
+  private flyAlong(p: Piece, time: number): boolean {
+    const path = p.path!;
+    if (path.t0 === null) path.t0 = time;
+    const at = chainAt(path.legs, time - path.t0);
+    if ('done' in at) {
+      p.path = null;
+      p.base.copy(p.target);
+      p.aim.copy(p.target);
+      p.trip = 0;
+      p.pose.position.copy(p.target);
+      // One more frame draws it landed.
+      this.dirty = true;
+      return false;
+    }
+    const leg = path.legs[at.leg]!;
+    const e = legEase(at.t);
+    p.base.lerpVectors(leg.from, leg.to, e);
+    p.pose.position.set(p.base.x, p.base.y + leg.peak * Math.sin(Math.PI * at.t), p.base.z);
+    return true;
   }
 
   /** The board point (layout pt) under a touch on the view, on the plane at `height`. */
@@ -940,6 +1027,14 @@ export class Board3D {
     const top = this.selected === null ? null : topKeyOf(this.selected, this.keys);
     for (const p of this.pieces) {
       if (!p.pose.visible) continue;
+      if (p.path !== null && p !== this.dragged) {
+        if (this.flyAlong(p, time)) {
+          p.pose.scale.setScalar(1);
+          p.pose.rotation.z = p.standing ? Math.PI / 2 : 0;
+          moving = true;
+          continue;
+        }
+      }
       if (p === this.dragged) {
         p.aim.copy(p.target);
         p.trip = 0;

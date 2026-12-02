@@ -312,3 +312,79 @@ describe('Plakoto pins on the 3D board (parity M7)', () => {
     expect(rings[0]!.count).toBe(2);
   });
 });
+
+describe('timed flights on the 3D board (parity C4, C7)', () => {
+  it('waits, flies the checker that lands on the chain, then sets it down', () => {
+    const b = new Board3D(
+      gl as never,
+      theme3D('carved-walnut').model,
+      BOARD3D_GEO,
+      new THREE.Texture(),
+      '#000',
+      getTheme('carved-walnut').dice,
+    );
+    const view = { viewer: 'white' as const, direction: SAMPLE_DIRECTIONS.start };
+    const before = layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.start, view);
+    const after = layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.midgame, view);
+    b.setPicture(before);
+    let t = settle(b, 1);
+    // A white checker that rests where none rested before, and a white
+    // place it may have left.
+    const near = (a: { x: number; y: number }, c: { x: number; y: number }) =>
+      Math.hypot(a.x - c.x, a.y - c.y) < 0.5;
+    const landed = after.checkers.find(
+      (c) => c.owner === 'white' && !before.checkers.some((o) => near(o, c)),
+    )!;
+    const left = before.checkers.find(
+      (c) => c.owner === 'white' && !after.checkers.some((o) => near(o, c)),
+    )!;
+    b.setPicture(after);
+    b.fly([
+      {
+        owner: 'white',
+        ids: ['f1'],
+        legs: [{ start: 300, ms: 200, from: left, to: landed }],
+        to: landed,
+      },
+    ]);
+    const pieces = () =>
+      b.scene.children
+        .filter(
+          (c): c is THREE.InstancedMesh =>
+            c instanceof THREE.InstancedMesh && c.geometry instanceof THREE.LatheGeometry,
+        )
+        .flatMap((m) =>
+          Array.from({ length: m.count }, (_, i) => {
+            const at = new THREE.Matrix4();
+            m.getMatrixAt(i, at);
+            return new THREE.Vector3().setFromMatrixPosition(at);
+          }),
+        );
+    const at = (p: { x: number; y: number }) =>
+      pieces().filter((q) => Math.hypot(q.x - p.x, q.z - p.y) < 0.5);
+    b.frame((t += 16));
+    const start = t;
+    // Waiting: still where it left, nothing on the landing yet.
+    while (t < start + 250) b.frame((t += 16));
+    expect(at(left)).toHaveLength(1);
+    expect(at(landed)).toHaveLength(0);
+    // Half way, it is in the air between the two.
+    while (t < start + 400) b.frame((t += 16));
+    expect(at(left)).toHaveLength(0);
+    expect(at(landed)).toHaveLength(0);
+    // Landed on time.
+    while (t < start + 520) b.frame((t += 16));
+    expect(at(landed)).toHaveLength(1);
+    // A chain comes once: the same ids again do nothing.
+    b.fly([
+      {
+        owner: 'white',
+        ids: ['f1'],
+        legs: [{ start: 0, ms: 200, from: left, to: landed }],
+        to: landed,
+      },
+    ]);
+    b.frame((t += 16));
+    expect(at(landed)).toHaveLength(1);
+  });
+});

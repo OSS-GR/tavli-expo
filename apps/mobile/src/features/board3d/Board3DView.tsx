@@ -47,6 +47,7 @@ import {
 } from './board3d';
 import { board3DGeometry } from './geometry3d';
 import type { TopFrame } from './screenMap';
+import type { Chain } from './flights3d';
 import type { BoardModel } from './model';
 import { board3DFor, FALLBACK_3D_THEME, theme3D, type ModelShape } from './themes3d';
 import { dragOrbit, pinchOrbit } from './orbit';
@@ -100,6 +101,8 @@ export interface Board3DViewProps {
    * the view with a small margin.
    */
   frame?: TopFrame | null;
+  /** The game's flights as chains (`flights3d.ts`): their checkers fly on the screen's timing. */
+  flights?: readonly Chain[];
   /** Which of the theme's models to draw (the tall one by default). A new shape builds a new scene. */
   shape?: ModelShape;
   /** Two fingers moved the view: it is the free view now. */
@@ -211,6 +214,7 @@ export function Board3DView({
   onFailed,
   onViewLayout,
   shape = 'tall',
+  flights,
   testID,
 }: Board3DViewProps) {
   const { model, colorMap } = board3DFor(theme.id, shape) ?? theme3D(theme.id);
@@ -251,6 +255,10 @@ export function Board3DView({
     latest.current = { board, view, picture, touch };
     engine.current?.setPicture(picture);
   }, [board, view, picture, touch]);
+  // After the picture: the checkers that land fly on the screen's timing.
+  useEffect(() => {
+    if (flights) engine.current?.fly(flights);
+  }, [flights, picture]);
   const latestMarks = useRef(marks);
   useEffect(() => {
     latestMarks.current = marks;
