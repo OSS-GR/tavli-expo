@@ -767,10 +767,18 @@ export class Board3D {
       string,
       { x: number; y: number; standing: boolean; owner: PlayerId; layer: number }
     >();
-    for (const c of picture.checkers) {
-      wanted.set(c.key, { x: c.x, y: c.y, standing: false, owner: c.owner, layer: 0 });
+    // A pinned checker (Plakoto) lies on the wood, peeking out on the base
+    // side; the pinner's first checker rests on it.
+    const pinned = new Set<string>();
+    for (const pin of picture.pins) {
+      wanted.set(pin.key, { x: pin.x, y: pin.y, standing: false, owner: pin.owner, layer: 0 });
+      pinned.add(`${pin.key.slice(0, -':pinned'.length)}:0`);
     }
-    // Past the fifth, checkers stand on the fifth: the 3D board has no count badge.
+    for (const c of picture.checkers) {
+      const layer = pinned.has(c.key) ? 1 : 0;
+      wanted.set(c.key, { x: c.x, y: c.y, standing: false, owner: c.owner, layer });
+    }
+    // Past the fifth, checkers stand on the fifth (the count badge is `BoardMarks3D`).
     for (const [key, place] of towerPlaces(picture)) {
       wanted.set(key, { ...place, standing: false });
     }

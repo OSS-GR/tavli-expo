@@ -257,3 +257,42 @@ describe('the top camera on every board pose (phase 3)', () => {
     }
   });
 });
+
+describe('Plakoto pins on the 3D board (parity M7)', () => {
+  it('lays the pinned checker on the wood and rests the pinner on it', () => {
+    const b = new Board3D(
+      gl as never,
+      theme3D('carved-walnut').model,
+      BOARD3D_GEO,
+      new THREE.Texture(),
+      '#000',
+      getTheme('carved-walnut').dice,
+    );
+    const view = { viewer: 'white' as const, direction: SAMPLE_DIRECTIONS.plakotoPins };
+    const picture = layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.plakotoPins, view);
+    expect(picture.pins).toHaveLength(2);
+    b.setPicture(picture);
+    settle(b, 1);
+    const all = b.scene.children
+      .filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh)
+      .flatMap((m) =>
+        Array.from({ length: m.count }, (_, i) => {
+          const at = new THREE.Matrix4();
+          m.getMatrixAt(i, at);
+          return new THREE.Vector3().setFromMatrixPosition(at);
+        }),
+      );
+    expect(all).toHaveLength(30);
+    const at = (x: number, z: number) =>
+      all.filter((p) => Math.hypot(p.x - x, p.z - z) < 0.5).map((p) => p.y);
+    for (const pin of picture.pins) {
+      const under = at(pin.x, pin.y);
+      expect(under).toHaveLength(1);
+      const first = picture.checkers.find((c) => c.key === pin.key.replace(':pinned', ':0'))!;
+      const over = at(first.x, first.y);
+      expect(over).toHaveLength(1);
+      // One checker's thickness higher: it rests on the pinned one.
+      expect(over[0]! - under[0]!).toBeGreaterThan(1);
+    }
+  });
+});

@@ -78,7 +78,7 @@ Every prop the screens pass today (game screen, tutorial, tour). The 3D twin tak
 | P14  | `cue`                                  | Rings every movable checker while none is selected (tutorial, tour)                                  | ◐ lit through `marksTo3D`; no test yet | 2 |
 | P15  | `onPickUp`, `onIllegalDrop`            | Feedback hooks (pick-up sound, invalid move)                                                         | ✅  | 2 |
 | P16  | `onGeometry`                           | The fitted geometry after each layout (flights, dice box, tests)                                     | ✅  | 2 |
-| P17  | `marks.frozen`                         | Asodio checkers frozen by the quarter lock                                                           | ☐   | 4 |
+| P17  | `marks.frozen`                         | Asodio checkers frozen by the quarter lock                                                           | ✅ (`BoardMarks3D`) | 4 |
 | P18  | `hint`                                 | Rings the hint's checkers and targets while none is selected (#209)                                  | ◐ lit through `hintHighlights` + `marksTo3D`; no test yet | 2 |
 | P19  | `accessibilityLabel`                   | The board is one `image` with this label                                                             | ✅  | 2 |
 | P20  | `testID` (+ `-pan`, `-tap`, `-canvas`) | Tests fire `layout` on it and drive the gestures by these ids                                        | ✅ `-pan`, `-tap`, `-canvas` (the `GLView`) | 2 |
@@ -118,10 +118,10 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | M4  | Cues on every movable checker                                                           | `cue`                         | ☐   | 2     |
 | M5  | Hint rings and ghosts, runs grouped by checker, stacked ghosts (#209)                    | `hintMarks.ts`                | ☐   | 2     |
 | M6  | Review: a turn ringed like the hint (#230)                                              | `StaticBoard turn`            | ☐   | 7     |
-| M7  | Pinned checker peeks out under its pinner, ring in the badge color, hidden while the pinner flies | `BoardScene`, `PIN_PEEK` | ☐ | 4 |
-| M8  | Asodio frozen checkers: shade and frost ring                                            | `FROZEN_MARK`                 | ☐   | 4     |
+| M7  | Pinned checker peeks out under its pinner, ring in the badge color, hidden while the pinner flies | `BoardScene`, `PIN_PEEK` | ◐ (the pinned checker lies under the pinner and peeks out; no ring yet) | 4 |
+| M8  | Asodio frozen checkers: shade and frost ring                                            | `FROZEN_MARK`                 | ✅ (`BoardMarks3D`, over the picture) | 4     |
 | M9  | Count badge on a stack past five                                                         | `BoardScene` badges           | — towers instead (owner, 2026-12-01) | — |
-| M10 | Asodio "to enter" stacks always show their count                                         | badges                        | ☐ (a count is still needed there) | 4 |
+| M10 | Asodio "to enter" stacks always show their count                                         | badges                        | ✅ (`BoardMarks3D`: every badge, towers too, since the top view hides a height) | 4 |
 | M11 | Marks sit on top of the checkers already on a point                                     | —                             | ✅  | —     |
 
 ## 4. Checkers, bar, trays, flights
@@ -167,7 +167,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | L5  | Home board side left or right: mirrored layout, mirrored art when not symmetric (#175)        | `mirrorLayout`, `boardLayout`        | ✅ (the view flips) | 3     |
 | L6  | The pass-and-play flip is a change of viewer only                                             | `boardModel`                         | ✅ (shared) | — |
 | L7  | Turning the phone never remounts the board, the dice or a card; dice wait for the new geometry | `spaceKey`, `useScreenLayout`        | ◐ (a new model builds a new scene: check on the phone) | 3     |
-| L8  | Fevga's `parallel` direction                                                                  | `boardModel`                         | ✅ (shared) | 4 (check) |
+| L8  | Fevga's `parallel` direction                                                                  | `boardModel`                         | ✅ (shared; Fevga suites run on 3D) | 4 (check) |
 | L9  | The board fits its space with room for its shadow (`fitBoardWithShadow`)                     | `geometry.ts`                        | ✅ | 3     |
 
 ## 7. Games
@@ -175,10 +175,10 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | #   | Feature                                                         | 3D  | Phase |
 | --- | --------------------------------------------------------------- | --- | ----- |
 | G1  | Portes                                                          | ✅  | —     |
-| G2  | Plakoto: pins drawn (M7), the mother question card (screen)     | ☐   | 4     |
-| G3  | Fevga: start position, direction                                | ☐   | 4     |
-| G4  | Asodio: to-enter stacks, loading lock, frozen marks, A6 (M8, M10) | ☐ | 4     |
-| G5  | Acey-Deucey presets: a turn that keeps the same player          | ☐ (follows `toMove`) | 4 |
+| G2  | Plakoto: pins drawn (M7), the mother question card (screen)     | ◐ (pins, no ring yet; the mother card is the screen) | 4     |
+| G3  | Fevga: start position, direction                                | ✅ | 4     |
+| G4  | Asodio: to-enter stacks, loading lock, frozen marks, A6 (M8, M10) | ✅ | 4     |
+| G5  | Acey-Deucey presets: a turn that keeps the same player          | ✅ (`GameScreen.chosenDouble` runs on 3D) | 4 |
 
 ## 8. Look and themes
 

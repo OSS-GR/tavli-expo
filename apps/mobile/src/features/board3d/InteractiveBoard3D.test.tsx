@@ -1,9 +1,12 @@
 import { applyGameAction, currentBoard, legalNextMoves, type GameFlow } from '@tavli/engine';
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { boardLayout } from '@/features/board/boardTheme';
+import { frozenSlotKeys, layoutBoard } from '@/features/board/boardModel';
 import { fitBoardWithShadow, type BoardGeometry } from '@/features/board/geometry';
+import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
 import { buildSources } from '@/features/board/interaction';
 
 import type { RecordingCrashReporter } from '@tavli/contracts';
@@ -231,6 +234,48 @@ describe('<InteractiveBoard3D />', () => {
       expect(onMove).toHaveBeenCalledWith(target.moves[0], geo, null);
     },
   );
+
+  it('badges the to-enter stacks and marks frozen checkers over the picture (M8, M10)', async () => {
+    const view = { viewer: 'white' as const, direction: SAMPLE_DIRECTIONS.asodioFrozen };
+    const board = SAMPLE_POSITIONS.asodioFrozen;
+    const frozen = frozenSlotKeys({ white: [18, 16, 14], black: [5] }, view);
+    const onGeometry = jest.fn();
+    await renderBoard(newGame(), {
+      onGeometry,
+      board,
+      view,
+      legal: [],
+      marks: { frozen },
+    });
+    const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
+    const picture = layoutBoard(geo, board, view, { frozen });
+    const marked = picture.checkers.filter((c) => c.frozen);
+    expect(marked.length).toBeGreaterThan(0);
+    for (const c of marked) {
+      const mark = screen.getByTestId(`board-marks-frozen-${c.key}`, {
+        includeHiddenElements: true,
+      });
+      expect(StyleSheet.flatten(mark.props.style)).toMatchObject({
+        left: c.x - c.r,
+        top: c.y - c.r,
+      });
+    }
+    // Asodio's stacks waiting to enter always show their count.
+    const loading = SAMPLE_POSITIONS.asodioLoading;
+    await renderBoard(newGame(), { onGeometry, board: loading, view, legal: [] });
+    const counts = layoutBoard(
+      onGeometry.mock.calls.at(-1)![0] as BoardGeometry,
+      loading,
+      view,
+    ).badges;
+    expect(counts.length).toBeGreaterThan(0);
+    for (const b of counts) {
+      const badge = screen.getByTestId(`board-marks-badge-${b.key}`, {
+        includeHiddenElements: true,
+      });
+      expect(badge).toHaveTextContent(String(b.count), { exact: true });
+    }
+  });
 
   it('gives back its GL view while the screen is not on top, and builds it again (R3)', async () => {
     const onMove = jest.fn(() => true);

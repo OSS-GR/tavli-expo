@@ -29,6 +29,7 @@ import { StyleSheet } from 'react-native-unistyles';
 
 import type { BoardRendererProps } from '@/features/board/boardRenderer';
 import type { BoardShape } from '@/features/board/screenLayout';
+import { layoutBoard } from '@/features/board/boardModel';
 import { boardDiceBox } from '@/features/board/boardDice';
 import { diceLabel } from '@/features/board/diceLabel';
 import { InteractiveBoard } from '@/features/board/InteractiveBoard';
@@ -51,6 +52,7 @@ import { throwStart } from '@/features/dice-throw/throwStart';
 import { crashReporter } from '@/services';
 
 import { BOARD_SUN } from './board3d';
+import { BoardMarks3D } from './BoardMarks3D';
 import { Board3DView, type BoardTouch } from './Board3DView';
 import { board3DGeometry } from './geometry3d';
 import { marksTo3D, swipeToModel, toScreen, type ModelPose } from './screenMap';
@@ -128,6 +130,7 @@ function Board3DPlay({
   onIllegalDrop,
   onGeometry,
   hint,
+  marks,
   accessibilityLabel,
   testID,
   dice,
@@ -357,6 +360,14 @@ function Board3DPlay({
       geo && fresh ? { x: geo.x, y: geo.y, width: geo.width, height: geo.height, ...pose } : null,
     [geo, fresh, pose],
   );
+  // Badges and frozen marks over the picture, in screen points (M8, M10).
+  const screenPicture = useMemo(
+    () => (geo && fresh ? layoutBoard(geo, board, view, marks) : null),
+    [geo, fresh, board, view, marks],
+  );
+  const flying = new Set<string>();
+  for (const f of flights) if (f.hide) flying.add(f.hide);
+
   const diceShown = useMemo(
     () => (shown.length > 0 ? { views: shown, split: dice?.split ?? false } : undefined),
     [shown, dice?.split],
@@ -399,6 +410,14 @@ function Board3DPlay({
           {...(marks3d ? { marks: marks3d } : {})}
           {...(testID ? { testID } : {})}
         />
+        {screenPicture ? (
+          <BoardMarks3D
+            theme={theme}
+            picture={screenPicture}
+            hidden={flying}
+            {...(testID ? { testID: `${testID}-marks` } : {})}
+          />
+        ) : null}
       </View>
       {diceBox ? (
         <View
