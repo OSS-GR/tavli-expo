@@ -2,13 +2,14 @@
  * The 3D dice at rest in the engine (`Board3D.setDice`): the fade, the
  * slash and a double's split. WebGL and the rounded dice are faked.
  */
+import { getTheme } from '@tavli/themes';
 import * as THREE from 'three';
 
 import { LOST_OPACITY, USED_OPACITY } from '@/features/board/diceMotion';
 
 import { Board3D } from './board3d';
 import { BOARD3D_GEO } from './geometry3d';
-import { CARVED_WALNUT_MODEL } from './model';
+import { theme3D } from './themes3d';
 import { restDice } from './restDice';
 
 jest.mock('three', () => {
@@ -76,7 +77,14 @@ describe('the 3D dice at rest', () => {
   });
 
   const board = () =>
-    new Board3D(gl as never, CARVED_WALNUT_MODEL, BOARD3D_GEO, new THREE.Texture(), '#000');
+    new Board3D(
+      gl as never,
+      theme3D('carved-walnut').model,
+      BOARD3D_GEO,
+      new THREE.Texture(),
+      '#000',
+      getTheme('carved-walnut').dice,
+    );
 
   it('fades a played die and slashes a lost one', () => {
     const b = board();

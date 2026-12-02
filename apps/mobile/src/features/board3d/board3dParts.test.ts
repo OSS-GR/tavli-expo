@@ -11,7 +11,8 @@ import { buttonThrow, planThrow } from '@/features/dice-throw/throwPath';
 
 import { CHECKER_THICKNESS, checkerProfile } from './checkerProfile';
 import { flightHeight, glideTurn, lowestReach, planVector, sceneTurn } from './diceMath';
-import { CARVED_WALNUT_MODEL, decodePart, restHeight } from './model';
+import { decodePart, restHeight } from './model';
+import { theme3D } from './themes3d';
 import {
   dragOrbit,
   MAX_DISTANCE,
@@ -30,7 +31,7 @@ const point = (absolute: number) =>
   ({ kind: 'point', index: layoutIndexOf(absolute, view) }) as const;
 
 describe('the 3D board model', () => {
-  const model = CARVED_WALNUT_MODEL;
+  const model = theme3D('carved-walnut').model;
 
   it('decodes every part into whole triangles inside the board', () => {
     expect(model.parts.length).toBeGreaterThan(10);
@@ -138,8 +139,8 @@ describe('the 3D dice', () => {
 
   it("lands each value on top through the game's throw plan", () => {
     const geo = fitBoard(getLayout(getTheme('carved-walnut'), 'portrait-rotated'), {
-      width: CARVED_WALNUT_MODEL.width,
-      height: CARVED_WALNUT_MODEL.height,
+      width: theme3D('carved-walnut').model.width,
+      height: theme3D('carved-walnut').model.height,
     });
     const box = boardThrowBox(geo);
     const dieSize = throwDieSize(geo);

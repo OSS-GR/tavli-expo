@@ -31,7 +31,7 @@ import {
   type ThrowStart,
 } from '@/features/dice-throw/throwPath';
 
-import { createDie, dieCorner, type Die3D } from './dice3d';
+import { createDie, dieCorner, type Die3D, type DieStyle } from './dice3d';
 import { flightHeight, glideTurn, lowestReach, REST_HOLD_MS, sceneTurn } from './diceMath';
 import { disposeMark, selectMark, targetMark } from './marks3d';
 import { arcHop, arcPeak, topKeyOf, towerPlaces } from './stacks3d';
@@ -178,6 +178,8 @@ export class Board3D {
     private readonly geo: BoardGeometry,
     color: THREE.Texture,
     background: string,
+    /** The theme's die look (`theme.dice`). */
+    private readonly dieStyle: DieStyle,
     /** The simulator draws on the CPU: a cheaper shadow map and plain materials. */
     lowPower = false,
   ) {
@@ -537,7 +539,7 @@ export class Board3D {
     for (let i = 0; i < 2; i += 1) {
       let die = this.dice[i];
       if (!die) {
-        die = createDie(dieSize);
+        die = createDie(dieSize, this.dieStyle);
         this.dice.push(die);
         this.scene.add(die.group);
       }
@@ -589,7 +591,7 @@ export class Board3D {
       let die = this.dice[i];
       const from = this.dice[i - 2];
       if (!die) {
-        die = createDie(dieSize);
+        die = createDie(dieSize, this.dieStyle);
         this.dice.push(die);
         this.scene.add(die.group);
       }
@@ -626,7 +628,11 @@ export class Board3D {
       const q = die.group.quaternion;
       const edge = dieSize * rest.scale;
       die.group.scale.setScalar(rest.scale);
-      die.group.position.set(rest.x, floor + lowestReach(q, edge, dieCorner(edge)), rest.z);
+      die.group.position.set(
+        rest.x,
+        floor + lowestReach(q, edge, dieCorner(edge, this.dieStyle)),
+        rest.z,
+      );
       if (
         rest.x !== place.x ||
         rest.z !== place.z ||
@@ -869,7 +875,7 @@ export class Board3D {
         // Sit on the lowest corner, so none goes into the wood.
         die.group.position.set(
           pose.x,
-          floor + lowestReach(q, edge, dieCorner(edge)) + lift,
+          floor + lowestReach(q, edge, dieCorner(edge, this.dieStyle)) + lift,
           pose.y,
         );
       });

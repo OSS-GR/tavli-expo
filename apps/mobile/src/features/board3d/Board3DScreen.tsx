@@ -21,6 +21,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { ActionButton } from '@/components/ActionButton';
 import { SegmentedControl } from '@/components/settings/SegmentedControl';
 import { countIn, layoutBoard, topCheckerKey, type BoardView } from '@/features/board/boardModel';
+import { useBoardTheme } from '@/features/board/boardTheme';
 import { hitAreas, hitTest, type Slot } from '@/features/board/geometry';
 import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
 import type { ThrowStart } from '@/features/dice-throw/throwPath';
@@ -70,7 +71,8 @@ export function Board3DScreen() {
   const onStats = useCallback((s: Board3DStats) => setStats(s), []);
   // The game's dice: the injected RNG rolls first, the throw only shows it.
   const [rng] = useState(createLocalRng);
-  const game = useGame3D(rng);
+  const theme = useBoardTheme();
+  const game = useGame3D(rng, theme);
   const [rolled, setRolled] = useState<Roll | null>(null);
   useAnnouncement(
     rolled
@@ -204,6 +206,7 @@ export function Board3DScreen() {
       <Stack.Screen options={{ headerShown: !full, title: t('dev.board3d.title') }} />
       <View style={styles.board}>
         <Board3DView
+          theme={theme}
           board={shown}
           view={mode === 'play' ? game.view : SANDBOX_VIEW}
           camera={camera}

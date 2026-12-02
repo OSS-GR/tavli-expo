@@ -1,15 +1,30 @@
 /**
- * The board geometry of the 3D board try-out: the Carved Walnut tall layout,
- * fitted to the 3D model's size, so board points are model points. The view
- * and the game logic share it.
+ * The board geometry of the 3D board: the theme's tall layout, fitted to the
+ * 3D model's size, so board points are model points. The view and the game
+ * logic share it. Every theme shares the Walnut Kafeneio geometry
+ * (`themes.test.ts`), so it depends only on the model's size.
  */
 import { getLayout, getTheme } from '@tavli/themes';
 
 import { fitBoard, type BoardGeometry } from '@/features/board/geometry';
 
-import { CARVED_WALNUT_MODEL } from './model';
+import type { BoardModel } from './model';
+import { FALLBACK_3D_THEME, theme3D } from './themes3d';
 
-export const BOARD3D_GEO: BoardGeometry = fitBoard(
-  getLayout(getTheme('carved-walnut'), 'portrait-rotated'),
-  { width: CARVED_WALNUT_MODEL.width, height: CARVED_WALNUT_MODEL.height },
-);
+const byModel = new WeakMap<BoardModel, BoardGeometry>();
+
+/** The geometry of a 3D board model (one object per model). */
+export function board3DGeometry(model: BoardModel): BoardGeometry {
+  let geo = byModel.get(model);
+  if (!geo) {
+    geo = fitBoard(getLayout(getTheme(FALLBACK_3D_THEME), 'portrait-rotated'), {
+      width: model.width,
+      height: model.height,
+    });
+    byModel.set(model, geo);
+  }
+  return geo;
+}
+
+/** Carved Walnut's geometry: the try-out screen and the tests use it. */
+export const BOARD3D_GEO: BoardGeometry = board3DGeometry(theme3D(FALLBACK_3D_THEME).model);

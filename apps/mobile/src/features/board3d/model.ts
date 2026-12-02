@@ -1,10 +1,10 @@
 /**
- * The Carved Walnut board for the 3D try-out, as exported by
- * `packages/themes/tools/carved-walnut/export_3d.py`: plain triangles in
- * layout pt, in the engine's axes (x right, y up from the table, z toward the
- * player: z = layout y). Pure: no engine code here.
+ * A theme's 3D board model, as a Blender script exports it next to the
+ * theme (`packages/themes/<id>/3d/`, e.g. `tools/carved-walnut/export_3d.py`):
+ * plain triangles in layout pt, in the engine's axes (x right, y up from the
+ * table, z toward the player: z = layout y). The models per theme are in
+ * `themes3d.ts`. Pure: no engine code here.
  */
-import data from './carvedWalnutModel.json';
 
 export type PartKind = 'wood' | 'brass' | 'brassDark';
 
@@ -44,8 +44,6 @@ export interface DecodedPart {
   readonly uvs: Float32Array;
   readonly indices: Uint16Array | Uint32Array;
 }
-
-export const CARVED_WALNUT_MODEL = data as BoardModel;
 
 function bytesOf(base64: string): Uint8Array {
   const text = atob(base64);

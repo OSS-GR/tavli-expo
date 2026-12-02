@@ -7,6 +7,7 @@
  * A die is built in the axes of the game's throw plan (`dieOrientation.ts`:
  * `CUBE_FACES`), so `spinPlan`'s turn and face numbers apply as they are.
  */
+import type { DiceStyle } from '@tavli/themes';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -15,19 +16,18 @@ import { CUBE_FACES, cross } from '@/features/dice-throw/dieOrientation';
 
 import { upFace } from './diceMath';
 
-/** The Carved Walnut die (`packages/themes/carved-walnut/theme.json`). */
-export const DIE_STYLE = {
-  face: '#F1E8D3',
-  pip: '#151210',
-  ace: '#A3241C',
-  cornerRadius: 0.197,
-  pipRadius: 0.1,
-  pipSpacing: 0.245,
-} as const;
+/**
+ * The die's look, from the theme (`theme.dice` in `theme.json`): the same
+ * colors and sizes as the 2D die (`CubeDie`), as fractions of the edge.
+ */
+export type DieStyle = Pick<
+  DiceStyle,
+  'face' | 'pip' | 'acePip' | 'cornerRadius' | 'pipRadius' | 'pipSpacing'
+>;
 
 /** The rounded corner of a die of edge `size` (pt). */
-export function dieCorner(size: number): number {
-  return size * DIE_STYLE.cornerRadius * 0.6;
+export function dieCorner(size: number, style: DieStyle): number {
+  return size * style.cornerRadius * 0.6;
 }
 
 export interface Die3D {
@@ -46,23 +46,23 @@ export interface Die3D {
 }
 
 /** A die of edge `size` (pt), its centre at the origin. */
-export function createDie(size: number): Die3D {
+export function createDie(size: number, style: DieStyle): Die3D {
   const group = new THREE.Group();
   const body = new THREE.Mesh(
-    new RoundedBoxGeometry(size, size, size, 4, dieCorner(size)),
-    new THREE.MeshStandardMaterial({ color: DIE_STYLE.face, roughness: 0.38 }),
+    new RoundedBoxGeometry(size, size, size, 4, dieCorner(size, style)),
+    new THREE.MeshStandardMaterial({ color: style.face, roughness: 0.38 }),
   );
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
 
-  const pipGeometry = new THREE.CircleGeometry(size * DIE_STYLE.pipRadius, 20);
-  const pip = new THREE.MeshStandardMaterial({ color: DIE_STYLE.pip, roughness: 0.6 });
-  const ace = new THREE.MeshStandardMaterial({ color: DIE_STYLE.ace, roughness: 0.5 });
+  const pipGeometry = new THREE.CircleGeometry(size * style.pipRadius, 20);
+  const pip = new THREE.MeshStandardMaterial({ color: style.pip, roughness: 0.6 });
+  const ace = new THREE.MeshStandardMaterial({ color: style.acePip, roughness: 0.5 });
   const pips = new THREE.Group();
   group.add(pips);
   const h = size / 2 + 0.05; // just above the face
-  const step = size * DIE_STYLE.pipSpacing;
+  const step = size * style.pipSpacing;
 
   const setFaces = (faces: readonly number[], pipTurns: readonly number[]) => {
     pips.clear();
@@ -120,8 +120,8 @@ export function createDie(size: number): Die3D {
     mesh.renderOrder = order;
     slash.add(mesh);
   };
-  bar(width * 2.2, DIE_STYLE.face, 0.08, 0);
-  bar(width, DIE_STYLE.pip, 0.12, 1);
+  bar(width * 2.2, style.face, 0.08, 0);
+  bar(width, style.pip, 0.12, 1);
   // A group's order sorts all its meshes (three's group order).
   slash.renderOrder = 3;
   slash.visible = false;

@@ -3,12 +3,12 @@ Carved Walnut for the 3D board (a try-out, `apps/mobile/src/features/board3d`):
 the model of build_board.py as plain triangles, and its color with no light
 in it. The app's 3D engine lights it and casts the shadows itself.
 
-- `apps/mobile/src/features/board3d/carvedWalnutModel.json`: the portrait
+- `packages/themes/carved-walnut/3d/portrait.json`: the portrait
   board in layout pt, in the engine's axes (x right, y up from the table,
   z toward the player: z = layout y). Each part: a material kind, and
   base64 arrays: positions (Int16, 1/16 pt), normals (Int8, /127), uvs
   (Uint16, /65535: the top-down color map), indices (Uint16 or Uint32).
-- `apps/mobile/assets/board3d/carved-walnut-color.jpg`: the color map, seen
+- `packages/themes/carved-walnut/3d/color-portrait.jpg`: the color map, seen
   from above at 3x: bake_maps.py's albedo, with the game's points
   (`.render/intro-points.png`) and the field wear (`.render/wear-portrait.png`)
   laid in.
@@ -33,8 +33,8 @@ sys.path.insert(0, HERE)
 import build_board as bb  # noqa: E402
 
 REPO = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..'))
-MODEL = os.path.join(REPO, 'apps', 'mobile', 'src', 'features', 'board3d', 'carvedWalnutModel.json')
-COLOR = os.path.join(REPO, 'apps', 'mobile', 'assets', 'board3d', 'carved-walnut-color.jpg')
+MODEL = os.path.join(REPO, 'packages', 'themes', 'carved-walnut', '3d', 'portrait.json')
+COLOR = os.path.join(REPO, 'packages', 'themes', 'carved-walnut', '3d', 'color-portrait.jpg')
 RENDER = os.path.join(HERE, '.render')
 
 

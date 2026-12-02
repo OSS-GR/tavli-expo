@@ -13,7 +13,7 @@
  * The values come first (the screen rolls them); the throw lands on them.
  */
 import type { BoardState } from '@tavli/engine';
-import { getTheme } from '@tavli/themes';
+import { getTheme, type ThemeManifest } from '@tavli/themes';
 import { Asset } from 'expo-asset';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -45,14 +45,19 @@ import {
   type GlContext,
   type WoodFinish,
 } from './board3d';
-import { BOARD3D_GEO } from './geometry3d';
-import { CARVED_WALNUT_MODEL } from './model';
+import { board3DGeometry } from './geometry3d';
+import type { BoardModel } from './model';
+import { FALLBACK_3D_THEME, theme3D } from './themes3d';
 import { dragOrbit, pinchOrbit } from './orbit';
 
-const COLOR_MAP = require('../../../assets/board3d/carved-walnut-color.jpg');
 const BACKGROUND = '#2A1D14';
 
 export interface Board3DViewProps {
+  /**
+   * The board theme: its 3D model (`themes3d.ts`, Carved Walnut's for a theme
+   * with none yet), dice, highlights and sounds. Default: Carved Walnut.
+   */
+  theme?: ThemeManifest;
   board: BoardState;
   view: BoardView;
   camera: CameraMode;
@@ -71,7 +76,6 @@ export interface Board3DViewProps {
   onThrowAsked: (start: ThrowStart) => void;
   /** Two fingers moved the view: it is the free view now. */
   onFreeView?: () => void;
-  /** The dice of throw `key` are still. */
   /** How the thrown dice look as the turn goes on (Play mode): played, lost, a double's four. */
   dice?: { views: readonly DieView[]; split: boolean };
   /**
@@ -81,6 +85,7 @@ export interface Board3DViewProps {
    */
   onStats?: ((stats: Board3DStats) => void) | undefined;
   statsKey?: number;
+  /** The dice of throw `key` are still. */
   onRolled?: (key: number) => void;
   /**
    * A cheaper scene (1024 px shadow map, plain materials, no MSAA). The iOS
@@ -96,7 +101,7 @@ export interface Board3DViewProps {
   testID?: string;
 }
 
-/** A place on the board, in board points (the game board's geometry, `BOARD3D_GEO`). */
+/** A place on the board, in board points (the game board's geometry, `board3DGeometry`). */
 export interface BoardPoint {
   readonly x: number;
   readonly y: number;
@@ -120,15 +125,15 @@ export interface BoardTouch {
   canThrow(): boolean;
 }
 
-/** Loads the color map as an expo-gl texture (expo-gl reads the file itself). */
-async function colorTexture(): Promise<THREE.Texture> {
-  const asset = Asset.fromModule(COLOR_MAP);
+/** Loads a color map as an expo-gl texture (expo-gl reads the file itself). */
+async function colorTexture(colorMap: number, model: BoardModel): Promise<THREE.Texture> {
+  const asset = Asset.fromModule(colorMap);
   await asset.downloadAsync();
   const texture = new THREE.Texture();
   texture.image = {
     data: asset,
-    width: asset.width ?? CARVED_WALNUT_MODEL.colorSize[0],
-    height: asset.height ?? CARVED_WALNUT_MODEL.colorSize[1],
+    width: asset.width ?? model.colorSize[0],
+    height: asset.height ?? model.colorSize[1],
   };
   // three hands a data texture's `data` to `texImage2D` as it is: expo-gl
   // takes an asset there.
@@ -137,7 +142,10 @@ async function colorTexture(): Promise<THREE.Texture> {
   return texture;
 }
 
+const FALLBACK_THEME = getTheme(FALLBACK_3D_THEME);
+
 export function Board3DView({
+  theme = FALLBACK_THEME,
   board,
   view,
   camera,
@@ -157,8 +165,8 @@ export function Board3DView({
   marks,
   testID,
 }: Board3DViewProps) {
-  const model = CARVED_WALNUT_MODEL;
-  const geo = BOARD3D_GEO;
+  const { model, colorMap } = theme3D(theme.id);
+  const geo = board3DGeometry(model);
   const picture = useMemo(() => layoutBoard(geo, board, view), [geo, board, view]);
 
   const engine = useRef<Board3D | null>(null);
@@ -169,7 +177,6 @@ export function Board3DView({
   /** A pan that did not start on a checker: a swipe to throw, from this board point. */
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const reduceMotion = useReducedMotion();
-  const theme = useMemo(() => getTheme('carved-walnut'), []);
   const feedback = useMemo(() => createGameFeedback({ theme }), [theme]);
   useEffect(() => {
     loadThemeSounds(theme);
@@ -259,7 +266,7 @@ export function Board3DView({
   // size (Full view) or quality gets a new surface.
   const [surface, setSurface] = useState('');
   /** The surface that is on screen; a replaced one must not build its scene. */
-  const surfaceKey = `${lowPower ? 'light' : 'full'}-${surface}`;
+  const surfaceKey = `${theme.id}-${lowPower ? 'light' : 'full'}-${surface}`;
   const currentSurface = useRef('');
   useEffect(() => {
     currentSurface.current = surfaceKey;
@@ -269,10 +276,18 @@ export function Board3DView({
     start(gl, mine).catch((e: unknown) => console.error('[board3d] start failed', e));
   };
   const start = async (gl: ExpoWebGLRenderingContext, mine: string) => {
-    const texture = await colorTexture();
+    const texture = await colorTexture(colorMap, model);
     // The view changed size while the texture loaded: this surface is gone.
     if (!alive.current || mine !== currentSurface.current) return;
-    const b = new Board3D(gl as unknown as GlContext, model, geo, texture, BACKGROUND, lowPower);
+    const b = new Board3D(
+      gl as unknown as GlContext,
+      model,
+      geo,
+      texture,
+      BACKGROUND,
+      theme.dice,
+      lowPower,
+    );
     b.resize(viewSize.current.width, viewSize.current.height);
     b.setPicture(latest.current.picture);
     b.setHighlightStyle(theme.highlights);
@@ -464,7 +479,7 @@ export function Board3DView({
       <View style={styles.fill} onLayout={onLayout} collapsable={false} testID={testID}>
         {surface === '' ? null : (
           <GLView
-            // A new quality or size needs a new GL context and scene.
+            // A new theme, quality or size needs a new GL context and scene.
             key={surfaceKey}
             style={GL_FILL}
             onContextCreate={onContextCreate}
