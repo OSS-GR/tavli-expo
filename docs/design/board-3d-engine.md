@@ -17,20 +17,28 @@ Open it in a development build: `tavlaki://dev/board3d`.
 - **Checkers:** turned in the engine from the same profile as the Blender checkers
   (`checkerProfile.ts`), bone and ebony. Borne-off checkers stand on their edge in the trays.
 - **Play** (the default mode): a real Portes game, both sides on one phone (`useGame3D.ts`). The
-  engine's rules play it (`applyGameAction`); what may move and where is the game board's own
-  `buildSources`, with the one-checker "2+3" targets (`flowPaths`). Roll, tap a checker that may
-  move (it rises and gold spots light its targets), then tap a target or drag it there; Undo and
-  Confirm as in the game. **Sandbox** keeps the free drag below.
-- **Move sounds** (`moveFeel.ts`): one checker moving one step lands with the theme's tap; two steps
-  land firmer (`checker-firm`, medium haptic); three or four (a double with one checker) land heavy
-  (`checker-heavy`, a double knock, heavy haptic). On the way it hops and taps once on each stop
-  (`checker-tap`). The sounds are Carved Walnut's own takes, made by
-  `packages/themes/tools/carved-walnut/make_move_sounds.sh`. The sound player keeps only the last
-  bank it loaded, so `loadMoveSounds` loads the theme's sounds and these together.
-- **Light and finish:** the sun starts where the owner liked it (low from the bottom left, 54°). A
-  low sun shone harshly on the wood: a smooth, half-metal surface gives a sharp highlight at grazing
-  light. **Wood finish** sets the roughness: Matte, Satin (the default, like a real varnished
-  board) or Gloss.
+  engine's rules play it (`applyGameAction`). The touches are the game board's own
+  (`board/interaction.ts`): `buildSources` with the one-checker "2+3" targets (`flowPaths`),
+  `resolveTap` for tap-tap, `resolveDrop` for a drag, and `withTakeBack` (#626): the checker moved
+  last may go back where it came from, by drag or tap-tap, like the Undo button. Undo takes a "2+3"
+  move back whole (`game/moveGroups.ts`). **Sandbox** keeps the free drag below.
+- **Marks** (`marks3d.ts`): drawn like the game board's from the theme's `highlights`. A target is
+  a faint gold fill, a dark halo and a dashed gold ring; a target reached with several dice has no
+  fill, shorter dashes and one gold dot per die. The picked checker rises a little with a solid gold
+  ring round it.
+- **Move sounds** (`moveFeel.ts`): only the theme's own takes. One step lands with one
+  `checkerPlace` take; two steps lay two takes 22 ms apart (medium haptic); three or four (a double
+  with one checker) lay three (heavy haptic). A hit lands with `checkerHit`, a bear-off with
+  `bearOff`. Stops on the way only tick (a haptic), so nothing cuts the landing short. Undo and the
+  take-back land with `checkerPlace`; a pick-up and a wrong drop play the game's `checkerPickUp` and
+  `invalidMove`. (Owner, 2026-12-01: the first try with made sounds and a tap on every stop sounded
+  bad and broken.)
+- **Light and finish:** the sun starts at the bottom left, 51° up, and goes round once in 5 minutes
+  (`SUN_TURN`, owner, 2026-12-01). A low sun shone harshly on the wood: a smooth, half-metal surface
+  gives a sharp highlight at grazing light. **Wood finish** sets the roughness: Matte (the default,
+  the owner's pick), Satin or Gloss. On the simulator, Stop sun and pick Light: expo-gl queues each
+  frame for its GL thread, which draws on the simulator's CPU in seconds, so a moving sun or a throw
+  builds a backlog and the picture falls minutes behind. A phone keeps up.
 - **Sandbox touch:** drag any top checker. It lifts 34 pt and grows a little; its shadow falls on the board
   and over other checkers, live. A drop moves it by `sandboxMove` (no turns or dice: any point that
   is empty, yours or has one opposing checker, a hit goes to the bar; your own tray bears off).
@@ -50,8 +58,8 @@ Open it in a development build: `tavlaki://dev/board3d`.
   shows, and any two-finger touch switches to it). One finger still moves checkers and throws. **Full view** hides the
   header and the controls, so the board fills the screen as in a game (Roll and Exit under it).
 - **Light:** the dial is the board seen from above, with the sun as a dot: drag it round to turn the
-  sun, toward the middle to raise it. **Play** sends it round the board; **Pause** stops it where it
-  is.
+  sun, toward the middle to raise it. **Move sun** sends it round the board; **Stop sun** stops it
+  where it is.
 - **Web:** `Board3DScreen.web.tsx` says it is phones only, so three.js stays out of the web build.
 
 ## How it is built

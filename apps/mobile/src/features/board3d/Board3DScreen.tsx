@@ -11,7 +11,7 @@
  * from any angle (two fingers), and see the board alone as in a game (Full
  * view). See docs/design/board-3d-engine.md.
  */
-import { rollDice, type BoardState } from '@tavli/engine';
+import { rollDice, type BoardState, type PlayerId } from '@tavli/engine';
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,29 +20,33 @@ import { StyleSheet } from 'react-native-unistyles';
 
 import { ActionButton } from '@/components/ActionButton';
 import { SegmentedControl } from '@/components/settings/SegmentedControl';
-import { countIn, type BoardView } from '@/features/board/boardModel';
+import { countIn, layoutBoard, topCheckerKey, type BoardView } from '@/features/board/boardModel';
+import { hitAreas, hitTest, type Slot } from '@/features/board/geometry';
 import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
 import type { ThrowStart } from '@/features/dice-throw/throwPath';
 import { useAnnouncement } from '@/features/game/useAnnouncement';
 import { createLocalRng } from '@/services';
 
 import type { CameraMode, WoodFinish } from './board3d';
-import { Board3DView, type BoardTouch } from './Board3DView';
+import { Board3DView, type BoardPoint, type BoardTouch } from './Board3DView';
+import { BOARD3D_GEO } from './geometry3d';
 import { landingFeel, playFeel } from './moveFeel';
 import { sandboxMove } from './sandbox';
 import { SunDial, type Sun } from './SunDial';
 import { useGame3D } from './useGame3D';
 
 const SANDBOX_VIEW: BoardView = { viewer: 'white', direction: SAMPLE_DIRECTIONS.start };
+const SANDBOX_AREAS = hitAreas(BOARD3D_GEO);
 type Mode = 'sandbox' | 'play';
 type Quality = 'full' | 'light';
 type Roll = { key: number; values: readonly [number, number]; start: ThrowStart | null };
 
 /**
- * The owner's pick (2026-12-01): the sun low from the bottom left, 54° up,
- * "closer to the table". The dial's bottom left is the player's left.
+ * The owner's pick (2026-12-01): the sun starts at the bottom left, 51° up,
+ * and goes round once in 5 minutes (`SUN_TURN`). The dial's bottom left is
+ * the player's left.
  */
-const DEFAULT_SUN: Sun = { azimuth: (3 * Math.PI) / 4, elevation: (54 * Math.PI) / 180 };
+const DEFAULT_SUN: Sun = { azimuth: (3 * Math.PI) / 4, elevation: (51 * Math.PI) / 180 };
 
 /** The Portes start. `sandboxMove` makes a new board each move, so the sample stays as it is. */
 const start = (): BoardState => SAMPLE_POSITIONS.start;
@@ -53,9 +57,9 @@ export function Board3DScreen() {
   const [board, setBoard] = useState<BoardState>(start);
   const [camera, setCamera] = useState<CameraMode>('top');
   const [sun, setSun] = useState<Sun>(DEFAULT_SUN);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(true);
   const [quality, setQuality] = useState<Quality>('full');
-  const [finish, setFinish] = useState<WoodFinish>('satin');
+  const [finish, setFinish] = useState<WoodFinish>('matte');
   const [roll, setRoll] = useState<Roll | null>(null);
   const [full, setFull] = useState(false);
   // The game's dice: the injected RNG rolls first, the throw only shows it.
@@ -90,21 +94,38 @@ export function Board3DScreen() {
   const onFreeView = useCallback(() => setCamera('free'), []);
 
   // The sandbox: any checker anywhere, a normal landing sound.
-  const sandboxTouch = useMemo<BoardTouch>(
-    () => ({
-      canPick: () => true,
-      drop: (from, to, owner) => {
-        const next = to ? sandboxMove(board, from, to, owner, SANDBOX_VIEW) : null;
+  const sandboxDrag = useRef<{ from: Slot; owner: PlayerId } | null>(null);
+  const sandboxTouch = useMemo<BoardTouch>(() => {
+    const slotAt = (at: BoardPoint) => hitTest(SANDBOX_AREAS, at.x, at.y);
+    return {
+      pick: (at) => {
+        const from = slotAt(at);
+        if (!from || from.kind === 'tray') return null;
+        const key = topCheckerKey(BOARD3D_GEO, from, countIn(board, from, SANDBOX_VIEW));
+        const owner = key
+          ? layoutBoard(BOARD3D_GEO, board, SANDBOX_VIEW).checkers.find((c) => c.key === key)?.owner
+          : undefined;
+        if (!key || !owner) return null;
+        sandboxDrag.current = { from, owner };
+        return key;
+      },
+      drop: (at) => {
+        const d = sandboxDrag.current;
+        sandboxDrag.current = null;
+        const to = at ? slotAt(at) : null;
+        const next = d && to ? sandboxMove(board, d.from, to, d.owner, SANDBOX_VIEW) : null;
         if (!next) return false;
         playFeel(landingFeel(1));
         setBoard(next);
         return true;
       },
+      cancel: () => {
+        sandboxDrag.current = null;
+      },
       tap: () => false,
       canThrow: () => true,
-    }),
-    [board],
-  );
+    };
+  }, [board]);
 
   const reset = () => {
     if (mode === 'play') game.restart();

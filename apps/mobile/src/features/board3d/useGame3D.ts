@@ -1,16 +1,20 @@
 /**
  * Play mode of the 3D board try-out: a real Portes game on the 3D board,
  * both sides on one phone. The rules are the engine's (`applyGameAction`,
- * `legalNextMoves`); what the player may touch and where it may go is the
- * game board's own `buildSources`, with the "2+3" targets of one checker
- * (`flowPaths`). Nothing here is a rule.
+ * `legalNextMoves`), and the touches are the game board's own
+ * (`board/interaction.ts`), so the 3D board does what `InteractiveBoard`
+ * does. Nothing here is a rule.
  *
  * - Roll (button, swipe or tap): the RNG rolls, the engine takes the roll,
  *   then the dice are thrown (the throw shows the result, never makes it).
- * - Tap a checker that may move: it rises and its targets light up. Tap a
- *   target, or drag the checker there. A move of several steps goes point by
- *   point, with a tap on each stop and a heavier landing (`moveFeel.ts`).
- * - Undo takes the last move back; Confirm ends the turn.
+ * - Tap a checker that may move: it rises with a ring, and its targets get
+ *   the game's marks, with one dot per die for a "2+3" target (#180). Tap a
+ *   target, or drag the checker there (`resolveTap`, `resolveDrop`).
+ * - The checker of the last move group may go back where it came from, by
+ *   drag or tap-tap (`withTakeBack`, #626): the Undo button on the board.
+ *   Undo takes back a "2+3" move whole (`moveGroups.ts`).
+ * - A move of several steps goes point by point and lands harder
+ *   (`moveFeel.ts`).
  */
 import {
   applyGameAction,
@@ -28,18 +32,42 @@ import {
   type PlayerId,
   type Rng,
 } from '@tavli/engine';
+import { getTheme } from '@tavli/themes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { BoardView } from '@/features/board/boardModel';
 import { flowPaths } from '@/features/board/combined';
-import { sameSlot, type Slot } from '@/features/board/geometry';
-import { buildSources, type MovableSource, type MoveTarget } from '@/features/board/interaction';
+import {
+  buildSources,
+  pickSource,
+  resolveDrop,
+  resolveTap,
+  withTakeBack,
+  type MovableSource,
+  type MoveTarget,
+} from '@/features/board/interaction';
+import { createGameFeedback } from '@/features/feedback/feedback';
+import {
+  addGroup,
+  dropTop,
+  takeBackMoves,
+  undoSize,
+  type MoveGroup,
+} from '@/features/game/moveGroups';
 import { lessonRules } from '@/features/tutorial/lessons';
 
 import type { BoardMarks3D } from './board3d';
 import type { BoardTouch } from './Board3DView';
 import { BOARD3D_GEO } from './geometry3d';
-import { HIT_FEEL, LAND_MS, landingFeel, PASS_FEEL, playFeel, STEP_MS } from './moveFeel';
+import {
+  DROP_LAND_MS,
+  LAND_MS,
+  landingFeel,
+  playFeel,
+  STEP_MS,
+  STOP_FEEL,
+  type Landing,
+} from './moveFeel';
 
 const RULES = lessonRules('portes');
 
@@ -72,19 +100,28 @@ export interface Game3D {
   readonly mover: PlayerId;
 }
 
+const landingOf = (move: Move): Landing =>
+  move.capture === 'hit' ? 'hit' : move.to === 'off' ? 'off' : 'place';
+
 export function useGame3D(rng: Rng): Game3D {
+  const feedback = useMemo(() => createGameFeedback({ theme: getTheme('carved-walnut') }), []);
   const [flow, setFlow] = useState<GameFlow>(newGame);
+  const [groups, setGroups] = useState<readonly MoveGroup[]>([]);
+  /** The selected checker's source (its slot key), by tap or by drag. */
   const [selected, setSelected] = useState<string | null>(null);
   /** A move playing step by step, or dice in the air: touches wait. */
   const [busy, setBusy] = useState(false);
+  /** The source a drag picked up. */
+  const dragging = useRef<number | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, ms));
 
   const mover = flow.state.toMove;
   const board = useMemo(() => currentBoard(flow), [flow]);
-  const sources = useMemo<MovableSource[]>(() => {
+  const sources = useMemo<readonly MovableSource[]>(() => {
     if (flow.phase !== 'moving') return [];
-    return buildSources(
+    const forward = buildSources(
       BOARD3D_GEO,
       board,
       PLAY_VIEW,
@@ -92,74 +129,127 @@ export function useGame3D(rng: Rng): Game3D {
       legalNextMoves(flow),
       flowPaths(flow),
     );
-  }, [flow, board, mover]);
-  const picked = sources.find((s) => s.key === selected) ?? null;
+    // The legal moves, then the take-back on the checker moved last.
+    const back = canUndo(flow) ? takeBackMoves(groups, flow) : [];
+    return back.length > 0
+      ? withTakeBack(BOARD3D_GEO, board, PLAY_VIEW, mover, forward, back)
+      : forward;
+  }, [flow, board, mover, groups]);
+  const selectedIndex = sources.findIndex((s) => s.key === selected);
+  const picked = sources[selectedIndex];
 
-  const sourceAt = (slot: Slot) => sources.find((s) => sameSlot(s.slot, slot)) ?? null;
+  /** Takes back the group on top (or one move), as the Undo button does. */
+  const undoTop = (dropped: boolean) => {
+    if (!canUndo(flow)) return false;
+    const size = undoSize(groups, flow);
+    let at = flow;
+    for (let i = 0; i < size && canUndo(at); i += 1) {
+      at = applyGameAction(at, { type: 'undo', player: mover });
+    }
+    setGroups(dropTop(groups, flow));
+    setSelected(null);
+    setFlow(at);
+    later(dropped ? DROP_LAND_MS : LAND_MS, () => playFeel(landingFeel(1)));
+    return true;
+  };
 
   /** Plays `target`'s moves one by one, each step a little after the last. */
-  const playTarget = (target: MoveTarget) => {
+  const playTarget = (target: MoveTarget, dropped: boolean) => {
+    if (target.undo) return undoTop(dropped);
     const flows: GameFlow[] = [];
     let at = flow;
     try {
       for (const move of target.moves) {
-        at = applyGameAction(at, { type: 'move', player: mover, move: move as Move });
+        at = applyGameAction(at, { type: 'move', player: mover, move });
         flows.push(at);
       }
     } catch {
       return false;
     }
+    const steps = target.moves.length;
+    if (steps > 1) setGroups(addGroup(groups, at, steps));
     setSelected(null);
     setBusy(true);
-    const steps = target.moves.length;
     flows.forEach((next, i) => {
-      const step = target.moves[i] as Move;
-      timers.current.push(
-        setTimeout(() => setFlow(next), i * STEP_MS),
-        setTimeout(
-          () => {
-            if (step.capture === 'hit') playFeel(HIT_FEEL);
-            playFeel(i === steps - 1 ? landingFeel(steps) : PASS_FEEL);
-            if (i === steps - 1) setBusy(false);
-          },
-          i * STEP_MS + LAND_MS,
-        ),
-      );
+      const move = target.moves[i] as Move;
+      const last = i === steps - 1;
+      const start = i * STEP_MS;
+      later(start, () => setFlow(next));
+      later(start + (dropped && i === 0 ? DROP_LAND_MS : LAND_MS), () => {
+        if (last) {
+          playFeel(landingFeel(steps, landingOf(move)));
+          setBusy(false);
+        } else {
+          playFeel(move.capture === 'hit' ? landingFeel(1, 'hit') : STOP_FEEL);
+        }
+      });
     });
     return true;
   };
 
   const touch: BoardTouch = {
-    canPick: (slot, owner) =>
-      !busy && flow.phase === 'moving' && owner === mover && sourceAt(slot) !== null,
-    drop: (from, to) => {
-      const source = sourceAt(from);
-      const target = to ? source?.targets.find((t) => !t.undo && sameSlot(t.slot, to)) : undefined;
-      if (!target) return false;
-      return playTarget(target);
+    pick: (at) => {
+      if (busy || flow.phase !== 'moving') return null;
+      const i = pickSource(sources, at.x, at.y);
+      const source = sources[i];
+      if (source === undefined) return null;
+      dragging.current = i;
+      setSelected(source.key);
+      feedback.event('checkerPickUp');
+      return source.checker.key;
     },
-    tap: (slot) => {
+    drop: (at) => {
+      const i = dragging.current;
+      dragging.current = null;
+      const source = i === null ? undefined : sources[i];
+      if (i === null || source === undefined || at === null) return false;
+      const result = resolveDrop(sources, i, at.x, at.y);
+      if (result.kind === 'move') {
+        const target = source.targets[result.target];
+        return target !== undefined && playTarget(target, true);
+      }
+      // Back on its own point it stays selected (tap a target next); elsewhere a warning.
+      if (result.kind === 'illegal') feedback.event('invalidMove');
+      return false;
+    },
+    cancel: () => {
+      dragging.current = null;
+    },
+    tap: (at) => {
       if (busy) return true;
       if (flow.phase !== 'moving') return flow.phase !== 'awaiting-roll';
-      const target =
-        picked && slot ? picked.targets.find((t) => !t.undo && sameSlot(t.slot, slot)) : undefined;
-      if (target) {
-        playTarget(target);
+      if (at === null) {
+        setSelected(null);
         return true;
       }
-      const source = slot ? sourceAt(slot) : null;
-      setSelected(source && source.key !== selected ? source.key : null);
+      const result = resolveTap(sources, selectedIndex < 0 ? null : selectedIndex, at.x, at.y);
+      if (result.kind === 'move') {
+        const target = sources[result.source]?.targets[result.target];
+        if (target) playTarget(target, false);
+      } else if (result.kind === 'select') {
+        setSelected(sources[result.source]?.key ?? null);
+        feedback.event('checkerPickUp');
+      } else {
+        setSelected(null);
+      }
       return true;
     },
     canThrow: () => !busy && flow.phase === 'awaiting-roll',
   };
 
-  const marks: BoardMarks3D = {
-    selected: picked?.checker.key ?? null,
-    targets: (picked?.targets ?? [])
-      .filter((t) => !t.undo)
-      .map((t) => ({ x: t.landing.x, y: t.landing.y, kind: t.slot.kind })),
-  };
+  // One object per selection, so the scene builds its marks only when they change.
+  const marks = useMemo<BoardMarks3D>(
+    () => ({
+      selected: picked?.checker.key ?? null,
+      targets: (picked?.targets ?? []).map((t) => ({
+        x: t.landing.x,
+        y: t.landing.y,
+        kind: t.slot.kind,
+        steps: t.moves.length,
+      })),
+    }),
+    [picked],
+  );
 
   const roll = () => {
     if (busy || flow.phase !== 'awaiting-roll') return null;
@@ -170,6 +260,7 @@ export function useGame3D(rng: Rng): Game3D {
     }
     const dice = rollDice(rng);
     setFlow(applyGameAction(at, { type: 'roll', player: at.state.toMove, dice }));
+    setGroups([]);
     setSelected(null);
     setBusy(true);
     return [dice[0], dice[1]] as const;
@@ -184,20 +275,21 @@ export function useGame3D(rng: Rng): Game3D {
     roll,
     rolled: useCallback(() => setBusy(false), []),
     undo: () => {
-      if (busy || !canUndo(flow)) return;
-      setSelected(null);
-      setFlow(applyGameAction(flow, { type: 'undo', player: mover }));
+      if (!busy) undoTop(false);
     },
     confirm: () => {
       if (busy || !canConfirm(flow)) return;
       setSelected(null);
+      setGroups([]);
       setFlow(applyGameAction(flow, { type: 'confirm', player: mover }));
     },
     restart: () => {
       timers.current.forEach(clearTimeout);
       timers.current = [];
+      dragging.current = null;
       setBusy(false);
       setSelected(null);
+      setGroups([]);
       setFlow(newGame());
     },
     canRoll: !busy && flow.phase === 'awaiting-roll',

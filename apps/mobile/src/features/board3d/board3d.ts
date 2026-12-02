@@ -9,6 +9,7 @@
  * board picture, and calls `frame()` from its render loop.
  */
 import type { PlayerId } from '@tavli/engine';
+import type { HighlightStyles } from '@tavli/themes';
 import * as THREE from 'three';
 
 import type { BoardPicture } from '@/features/board/boardModel';
@@ -32,6 +33,7 @@ import {
 
 import { createDie, dieCorner, type Die3D } from './dice3d';
 import { flightHeight, glideTurn, lowestReach, REST_HOLD_MS, sceneTurn } from './diceMath';
+import { disposeMark, selectMark, targetMark } from './marks3d';
 import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
 
@@ -51,11 +53,23 @@ const FINISH: Record<WoodFinish, { wood: number; brass: number }> = {
 /** The move highlights: the picked checker, and where it may go (board points, slot kind). */
 export interface BoardMarks3D {
   readonly selected: string | null;
-  readonly targets: readonly { x: number; y: number; kind: 'point' | 'bar' | 'tray' }[];
+  /** Where it may go: board points, the slot's kind, and how many dice it takes. */
+  readonly targets: readonly {
+    x: number;
+    y: number;
+    kind: 'point' | 'bar' | 'tray';
+    steps: number;
+  }[];
 }
 
 /** The sun of the board renders: from the top left, 42° up (build_board.py). */
 export const BOARD_SUN = { azimuth: Math.atan2(-0.6, -0.55), elevation: 0.73 };
+
+/**
+ * How fast the moving sun goes round (radians a second): once in 5 minutes
+ * (owner, 2026-12-01).
+ */
+export const SUN_TURN = (Math.PI * 2) / 300;
 
 /** How high a picked-up checker floats above the board's top (pt). */
 const LIFT = 34;
@@ -122,8 +136,10 @@ export class Board3D {
   private readonly pieces: Piece[] = [];
   private readonly wood: THREE.MeshStandardMaterial;
   private readonly brass: THREE.MeshStandardMaterial;
-  /** Gold spots where the picked checker may go. */
-  private readonly rings: THREE.Mesh[] = [];
+  /** The target marks now shown, and the ring round the picked checker. */
+  private targetMarks: THREE.Group[] = [];
+  private selectRing: THREE.Group | null = null;
+  private highlights: HighlightStyles | null = null;
   private selected: string | null = null;
   private readonly radius: number;
   private dragged: Piece | null = null;
@@ -176,10 +192,10 @@ export class Board3D {
     color.colorSpace = THREE.SRGBColorSpace;
     color.flipY = false;
     color.anisotropy = 4;
-    this.wood = new THREE.MeshStandardMaterial({ map: color, roughness: FINISH.satin.wood });
+    this.wood = new THREE.MeshStandardMaterial({ map: color, roughness: FINISH.matte.wood });
     this.brass = new THREE.MeshStandardMaterial({
       map: color,
-      roughness: FINISH.satin.brass,
+      roughness: FINISH.matte.brass,
       metalness: 0.45,
     });
     const materials: Record<PartKind, THREE.Material> = {
@@ -387,41 +403,39 @@ export class Board3D {
     this.dirty = true;
   }
 
-  /** Lights where the picked checker may go, and raises it a little. */
+  /**
+   * The move highlights, as on the game board (`marks3d.ts`): the theme's
+   * rings on each target, and a ring round the picked checker, which also
+   * rises a little.
+   */
   setMarks(marks: BoardMarks3D | null) {
     this.selected = marks?.selected ?? null;
-    const targets = marks?.targets ?? [];
-    while (this.rings.length < targets.length) {
-      const ring = new THREE.Mesh(
-        // A soft gold spot the size of a checker, with a brighter rim.
-        new THREE.CircleGeometry(this.radius * 0.95, 48),
-        new THREE.MeshBasicMaterial({
-          color: '#F2C866',
-          transparent: true,
-          opacity: 0.55,
-          depthWrite: false,
-        }),
-      );
-      ring.rotation.x = -Math.PI / 2;
-      const rim = new THREE.Mesh(
-        new THREE.RingGeometry(this.radius * 0.8, this.radius * 0.98, 48),
-        new THREE.MeshBasicMaterial({
-          color: '#FFE19A',
-          transparent: true,
-          opacity: 0.9,
-          depthWrite: false,
-        }),
-      );
-      rim.position.z = 0.05;
-      ring.add(rim);
-      this.rings.push(ring);
-      this.scene.add(ring);
+    for (const m of this.targetMarks) {
+      this.scene.remove(m);
+      disposeMark(m);
     }
-    this.rings.forEach((ring, i) => {
-      const t = targets[i];
-      ring.visible = t !== undefined;
-      if (t) ring.position.set(t.x, restHeight(this.model, t.kind) + 0.6, t.y);
-    });
+    this.targetMarks = [];
+    if (this.highlights) {
+      for (const t of marks?.targets ?? []) {
+        const m = targetMark(this.highlights, this.radius, t.steps);
+        m.position.set(t.x, restHeight(this.model, t.kind) + 0.6, t.y);
+        this.scene.add(m);
+        this.targetMarks.push(m);
+      }
+    }
+    this.dirty = true;
+  }
+
+  /** The theme's highlight look (`theme.highlights`), for `setMarks`. */
+  setHighlightStyle(style: HighlightStyles) {
+    this.highlights = style;
+    if (this.selectRing) {
+      this.scene.remove(this.selectRing);
+      disposeMark(this.selectRing);
+    }
+    this.selectRing = selectMark(style, this.radius);
+    this.selectRing.visible = false;
+    this.scene.add(this.selectRing);
     this.dirty = true;
   }
 
@@ -610,6 +624,7 @@ export class Board3D {
     this.last = time;
     const k = 1 - Math.exp(-EASE * dt);
     let moving = this.dirty || this.sunMoving || this.dragged !== null;
+    let ringAt = false;
     for (const p of this.pieces) {
       if (!p.mesh.visible) continue;
       p.base.lerp(p.target, p === this.dragged ? Math.min(1, k * 1.6) : k);
@@ -624,10 +639,19 @@ export class Board3D {
       const s = p.mesh.scale.x + (lifted - p.mesh.scale.x) * k;
       p.mesh.scale.setScalar(s);
       p.mesh.rotation.z = p.standing ? Math.PI / 2 : 0;
+      if (this.selectRing && p.key !== null && p.key === this.selected) {
+        this.selectRing.position.set(
+          p.mesh.position.x,
+          p.mesh.position.y + this.radius * CHECKER_THICKNESS * s + 0.4,
+          p.mesh.position.z,
+        );
+        ringAt = true;
+      }
       if (p.base.distanceToSquared(p.target) > 0.01 || Math.abs(s - lifted) > 0.001) {
         moving = true;
       }
     }
+    if (this.selectRing) this.selectRing.visible = ringAt;
     if (this.mode !== 'top') {
       this.eye.lerp(this.eyeTarget, 1 - Math.exp(-4 * dt));
       this.look.lerp(this.lookTarget, 1 - Math.exp(-4 * dt));
@@ -675,7 +699,7 @@ export class Board3D {
       moving = true;
     }
     if (this.sunMoving) {
-      this.sunAngle += dt * 0.45;
+      this.sunAngle += dt * SUN_TURN;
       this.placeSun();
     }
     if (!moving) return;
