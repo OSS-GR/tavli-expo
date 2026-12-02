@@ -139,10 +139,12 @@ How to measure:
    - **Sun:** Move sun on, nothing else (the most work: every frame redraws the shadow map).
    - **Play:** roll and play a few turns (throws, flights, marks).
    - **Free view:** two fingers turning the board.
-   - The same three in **Tilted**, and once at **Light** quality.
 4. **Heat and battery:** Move sun on for 10 minutes with the screen on; note the battery before and
    after and whether the phone gets warm.
-5. On an older iPhone too, if there is one: that decides whether Light must be the default there.
+5. Scope (owner, 2026-12-02): only **Top** view at **Full** quality is measured, the way the game
+   would use it. Tilted, Seated, Free and Light stay as try-out tools. There is no older iPhone to
+   test on, so the numbers are from the iPhone 18 Pro only; an older phone stays a risk to check
+   with testers later.
 
 Results (fill in):
 
