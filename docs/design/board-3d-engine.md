@@ -64,6 +64,9 @@ Open it in a development build: `tavlaki://dev/board3d`.
   above, like `DieSlash`. A double lands as two dice of the plain size, then splits into four in a
   2 x 2 grid: the copies slide out from under the rolled dice after `DOUBLE_BEAT_MS`, or at once
   when a die is played (`useGame3D` `split`). No last-move marker (owner, 2026-12-01).
+  The game's `diceView` lists the dice highest first, while each 3D die shows its own roll value,
+  so a die takes the view of its value (`viewsByDie`). Without that a 5-6 faded the 5 after a 6
+  was played (owner's phone, 2026-12-01).
 - **Views:** Top (orthographic, the game board's frame), Tilted, Seated, and **Free**: two fingers
   on the board turn and tilt it, a pinch brings it nearer (`orbit.ts`; it starts from the view that
   shows, and any two-finger touch switches to it). One finger still moves checkers and throws. **Full view** hides the

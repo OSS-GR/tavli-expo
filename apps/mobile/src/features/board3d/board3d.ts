@@ -37,7 +37,7 @@ import { disposeMark, selectMark, targetMark } from './marks3d';
 import { arcHop, arcPeak, topKeyOf, towerPlaces } from './stacks3d';
 import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
-import { dieOpacity, isDouble, restDice } from './restDice';
+import { dieOpacity, isDouble, restDice, viewsByDie } from './restDice';
 import type { DieView } from '@/features/game/gameStore';
 
 export type CameraMode = 'top' | 'tilt' | 'seat' | 'free';
@@ -576,6 +576,7 @@ export class Board3D {
     const dieSize = throwDieSize(this.geo);
     const floor = restHeight(this.model, 'point');
     const places = restDice(this.geo, isDouble(values), this.split);
+    const views = viewsByDie(values, this.diceViews);
     const k = 1 - Math.exp(-14 * dt);
     let moving = false;
     places.forEach((place, i) => {
@@ -603,7 +604,7 @@ export class Board3D {
       }
       die.group.visible = true;
       const scale = place.size / dieSize;
-      const opacity = dieOpacity(this.diceViews[i]);
+      const opacity = dieOpacity(views[i]);
       const ease = (a: number, b: number) => (Math.abs(b - a) < 0.002 ? b : a + (b - a) * k);
       const was = rest.opacity;
       rest.x = ease(rest.x, place.x);
@@ -611,7 +612,7 @@ export class Board3D {
       rest.scale = ease(rest.scale, scale);
       rest.opacity = ease(rest.opacity, opacity);
       if (rest.opacity !== was) die.setOpacity(rest.opacity);
-      const lost = this.diceViews[i]?.lost === true;
+      const lost = views[i]?.lost === true;
       if (lost !== rest.lost) {
         rest.lost = lost;
         die.setSlash(lost ? die.group.quaternion : false);

@@ -45,3 +45,21 @@ export function dieOpacity(die: DieView | undefined): number {
   if (!die) return 1;
   return die.lost ? LOST_OPACITY : die.used ? USED_OPACITY : 1;
 }
+
+/**
+ * The game's dice views in the order of the 3D dice. `diceView` lists the
+ * dice highest first (`diceMoves`), while die `i` on the board shows the
+ * roll's `values[i]`, so each die takes the view of its own value. A
+ * double's four views keep their order.
+ */
+export function viewsByDie(
+  values: readonly [number, number],
+  views: readonly DieView[],
+): DieView[] {
+  if (isDouble(values) || views.length !== 2) return [...views];
+  const pool = [...views];
+  return values.map((value) => {
+    const i = pool.findIndex((v) => v.value === value);
+    return i < 0 ? pool.shift()! : pool.splice(i, 1)[0]!;
+  });
+}

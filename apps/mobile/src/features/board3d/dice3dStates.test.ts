@@ -6,7 +6,7 @@ import { LOST_OPACITY, USED_OPACITY } from '@/features/board/diceMotion';
 
 import { upFace } from './diceMath';
 import { BOARD3D_GEO } from './geometry3d';
-import { dieOpacity, restDice } from './restDice';
+import { dieOpacity, restDice, viewsByDie } from './restDice';
 import { newGame, turnDice } from './useGame3D';
 
 const rolled = (dice: [1 | 2 | 3 | 4 | 5 | 6, 1 | 2 | 3 | 4 | 5 | 6]): GameFlow => {
@@ -32,6 +32,22 @@ describe('the 3D dice as the turn goes on', () => {
       .find((m) => m.die === 6);
     flow = applyGameAction(flow, { type: 'move', player: flow.state.toMove, move: six! });
     expect(turnDice(flow).map((d) => d.used)).toEqual([true, false]);
+  });
+
+  it('gives each 3D die the view of its own value (the views list the highest first)', () => {
+    let flow = rolled([5, 6]);
+    const six = legalNextMoves(flow)
+      .flatMap((s) => s.moves)
+      .find((m) => m.die === 6);
+    flow = applyGameAction(flow, { type: 'move', player: flow.state.toMove, move: six! });
+    const views = turnDice(flow);
+    expect(views.map((v) => v.value)).toEqual([6, 5]);
+    // Die 0 shows the 5, die 1 the 6 that was played.
+    expect(viewsByDie([5, 6], views)).toEqual([
+      { value: 5, used: false },
+      { value: 6, used: true },
+    ]);
+    expect(viewsByDie([6, 5], views)).toEqual(views);
   });
 
   it('shows no dice before a roll', () => {
