@@ -27,8 +27,9 @@ import type { ThrowStart } from '@/features/dice-throw/throwPath';
 import { useAnnouncement } from '@/features/game/useAnnouncement';
 import { createLocalRng } from '@/services';
 
-import type { CameraMode, WoodFinish } from './board3d';
+import type { Board3DStats, CameraMode, WoodFinish } from './board3d';
 import { Board3DView, type BoardPoint, type BoardTouch } from './Board3DView';
+import { SpeedReadout } from './SpeedReadout';
 import { BOARD3D_GEO } from './geometry3d';
 import { landingFeel, playFeel } from './moveFeel';
 import { sandboxMove } from './sandbox';
@@ -62,6 +63,11 @@ export function Board3DScreen() {
   const [finish, setFinish] = useState<WoodFinish>('matte');
   const [roll, setRoll] = useState<Roll | null>(null);
   const [full, setFull] = useState(false);
+  /** The speed readout: on, its numbers, and a key that starts them again. */
+  const [speedOn, setSpeedOn] = useState(false);
+  const [stats, setStats] = useState<Board3DStats | null>(null);
+  const [statsKey, setStatsKey] = useState(0);
+  const onStats = useCallback((s: Board3DStats) => setStats(s), []);
   // The game's dice: the injected RNG rolls first, the throw only shows it.
   const [rng] = useState(createLocalRng);
   const game = useGame3D(rng);
@@ -213,8 +219,19 @@ export function Board3DScreen() {
           touch={mode === 'play' ? game.touch : sandboxTouch}
           marks={mode === 'play' ? game.marks : undefined}
           dice={playDice}
+          onStats={speedOn ? onStats : undefined}
+          statsKey={statsKey}
           testID="board3d"
         />
+        {speedOn ? (
+          <SpeedReadout
+            stats={stats}
+            onReset={() => {
+              setStats(null);
+              setStatsKey((k) => k + 1);
+            }}
+          />
+        ) : null}
       </View>
       {status ? (
         <Text style={styles.status} testID="board3d-status">
@@ -295,6 +312,16 @@ export function Board3DScreen() {
                   value,
                   label: t(`dev.board3d.qualities.${value}`),
                 }))}
+              />
+              <ActionButton
+                testID="board3d-speed-toggle"
+                kind="secondary"
+                size="small"
+                label={t(speedOn ? 'dev.board3d.speedHide' : 'dev.board3d.speedShow')}
+                onPress={() => {
+                  setStats(null);
+                  setSpeedOn((on) => !on);
+                }}
               />
             </View>
           </View>

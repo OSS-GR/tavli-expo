@@ -613,7 +613,17 @@
       },
       "confirm": "Confirm",
       "undo": "Undo",
-      "newGame": "New game"
+      "newGame": "New game",
+      "speedShow": "Show speed",
+      "speedHide": "Hide speed",
+      "stats": {
+        "fps": "{{fps}} fps · gap {{median}} / p95 {{p95}} / worst {{worst}} ms",
+        "long": "Dropped frames: {{share}}%",
+        "js": "JS {{median}} / p95 {{p95}} ms · first frame {{first}} ms",
+        "queue": "GL queue {{now}} / worst {{worst}} ms",
+        "draw": "{{calls}} draws · {{triangles}} triangles · {{programs}} shaders",
+        "frames": "{{count}} frames · tap to start again"
+      }
     },
     "online": {
       "title": "Online game (dev)",

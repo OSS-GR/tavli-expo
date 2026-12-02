@@ -39,6 +39,7 @@ import type { DieView } from '@/features/game/gameStore';
 
 import {
   Board3D,
+  type Board3DStats,
   type BoardMarks3D,
   type CameraMode,
   type GlContext,
@@ -73,6 +74,13 @@ export interface Board3DViewProps {
   /** The dice of throw `key` are still. */
   /** How the thrown dice look as the turn goes on (Play mode): played, lost, a double's four. */
   dice?: { views: readonly DieView[]; split: boolean };
+  /**
+   * The speed readout: when set, the view reports the frame numbers twice a
+   * second and probes the GL queue (`frameStats.ts`). A new `statsKey`
+   * starts the numbers again.
+   */
+  onStats?: ((stats: Board3DStats) => void) | undefined;
+  statsKey?: number;
   onRolled?: (key: number) => void;
   /**
    * A cheaper scene (1024 px shadow map, plain materials, no MSAA). The iOS
@@ -140,6 +148,8 @@ export function Board3DView({
   onThrowAsked,
   onRolled,
   dice,
+  onStats,
+  statsKey,
   onFreeView,
   lowPower,
   finish = 'matte',
@@ -223,6 +233,18 @@ export function Board3DView({
     if (dice) engine.current?.setDice(dice.views, dice.split);
   }, [dice, roll?.key]);
 
+  const statsOn = useRef(false);
+  useEffect(() => {
+    statsOn.current = onStats !== undefined;
+    engine.current?.resetStats(statsOn.current);
+    if (!onStats) return;
+    const id = setInterval(() => {
+      const now = engine.current?.readStats();
+      if (now) onStats(now);
+    }, STATS_EVERY_MS);
+    return () => clearInterval(id);
+  }, [onStats, statsKey]);
+
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -259,6 +281,7 @@ export function Board3DView({
     b.setSun(sun.azimuth, sun.elevation);
     b.setFinish(finish);
     b.setSunMoving(sunPlaying);
+    b.resetStats(statsOn.current);
     // A throw asked for before the scene was ready shows at rest.
     if (latestRoll.current) b.rollDice(latestRoll.current.values, null, true);
     if (latestDice.current) b.setDice(latestDice.current.views, latestDice.current.split);
@@ -456,6 +479,8 @@ export function Board3DView({
 // GLView is not a React Native view: a Unistyles style does nothing on it,
 // so it gets a plain style object (see CLAUDE.md, #708).
 const GL_FILL = { flex: 1 } as const;
+/** How often the speed readout updates, ms. */
+const STATS_EVERY_MS = 500;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

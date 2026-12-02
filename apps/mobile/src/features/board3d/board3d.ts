@@ -37,6 +37,7 @@ import { disposeMark, selectMark, targetMark } from './marks3d';
 import { arcHop, arcPeak, topKeyOf, towerPlaces } from './stacks3d';
 import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
+import { FrameStats, type FrameSummary } from './frameStats';
 import { dieOpacity, isDouble, restDice, viewsByDie } from './restDice';
 import type { DieView } from '@/features/game/gameStore';
 
@@ -131,6 +132,11 @@ export class Board3D {
   private sunAngle = BOARD_SUN.azimuth;
   private sunElevation = BOARD_SUN.elevation;
   private sunMoving = false;
+  /** How fast frames draw (`frameStats.ts`); counts from the first frame. */
+  private stats = new FrameStats();
+  /** Probe the GL queue (a sync GL call) every so often: only while the readout shows. */
+  private probeQueue = false;
+  private lastProbe = 0;
   /** The dice, once rolled: two, or four once a double splits. */
   private readonly dice: Die3D[] = [];
   /** The roll on the board, and how its dice look now (`setDice`). */
@@ -785,6 +791,7 @@ export class Board3D {
    * slow GPU (the simulator) does not hold up the JS thread.
    */
   frame(time: number) {
+    const began = performance.now();
     const dt = this.last === 0 ? 0 : Math.min((time - this.last) / 1000, 0.1);
     this.last = time;
     const k = 1 - Math.exp(-EASE * dt);
@@ -874,10 +881,42 @@ export class Board3D {
       this.sunAngle += dt * SUN_TURN;
       this.placeSun();
     }
-    if (!moving) return;
+    if (!moving) {
+      this.stats.idle();
+      return;
+    }
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);
     this.gl.endFrameEXP();
+    this.stats.drawn(time, performance.now() - began);
+    if (this.probeQueue && time - this.lastProbe > PROBE_EVERY_MS) {
+      this.lastProbe = time;
+      // A sync GL call returns once the GL thread has drawn what was sent.
+      const waited = performance.now();
+      this.gl.getError();
+      this.stats.queued(performance.now() - waited);
+    }
+  }
+
+  /**
+   * The frame numbers for the dev readout, and what one frame draws
+   * (three's draw calls, triangles and shader programs).
+   */
+  readStats(): Board3DStats {
+    const { render, programs } = this.renderer.info;
+    return {
+      ...this.stats.summary(),
+      calls: render.calls,
+      triangles: render.triangles,
+      programs: programs?.length ?? 0,
+    };
+  }
+
+  /** Starts the frame numbers again, and probes the GL queue while `probe` is on. */
+  resetStats(probe: boolean) {
+    const first = this.stats.summary().firstFrameMs;
+    this.stats = new FrameStats(first);
+    this.probeQueue = probe;
   }
 
   dispose() {
@@ -886,6 +925,16 @@ export class Board3D {
 }
 
 /** The checker's height in pt, for callers that place things on top of one. */
+/** The dev readout's numbers: frame times, and what one frame draws. */
+export type Board3DStats = FrameSummary & {
+  readonly calls: number;
+  readonly triangles: number;
+  readonly programs: number;
+};
+
+/** How often the readout probes the GL queue, ms. */
+const PROBE_EVERY_MS = 500;
+
 export function checkerHeight(geo: BoardGeometry): number {
   return geo.layout.checker.radius * geo.width * CHECKER_THICKNESS;
 }

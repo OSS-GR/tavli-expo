@@ -613,7 +613,17 @@
       },
       "confirm": "Επιβεβαίωση",
       "undo": "Αναίρεση",
-      "newGame": "Νέο παιχνίδι"
+      "newGame": "Νέο παιχνίδι",
+      "speedShow": "Δείξε την ταχύτητα",
+      "speedHide": "Κρύψε την ταχύτητα",
+      "stats": {
+        "fps": "{{fps}} fps · κενό {{median}} / p95 {{p95}} / χειρότερο {{worst}} ms",
+        "long": "Χαμένα καρέ: {{share}}%",
+        "js": "JS {{median}} / p95 {{p95}} ms · πρώτο καρέ {{first}} ms",
+        "queue": "Ουρά GL {{now}} / χειρότερη {{worst}} ms",
+        "draw": "{{calls}} σχεδιάσεις · {{triangles}} τρίγωνα · {{programs}} shaders",
+        "frames": "{{count}} καρέ · πάτα για να ξεκινήσει πάλι"
+      }
     },
     "online": {
       "title": "Online παιχνίδι (dev)",

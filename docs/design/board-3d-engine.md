@@ -110,6 +110,46 @@ expo-gl notes:
 - No `expo-device`: PostHog loads it when it is installed, and a build without its native part
   then crashes at start.
 
+## Measuring on a phone
+
+The owner plans to move the game onto this board (2026-12-02), so it is measured on a phone
+first. **Show speed** (under the sun buttons) puts a readout over the board (`frameStats.ts`,
+`SpeedReadout.tsx`); a tap on it starts the numbers again.
+
+| Line                    | What it says                                                                  | Good on a phone          |
+| ----------------------- | ----------------------------------------------------------------------------- | ------------------------ |
+| fps · gap               | The time between frames drawn in a row, while something moves (median, p95, worst) | 60 fps, p95 under 20 ms |
+| Dropped frames          | Gaps over 25 ms                                                               | Under 5%                 |
+| JS · first frame        | The JS time of one frame; the first frame compiles the shaders               | Median under 4 ms        |
+| GL queue                | How long a sync GL call waits for the GL thread (probed twice a second)      | Near 0 ms, never growing |
+| draws · triangles · shaders | What one frame draws                                                      | For the record           |
+
+expo-gl draws on its own GL thread, so the JS side can run at 60 fps while the GPU falls behind
+(the simulator falls minutes behind). Only the GL queue shows that: if it grows while the sun moves,
+the phone cannot keep up.
+
+How to measure:
+
+1. A dev bundle runs React and three.js in dev mode, which is slower than the store app. Measure on a
+   production bundle in the dev build: `EXPO_PUBLIC_BOARD3D=1 npx expo start --no-dev --minify` in
+   `apps/mobile`, open the dev build, then `tavlaki://dev/board3d` (the route allows itself in a
+   production bundle only with that variable).
+2. Full quality, Top view. Tap **Show speed**, then tap the readout to start clean.
+3. Run each case for about 20 seconds, note the lines, tap the readout before the next case:
+   - **Sun:** Move sun on, nothing else (the most work: every frame redraws the shadow map).
+   - **Play:** roll and play a few turns (throws, flights, marks).
+   - **Free view:** two fingers turning the board.
+   - The same three in **Tilted**, and once at **Light** quality.
+4. **Heat and battery:** Move sun on for 10 minutes with the screen on; note the battery before and
+   after and whether the phone gets warm.
+5. On an older iPhone too, if there is one: that decides whether Light must be the default there.
+
+Results (fill in):
+
+| Phone | Case | fps | gap p95 | dropped | JS median | GL queue worst | first frame | Notes |
+| ----- | ---- | --- | ------- | ------- | --------- | -------------- | ----------- | ----- |
+|       |      |     |         |         |           |                |             |       |
+
 ## Compared with the Skia board
 
 |                    | Skia board (today)                         | 3D engine (this try-out)                               |
@@ -123,7 +163,7 @@ expo-gl notes:
 
 ## Open
 
-- Not timed on a phone yet.
+- Not timed on a phone yet: see "Measuring on a phone".
 - In Tilted and Seated, the checkers in the far row of each half show only as faint outlines
   (seen on the simulator, Light). Not found yet.
 - One layout (portrait).
