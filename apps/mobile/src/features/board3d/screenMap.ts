@@ -127,6 +127,7 @@ export function marksTo3D(
       const p = toModel(screen, model, t, pose);
       return { x: p.x, y: p.y, kind: slotKindOfKey(t.key), steps: t.steps ?? 1 };
     }),
+    cues: (highlights.cues ?? []).map((c) => toModel(screen, model, c, pose)),
   };
 }
 

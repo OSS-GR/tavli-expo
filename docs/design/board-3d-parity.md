@@ -73,13 +73,13 @@ Every prop the screens pass today (game screen, tutorial, tour). The 3D twin tak
 | P9   | `onBoardTap`                           | A tap on no movable checker (tap to roll; the point picks the wall)                                  | ✅  | 2 |
 | P10  | `onBoardSwipe`                         | A swipe not on a checker, only while no checker can move forward (#625)                              | ✅  | 2 |
 | P11  | `takeBack`                             | Drag or tap-tap the last group back (#626)                                                           | ✅  | 2 |
-| P12  | `onMissTap`                            | A tap after a selection that hits no target (tutorial "wrong")                                       | ◐ no test yet | 2 |
+| P12  | `onMissTap`                            | A tap after a selection that hits no target (tutorial "wrong")                                       | ✅ `InteractiveBoard3D.test.tsx` | 2 |
 | P13  | `overlay`                              | Drawn in the board, over the checkers: the thrown dice (`BoardThrow`)                                | ✅ dice thrown in the scene instead (`dice.throwing`; `GameScreen` passes it on the 3D board) | 2 |
-| P14  | `cue`                                  | Rings every movable checker while none is selected (tutorial, tour)                                  | ◐ lit through `marksTo3D`; no test yet | 2 |
+| P14  | `cue`                                  | Rings every movable checker while none is selected (tutorial, tour)                                  | ✅ a ring on each cued checker (`BoardMarks3D.cues`), tested | 2 |
 | P15  | `onPickUp`, `onIllegalDrop`            | Feedback hooks (pick-up sound, invalid move)                                                         | ✅  | 2 |
 | P16  | `onGeometry`                           | The fitted geometry after each layout (flights, dice box, tests)                                     | ✅  | 2 |
 | P17  | `marks.frozen`                         | Asodio checkers frozen by the quarter lock                                                           | ✅ (`BoardMarks3D`) | 4 |
-| P18  | `hint`                                 | Rings the hint's checkers and targets while none is selected (#209)                                  | ◐ lit through `hintHighlights` + `marksTo3D`; no test yet | 2 |
+| P18  | `hint`                                 | Rings the hint's checkers and targets while none is selected (#209)                                  | ✅ the hint's checkers get cue rings, its targets the target marks; tested | 2 |
 | P19  | `accessibilityLabel`                   | The board is one `image` with this label                                                             | ✅  | 2 |
 | P20  | `testID` (+ `-pan`, `-tap`, `-canvas`) | Tests fire `layout` on it and drive the gestures by these ids                                        | ✅ `-pan`, `-tap`, `-canvas` (the `GLView`) | 2 |
 
@@ -105,7 +105,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | T9  | Hit-testing: 28 areas, nearest within snap                                               | `geometry.ts` `hitAreas`                 | ✅  | —     |
 | T10 | The checker that just moved stays a source (#179)                                        | `buildSources`                           | ✅ (shared) | — |
 | T11 | A second measure when `spaceKey` changes but the size does not                           | `InteractiveBoard`                       | ✅ `InteractiveBoard3D` measures its space again on a new `spaceKey` | 2     |
-| T12 | The game screen's second pan: swipe to roll outside the board (`SWIPE_AREA`, #183)       | `GameScreen`                             | ☐ (screen part) | 6 |
+| T12 | The game screen's second pan: swipe to roll outside the board (`SWIPE_AREA`, #183)       | `GameScreen`                             | ✅ screen part; `test:board3d` runs the swipe tests on the 3D board | 6 |
 | T13 | Pick the top checker of a stack past five                                                | (badge, no tower)                        | ✅ `topKeyOf` | — |
 
 ## 3. Marks and highlights
@@ -135,7 +135,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | C5  | A hit blot leaves for the bar `HIT_DELAY_MS` later; undo brings it back                          | `moveFlights`             | ◐   | 2     |
 | C6  | Paths stop visibly on each middle point; a hit on the way leaves when the mover gets there       | `pathFlights`             | ✅ (step by step) | 2 (as `Flight`) |
 | C7  | The other player's turn and live drafts fly at `REMOTE_PACE`, undo flies back (#255, #374)       | `turnFlights`             | ◐ flies at the flights' `legMs`; check a remote turn and an undo on a phone | 6     |
-| C8  | `flightsEndMs` holds the game end until the checkers land                                        | `GameScreen`              | ☐ (screen part) | 6 |
+| C8  | `flightsEndMs` holds the game end until the checkers land                                        | `GameScreen`              | ✅ screen part; the 3D board calls `onFlightDone` on time | 6 |
 | C9  | Arcs over the stacks and the frame; towers past five                                             | —                         | ✅  | —     |
 | C10 | Move sounds per stop ("tap, tap, tap")                                                           | store events              | ✅ (`moveFeel.ts`) | 6 (from store events) |
 
@@ -148,7 +148,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | D3  | Dice settle in the dice box (`boardDiceBox`, `MIN_BOARD_DIE` 32, double 1.25×)           | `boardDice.ts`                 | ✅  | —     |
 | D4  | Used die fades; lost die fades less with a slash (#579)                                  | `AnimatedDie`                  | ✅  | —     |
 | D5  | A double: the pair, then four in a grid after the beat, or at once when a die is played; stays split after undo | `useDoubleReveal`  | ✅  | —     |
-| D6  | "Doubles!" label for 1.5 s                                                               | `useDoubleReveal`              | ☐ (screen part) | 6 |
+| D6  | "Doubles!" label for 1.5 s                                                               | `useDoubleReveal`              | ✅ screen part (`doubles-hint`, checked on the 3D board) | 6 |
 | D7  | Dice label for screen readers: values, dice left, the lost reason                        | `DiceRow` `role="image"`       | ✅ a box over the dice area with the same label (`board/diceLabel.ts`, `<testID>-dice`) | 2 |
 | D8  | Dice at rest with no tumble (`rollKey` null, `rest`)                                     | `DiceRow`                      | ✅ (`still`) | — |
 | D9  | Reduce Motion shows the dice at rest                                                     | `diceMotion`                   | ✅  | —     |
@@ -220,9 +220,9 @@ big one. It is decided in ADR-0012 point 6.
 
 | #   | Feature                                                                                | 3D  | Phase |
 | --- | -------------------------------------------------------------------------------------- | --- | ----- |
-| X1  | The board is one `image` with the game screen's label (position, pins, Asodio lines)   | ☐   | 2     |
+| X1  | The board is one `image` with the game screen's label (position, pins, Asodio lines)   | ✅ `accessibilityLabel` on the fill view, role `image` | 2     |
 | X2  | Screen reader users play through the move list (`accessibility/MoveList`), not the board | ✅ (not board code) | — |
-| X3  | Cards over the board hide it from screen readers; `collapsable={false}` on the layer    | ☐ (screen part) | 6 |
+| X3  | Cards over the board hide it from screen readers; `collapsable={false}` on the layer    | ✅ screen part; the 3D board's layers are `collapsable={false}` | 6 |
 | X4  | Reduce Motion: no tumble, no flight easing beyond the minimum                          | ◐ dice only | 2 |
 | X5  | Text scaling never touches the board                                                    | ✅  | —     |
 

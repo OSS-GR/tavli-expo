@@ -67,6 +67,8 @@ export interface BoardMarks3D {
     kind: 'point' | 'bar' | 'tray';
     steps: number;
   }[];
+  /** Checkers to touch now (the tutorial's cue, the hint): board points of checkers, ringed like the selected one. */
+  readonly cues?: readonly { x: number; y: number }[];
 }
 
 /** The sun of the board renders: from the top left, 42° up (build_board.py). */
@@ -182,6 +184,8 @@ export class Board3D {
   /** The target marks now shown, and the ring round the picked checker. */
   private targetMarks: THREE.Group[] = [];
   private selectRing: THREE.Group | null = null;
+  /** One ring per cued checker (parity P14, P18), with the board point it rings. */
+  private cueRings: { ring: THREE.Group; x: number; y: number }[] = [];
   private highlights: HighlightStyles | null = null;
   private selected: string | null = null;
   private readonly radius: number;
@@ -530,6 +534,19 @@ export class Board3D {
         m.position.set(t.x, restHeight(this.model, t.kind) + this.heightAt(t.x, t.y) + 0.6, t.y);
         this.scene.add(m);
         this.targetMarks.push(m);
+      }
+    }
+    for (const c of this.cueRings) {
+      this.scene.remove(c.ring);
+      disposeMark(c.ring);
+    }
+    this.cueRings = [];
+    if (this.highlights) {
+      for (const c of marks?.cues ?? []) {
+        const ring = selectMark(this.highlights, this.radius);
+        ring.visible = false;
+        this.scene.add(ring);
+        this.cueRings.push({ ring, x: c.x, y: c.y });
       }
     }
     this.dirty = true;
@@ -1066,6 +1083,27 @@ export class Board3D {
       }
     }
     if (this.selectRing) this.selectRing.visible = ringAt;
+    // Each cue rides on the checker it rings, also while that one flies in.
+    for (const c of this.cueRings) {
+      let on: Piece | null = null;
+      let best = this.radius * 0.6;
+      for (const p of this.pieces) {
+        if (!p.pose.visible) continue;
+        const d = Math.hypot(p.target.x - c.x, p.target.z - c.y);
+        if (d < best) {
+          best = d;
+          on = p;
+        }
+      }
+      c.ring.visible = on !== null;
+      if (on) {
+        c.ring.position.set(
+          on.pose.position.x,
+          on.pose.position.y + this.radius * CHECKER_THICKNESS + 0.4,
+          on.pose.position.z,
+        );
+      }
+    }
     if (this.mode !== 'top') {
       this.eye.lerp(this.eyeTarget, 1 - Math.exp(-4 * dt));
       this.look.lerp(this.lookTarget, 1 - Math.exp(-4 * dt));

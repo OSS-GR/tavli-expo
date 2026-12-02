@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native';
 
 import { boardLayout } from '@/features/board/boardTheme';
 import { frozenSlotKeys, layoutBoard } from '@/features/board/boardModel';
-import { fitBoardWithShadow, type BoardGeometry } from '@/features/board/geometry';
+import { fitBoardWithShadow, slotRect, type BoardGeometry } from '@/features/board/geometry';
 import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
 import { buildSources } from '@/features/board/interaction';
 
@@ -17,6 +17,7 @@ import { crashReporter } from '@/services';
 
 import { touch } from '../../../test/gestureHandlerMock';
 import { renderWithRoot } from '../../../test/render';
+import { Board3D, type BoardMarks3D as BoardMarks3DType } from './board3d';
 import { InteractiveBoard3D } from './InteractiveBoard3D';
 import { newGame, PLAY_VIEW } from './useGame3D';
 
@@ -275,6 +276,83 @@ describe('<InteractiveBoard3D />', () => {
       });
       expect(badge).toHaveTextContent(String(b.count), { exact: true });
     }
+  });
+
+  describe('the cue, the hint and a missed tap (P12, P14, P18)', () => {
+    const lastMarks = (spy: jest.SpyInstance) =>
+      spy.mock.calls.at(-1)![0] as BoardMarks3DType | null;
+    let spy: jest.SpyInstance;
+    beforeEach(() => {
+      spy = jest.spyOn(Board3D.prototype, 'setMarks');
+    });
+    afterEach(() => {
+      spy.mockRestore();
+    });
+
+    it('rings every checker that may move while none is selected (P14)', async () => {
+      const flow = rolled();
+      const onGeometry = jest.fn();
+      await renderBoard(flow, { cue: true, onGeometry });
+      const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
+      const sources = buildSources(
+        geo,
+        currentBoard(flow),
+        PLAY_VIEW,
+        'white',
+        legalNextMoves(flow),
+        [],
+      );
+      expect(lastMarks(spy)?.cues).toHaveLength(sources.length);
+      // A pick ends the cue: the selected ring and its targets show instead.
+      await act(async () => {
+        touch('board-tap', [centre(sources[0]!.rect)]);
+      });
+      expect(lastMarks(spy)?.cues).toEqual([]);
+      expect(lastMarks(spy)?.selected).not.toBeNull();
+    });
+
+    it("rings the hint's checkers and targets (P18)", async () => {
+      const flow = rolled();
+      const geo = fitBoardWithShadow(boardLayout(theme, 'tall', 'right'), SIZE);
+      const sources = buildSources(
+        geo,
+        currentBoard(flow),
+        PLAY_VIEW,
+        'white',
+        legalNextMoves(flow),
+        [],
+      );
+      const hint = [sources[0]!.targets[0]!.moves[0]!];
+      await renderBoard(flow, { hint });
+      const marks = lastMarks(spy);
+      expect(marks?.cues?.length).toBeGreaterThan(0);
+      expect(marks?.targets.length).toBeGreaterThan(0);
+    });
+
+    it('says a tap after a pick that hits no target missed (P12)', async () => {
+      const flow = rolled();
+      const onGeometry = jest.fn();
+      const onMissTap = jest.fn();
+      await renderBoard(flow, { onGeometry, onMissTap });
+      const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
+      const sources = buildSources(
+        geo,
+        currentBoard(flow),
+        PLAY_VIEW,
+        'white',
+        legalNextMoves(flow),
+        [],
+      );
+      await act(async () => {
+        touch('board-tap', [centre(sources[0]!.rect)]);
+      });
+      // Point 12 is far from every target of a 3-1 at the start.
+      const far = centre(slotRect(geo, { kind: 'point', index: 12 }));
+      await act(async () => {
+        touch('board-tap', [far]);
+      });
+      expect(onMissTap).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('gives back its GL view while the screen is not on top, and builds it again (R3)', async () => {
