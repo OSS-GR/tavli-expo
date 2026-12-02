@@ -180,24 +180,21 @@ describe('<GameScreen /> in landscape (#185)', () => {
     },
   );
 
-  skiaOnly('P2')(
-    'shows Roll in the right column, and the bottom player strip with the turn',
-    async () => {
-      const store = await whiteToMove61();
-      await tapMove(landscapeGeo(), 8, 3, 7);
-      await tapMove(landscapeGeo(), 13, 5, 7);
-      await press('confirm-button');
-      expect(store.getState().flow.game.phase).toBe('awaiting-roll');
-      expect(within(screen.getByTestId('game-right')).getByTestId('roll-button')).toBeOnTheScreen();
-      expect(screen.queryByTestId('undo-button')).toBeNull();
-      // Each strip keeps all its parts, one per line. The board flipped: Bob's turn, at the bottom.
-      expect(screen.getByTestId('strip-bottom')).toBeSelected();
-      expect(screen.getByTestId('strip-bottom').props.accessibilityLabel).toMatch(
-        /^Bob, .*Your turn$/,
-      );
-      expect(screen.getByTestId('strip-top')).not.toBeSelected();
-    },
-  );
+  it('shows Roll in the right column, and the bottom player strip with the turn', async () => {
+    const store = await whiteToMove61();
+    await tapMove(landscapeGeo(), 8, 3, 7);
+    await tapMove(landscapeGeo(), 13, 5, 7);
+    await press('confirm-button');
+    expect(store.getState().flow.game.phase).toBe('awaiting-roll');
+    expect(within(screen.getByTestId('game-right')).getByTestId('roll-button')).toBeOnTheScreen();
+    expect(screen.queryByTestId('undo-button')).toBeNull();
+    // Each strip keeps all its parts, one per line. The board flipped: Bob's turn, at the bottom.
+    expect(screen.getByTestId('strip-bottom')).toBeSelected();
+    expect(screen.getByTestId('strip-bottom').props.accessibilityLabel).toMatch(
+      /^Bob, .*Your turn$/,
+    );
+    expect(screen.getByTestId('strip-top')).not.toBeSelected();
+  });
 
   it.each([
     ['portes', 'flip', 'right', 3],
@@ -217,7 +214,7 @@ describe('<GameScreen /> in landscape (#185)', () => {
     120_000,
   );
 
-  skiaOnly('P2').each([1, 2])(
+  skiaOnly('Q2').each([1, 2])(
     'lays out the rails: seats and score left, Undo and Confirm right (font scale %s)',
     async (fontScale) => {
       await setWindow({ ...LANDSCAPE_SE, fontScale });
@@ -280,7 +277,7 @@ describe('<GameScreen /> in landscape (#185)', () => {
     },
   );
 
-  skiaOnly('P2')('puts the dice on the board, in its dice area, as in portrait', async () => {
+  skiaOnly('Q2')('puts the dice on the board, in its dice area, as in portrait', async () => {
     const store = await whiteToMove61();
     const box = screen.getByTestId('board-dice');
     const want = boardDiceBox(landscapeGeo(), 2);
@@ -306,7 +303,7 @@ describe('<GameScreen /> turning the phone mid-turn (#185)', () => {
     await setWindow(PORTRAIT_SE);
   });
 
-  skiaOnly('P2')('keeps the game, the picked-up checker and the dice', async () => {
+  skiaOnly('Q2')('keeps the game, the picked-up checker and the dice', async () => {
     const store = await whiteToMove61(TALL_SPACE);
     expect(screen.queryByTestId('game-left')).toBeNull();
     // 13/7 is played, and the checker on 8 is picked up (tap), in portrait.
@@ -342,7 +339,7 @@ describe('<GameScreen /> turning the phone mid-turn (#185)', () => {
     expect(played(store)).toEqual(['13/7']);
   });
 
-  skiaOnly('P2')(
+  skiaOnly('Q2')(
     'hides the dice until the board has its new place, then puts them there (#185)',
     async () => {
       await whiteToMove61(TALL_SPACE);

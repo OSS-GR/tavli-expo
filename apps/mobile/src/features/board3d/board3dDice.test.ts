@@ -6,6 +6,8 @@ import { getTheme } from '@tavli/themes';
 import * as THREE from 'three';
 
 import { layoutBoard } from '@/features/board/boardModel';
+import { boardLayout } from '@/features/board/boardTheme';
+import { fitBoardWithShadow, slotRect } from '@/features/board/geometry';
 import { LOST_OPACITY, USED_OPACITY } from '@/features/board/diceMotion';
 import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
 
@@ -13,6 +15,7 @@ import { Board3D } from './board3d';
 import { BOARD3D_GEO } from './geometry3d';
 import { theme3D } from './themes3d';
 import { restDice } from './restDice';
+import { toModel } from './screenMap';
 
 jest.mock('three', () => {
   const actual = jest.requireActual<typeof import('three')>('three');
@@ -216,5 +219,41 @@ describe('Reduce Motion on the 3D board (parity R8)', () => {
     expect(misses(moved(still, 1), settled)).toBe(0);
     // Without it, one frame is still on the way.
     expect(misses(moved(make(), 1), settled)).toBeGreaterThan(0);
+  });
+});
+
+describe('the top camera on every board pose (phase 3)', () => {
+  it.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ])('turned %s, mirrored %s: a touch picks the point the screen map gives', (turned, mirrored) => {
+    const b = new Board3D(
+      gl as never,
+      theme3D('carved-walnut').model,
+      BOARD3D_GEO,
+      new THREE.Texture(),
+      '#000',
+      getTheme('carved-walnut').dice,
+    );
+    b.resize(400, 700);
+    const geo = fitBoardWithShadow(
+      boardLayout(
+        getTheme('carved-walnut'),
+        turned ? 'classic' : 'tall',
+        mirrored ? 'left' : 'right',
+      ),
+      { width: 400, height: 700 },
+    );
+    b.setFrame({ x: geo.x, y: geo.y, width: geo.width, height: geo.height, turned, mirrored });
+    for (const index of [1, 7, 13, 24]) {
+      const r = slotRect(geo, { kind: 'point', index });
+      const c = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      const want = toModel(geo, BOARD3D_GEO, c, { turned, mirrored });
+      const got = b.pointAt(c.x, c.y, 0)!;
+      expect(got.x).toBeCloseTo(want.x, 1);
+      expect(got.y).toBeCloseTo(want.y, 1);
+    }
   });
 });

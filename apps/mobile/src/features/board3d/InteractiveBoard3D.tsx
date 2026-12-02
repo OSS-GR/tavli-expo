@@ -28,10 +28,11 @@ import { View, type LayoutChangeEvent } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 
 import type { BoardRendererProps } from '@/features/board/boardRenderer';
+import type { BoardShape } from '@/features/board/screenLayout';
 import { boardDiceBox } from '@/features/board/boardDice';
 import { diceLabel } from '@/features/board/diceLabel';
 import { InteractiveBoard } from '@/features/board/InteractiveBoard';
-import { boardLayout, type Size } from '@/features/board/boardTheme';
+import { boardLayout, useHomeBoardSide, type Size } from '@/features/board/boardTheme';
 import { flightMs } from '@/features/board/flights';
 import { fitBoardWithShadow, type ScreenPoint } from '@/features/board/geometry';
 import { hintHighlights } from '@/features/board/hintMarks';
@@ -52,7 +53,7 @@ import { crashReporter } from '@/services';
 import { BOARD_SUN } from './board3d';
 import { Board3DView, type BoardTouch } from './Board3DView';
 import { board3DGeometry } from './geometry3d';
-import { marksTo3D, swipeToModel, toScreen } from './screenMap';
+import { marksTo3D, swipeToModel, toScreen, type ModelPose } from './screenMap';
 import { theme3D } from './themes3d';
 
 /** The sun of the game board: the light the board art is drawn with. */
@@ -106,6 +107,7 @@ export function InteractiveBoard3D(props: BoardRendererProps) {
 
 function Board3DPlay({
   theme,
+  layout = 'tall',
   spaceKey = '',
   board,
   view,
@@ -133,24 +135,42 @@ function Board3DPlay({
   onFailed,
 }: BoardRendererProps & { onFailed: (error: unknown) => void }) {
   const { t } = useTranslation();
-  const [measured, setMeasured] = useState<{ size: Size; key: string } | null>(null);
+  const [measured, setMeasured] = useState<{
+    size: Size;
+    key: string;
+    mode: BoardShape;
+  } | null>(null);
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     setMeasured((old) =>
-      old && old.size.width === width && old.size.height === height && old.key === spaceKey
+      old &&
+      old.size.width === width &&
+      old.size.height === height &&
+      old.key === spaceKey &&
+      old.mode === layout
         ? old
-        : { size: { width, height }, key: spaceKey },
+        : { size: { width, height }, key: spaceKey, mode: layout },
     );
   };
   const size = measured?.size ?? null;
   const fresh = measured !== null && measured.key === spaceKey;
+  // Not measured for this space yet: the old layout at the old size, as the Skia board does.
+  const drawn = measured === null || fresh ? layout : measured.mode;
+  const homeSide = useHomeBoardSide();
 
   const model = theme3D(theme.id).model;
   const modelGeo = board3DGeometry(model);
-  // The 3D model is the tall board, not mirrored (layouts: phase 3).
+  // The 3D model is the tall board. A classic board is the tall one turned
+  // a quarter; the wide and deep boards draw as classic until they have
+  // models of their own. The home on the left mirrors it.
+  const shape: BoardShape = drawn === 'tall' ? 'tall' : 'classic';
+  const pose: ModelPose = useMemo(
+    () => ({ turned: shape === 'classic', mirrored: homeSide === 'left' }),
+    [shape, homeSide],
+  );
   const geo = useMemo(
-    () => (size ? fitBoardWithShadow(boardLayout(theme, 'tall', 'right'), size) : null),
-    [size, theme],
+    () => (size ? fitBoardWithShadow(boardLayout(theme, shape, homeSide), size) : null),
+    [size, theme, shape, homeSide],
   );
   useEffect(() => {
     if (geo && fresh) onGeometry?.(geo);
@@ -180,7 +200,7 @@ function Board3DPlay({
   const dragging = useRef<number | null>(null);
   const [dragOn, setDragOn] = useState(false);
 
-  const toScreenPoint = (p: ScreenPoint) => (geo ? toScreen(geo, modelGeo, p) : p);
+  const toScreenPoint = (p: ScreenPoint) => (geo ? toScreen(geo, modelGeo, p, pose) : p);
 
   const doMove = (source: number, target: number, from: ScreenPoint | null): boolean => {
     const chosen = sources[source]?.targets[target];
@@ -254,8 +274,8 @@ function Board3DPlay({
       current === undefined && hint && hint.length > 0
         ? hintHighlights(geo, board, view, mover, hint)
         : highlightsFor(current, cue && !dragOn ? sources : []);
-    return marksTo3D(geo, modelGeo, lit);
-  }, [geo, modelGeo, current, hint, board, view, mover, cue, dragOn, sources]);
+    return marksTo3D(geo, modelGeo, lit, pose);
+  }, [geo, modelGeo, pose, current, hint, board, view, mover, cue, dragOn, sources]);
 
   // Each flight ends on time, as on the Skia board, so the game goes on.
   const flown = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -301,7 +321,7 @@ function Board3DPlay({
       keys.n += 1;
       const box = boardThrowBox(modelGeo);
       const start = throwStart(
-        throwing.swipe ? swipeToModel(geo ?? modelGeo, modelGeo, throwing.swipe) : null,
+        throwing.swipe ? swipeToModel(geo ?? modelGeo, modelGeo, throwing.swipe, pose) : null,
         box,
         throwDieSize(modelGeo),
         throwBar(modelGeo),
@@ -320,7 +340,7 @@ function Board3DPlay({
     }
     // `firstTwo` is new each render; its values are in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [throwing, rollKey, firstTwo?.[0], firstTwo?.[1], geo, modelGeo]);
+  }, [throwing, rollKey, firstTwo?.[0], firstTwo?.[1], geo, modelGeo, pose]);
   const onRolled = (key: number) => {
     if (key !== throwKeys.current.n) return;
     throwing?.onDone();
@@ -329,7 +349,11 @@ function Board3DPlay({
     if (roll?.still === true) dice?.onLanded?.();
   };
 
-  const frame = geo && fresh ? { x: geo.x, y: geo.y, width: geo.width, height: geo.height } : null;
+  const frame = useMemo(
+    () =>
+      geo && fresh ? { x: geo.x, y: geo.y, width: geo.width, height: geo.height, ...pose } : null,
+    [geo, fresh, pose],
+  );
   const diceShown = useMemo(
     () => (shown.length > 0 ? { views: shown, split: dice?.split ?? false } : undefined),
     [shown, dice?.split],

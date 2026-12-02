@@ -13,7 +13,7 @@ import type { HighlightStyles } from '@tavli/themes';
 import * as THREE from 'three';
 
 import type { BoardPicture } from '@/features/board/boardModel';
-import type { BoardGeometry, ScreenRect } from '@/features/board/geometry';
+import type { BoardGeometry } from '@/features/board/geometry';
 
 import { boardDiceBox, settleTargets } from '@/features/board/boardDice';
 
@@ -38,7 +38,7 @@ import { arcHop, arcPeak, topKeyOf, towerPlaces } from './stacks3d';
 import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
 import { FrameStats, type FrameSummary } from './frameStats';
-import { topFrame } from './screenMap';
+import { topFrame, type TopFrame } from './screenMap';
 import { dieOpacity, isDouble, restDice, viewsByDie } from './restDice';
 import type { DieView } from '@/features/game/gameStore';
 
@@ -172,7 +172,7 @@ export class Board3D {
   private readonly ray = new THREE.Raycaster();
   private size = { width: 1, height: 1 };
   /** The screen rect the top view frames the board on (`setFrame`). */
-  private screenFrame: ScreenRect | null = null;
+  private screenFrame: TopFrame | null = null;
   private last = 0;
   /** The camera place that perspective modes ease to. */
   private readonly eye = new THREE.Vector3();
@@ -377,19 +377,24 @@ export class Board3D {
     }
     if (this.screenFrame) {
       // The game's screen geometry: the model's board lands on its rect.
-      const f = topFrame(this.screenFrame, this.model, { width, height });
-      Object.assign(this.top, {
-        left: f.left - W / 2,
-        right: f.right - W / 2,
-        top: H / 2 - f.top,
-        bottom: H / 2 - f.bottom,
-      });
+      const turned = this.screenFrame.turned === true;
+      // Mirrored, the view flips the picture (`Board3DView`): frame the
+      // rect where it is before the flip.
+      const rect = this.screenFrame.mirrored
+        ? { ...this.screenFrame, x: width - this.screenFrame.x - this.screenFrame.width }
+        : this.screenFrame;
+      Object.assign(this.top, topFrame(rect, this.model, { width, height }, turned));
+      // Turned (a classic board): the model's x points up the screen.
+      if (turned) this.top.up.set(1, 0, 0);
+      else this.top.up.set(0, 0, -1);
     } else {
       Object.assign(this.top, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
+      this.top.up.set(0, 0, -1);
     }
     this.top.position.set(W / 2, 1500, H / 2);
-    this.top.up.set(0, 0, -1);
     this.top.lookAt(W / 2, 0, H / 2);
+    // A touch may come before the next frame draws: pick with the new place.
+    this.top.updateMatrixWorld();
     this.top.updateProjectionMatrix();
     this.persp.aspect = aspect;
     this.persp.updateProjectionMatrix();
@@ -401,7 +406,7 @@ export class Board3D {
    * the screen geometry meet the 3D board (`screenMap.ts`). `null`: the board
    * fits the view with a small margin (the try-out).
    */
-  setFrame(frame: ScreenRect | null) {
+  setFrame(frame: TopFrame | null) {
     this.screenFrame = frame;
     this.resize(this.size.width, this.size.height);
   }
@@ -846,7 +851,12 @@ export class Board3D {
 
   /** The board point (layout pt) under a touch on the view, on the plane at `height`. */
   pointAt(x: number, y: number, height: number): { x: number; y: number } | null {
-    const ndc = new THREE.Vector2((x / this.size.width) * 2 - 1, -(y / this.size.height) * 2 + 1);
+    // The view flips a mirrored picture: the touch was on the flipped side.
+    const seen = this.screenFrame?.mirrored ? this.size.width - x : x;
+    const ndc = new THREE.Vector2(
+      (seen / this.size.width) * 2 - 1,
+      -(y / this.size.height) * 2 + 1,
+    );
     this.ray.setFromCamera(ndc, this.camera);
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -height);
     const hit = new THREE.Vector3();

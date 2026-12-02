@@ -9,6 +9,6 @@
  */
 export const ON_3D_BOARD = process.env.TEST_BOARD_RENDERER === '3d';
 
-export function skiaOnly(_row: 'Q2' | 'P2'): jest.It {
+export function skiaOnly(_row: 'Q2'): jest.It {
   return ON_3D_BOARD ? it.skip : it;
 }

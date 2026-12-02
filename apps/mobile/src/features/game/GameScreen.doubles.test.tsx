@@ -430,7 +430,7 @@ describe('<GameScreen /> doubles (#177)', () => {
       await resetWindow();
     });
 
-    skiaOnly('P2')('splits on the board: the box does not move, the canvas stays', async () => {
+    skiaOnly('Q2')('splits on the board: the box does not move, the canvas stays', async () => {
       const store = newStore();
       toRoll(store, 'white');
       await show(store, {}, LANDSCAPE_SPACE);

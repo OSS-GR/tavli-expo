@@ -32,7 +32,6 @@ import { StyleSheet } from 'react-native-unistyles';
 import * as THREE from 'three';
 
 import { layoutBoard, type BoardView } from '@/features/board/boardModel';
-import type { ScreenRect } from '@/features/board/geometry';
 import { BOARD_GESTURES, type SwipeEnd } from '@/features/board/interaction';
 import { swipeToThrow, tapThrow, type ThrowStart } from '@/features/dice-throw/throwPath';
 import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
@@ -47,6 +46,7 @@ import {
   type WoodFinish,
 } from './board3d';
 import { board3DGeometry } from './geometry3d';
+import type { TopFrame } from './screenMap';
 import type { BoardModel } from './model';
 import { FALLBACK_3D_THEME, theme3D } from './themes3d';
 import { dragOrbit, pinchOrbit } from './orbit';
@@ -99,7 +99,7 @@ export interface Board3DViewProps {
    * game screen's board geometry (`screenMap.ts`). Without it the board fits
    * the view with a small margin.
    */
-  frame?: ScreenRect | null;
+  frame?: TopFrame | null;
   /** Two fingers moved the view: it is the free view now. */
   onFreeView?: () => void;
   /** How the thrown dice look as the turn goes on (Play mode): played, lost, a double's four. */
@@ -589,7 +589,7 @@ export function Board3DView({
           <GLView
             // A new theme or quality (and on Android a new size) needs a new GL context and scene.
             key={surfaceKey}
-            style={GL_FILL}
+            style={frame?.mirrored ? GL_MIRRORED : GL_FILL}
             onContextCreate={onContextCreate}
             {...(testID ? { testID: `${testID}-canvas` } : {})}
             msaaSamples={lowPower ? 0 : 4}
@@ -603,6 +603,8 @@ export function Board3DView({
 // GLView is not a React Native view: a Unistyles style does nothing on it,
 // so it gets a plain style object (see CLAUDE.md, #708).
 const GL_FILL = { flex: 1 } as const;
+/** The home on the left: the picture flipped left to right (the engine frames and picks for it). */
+const GL_MIRRORED = { flex: 1, transform: [{ scaleX: -1 }] } as const;
 /** How often the speed readout updates, ms. */
 const STATS_EVERY_MS = 500;
 

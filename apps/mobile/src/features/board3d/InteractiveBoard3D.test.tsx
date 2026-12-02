@@ -9,6 +9,7 @@ import { buildSources } from '@/features/board/interaction';
 import type { RecordingCrashReporter } from '@tavli/contracts';
 import { Asset } from 'expo-asset';
 
+import { settingsStore } from '@/features/settings/store';
 import { crashReporter } from '@/services';
 
 import { touch } from '../../../test/gestureHandlerMock';
@@ -168,6 +169,40 @@ describe('<InteractiveBoard3D />', () => {
       touch('board-tap', [{ x: SIZE.width / 2, y: SIZE.height / 2 }]);
     });
     expect(onBoardTap).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the classic board with the home on the left, and plays it with taps (P2)', async () => {
+    settingsStore.setState({ homeBoardSide: 'left' });
+    try {
+      const onGeometry = jest.fn();
+      const flow = rolled();
+      const { onMove } = await renderBoard(flow, { onGeometry, layout: 'classic' });
+      const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
+      expect(geo).toEqual(fitBoardWithShadow(boardLayout(theme, 'classic', 'left'), SIZE));
+      // The view flips the picture for the home on the left.
+      expect(screen.getByTestId('board-canvas').props.style).toEqual(
+        expect.objectContaining({ transform: [{ scaleX: -1 }] }),
+      );
+      const sources = buildSources(
+        geo,
+        currentBoard(flow),
+        PLAY_VIEW,
+        'white',
+        legalNextMoves(flow),
+        [],
+      );
+      const source = sources[0]!;
+      const target = source.targets[0]!;
+      await act(async () => {
+        touch('board-tap', [centre(source.rect)]);
+      });
+      await act(async () => {
+        touch('board-tap', [centre(target.rect)]);
+      });
+      expect(onMove).toHaveBeenCalledWith(target.moves[0], geo, null);
+    } finally {
+      settingsStore.setState({ homeBoardSide: 'right' });
+    }
   });
 
   it('gives back its GL view while the screen is not on top, and builds it again (R3)', async () => {
