@@ -134,7 +134,6 @@ function slotKindOf(key: string): 'point' | 'bar' | 'tray' {
   return 'point';
 }
 
-/** expo-gl logs every `pixelStorei` it does not know; three sets several. Keep the two it has. */
 /** How far above the board the intro ends (pt): far enough to look flat. */
 const INTRO_END_DISTANCE = 12000;
 
@@ -149,6 +148,7 @@ function onLid(positions: Float32Array, hingeZ: number): boolean {
   return (lo + hi) / 2 < hingeZ - 2;
 }
 
+/** expo-gl logs every `pixelStorei` it does not know; three sets several. Keep the two it has. */
 function quietPixelStore(gl: GlContext) {
   const own = gl.pixelStorei.bind(gl);
   gl.pixelStorei = (pname: number, param: number | boolean) => {
