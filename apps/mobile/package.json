@@ -19,7 +19,7 @@
   "dependencies": {
     "@better-auth/expo": "1.7.18",
     "@convex-dev/better-auth": "0.13.0",
-    "@expo/metro-runtime": "~58.0.17",
+    "@expo/metro-runtime": "~58.0.18",
     "@sentry/react-native": "~8.28.1",
     "@shopify/react-native-skia": "2.14.0",
     "@tavli/analytics-posthog": "workspace:*",
