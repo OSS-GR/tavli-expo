@@ -20,14 +20,14 @@ game you start are put out.
 
 ## Shots (30 fps)
 
-| Beat           | Frames  | What happens                                                                                                           | Camera                                                   |
-| -------------- | ------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 1. The table   | 0–4     | The empty marble table in a kafeneio, a Greek coffee, a komboloi and loukoumi on the far side.                        | Seated: about 50 cm up and back from the table edge.     |
-| 2. The drop    | 4–16    | The closed box falls in from above the frame, a little turned, with motion blur. It lands flat with a knock (sound). | Seated, still.                                           |
-| 3. The settle  | 16–30   | A small bounce and a rock that dies out. The coffee shivers in its cup.                                                | Seated, a slow lean in starts.                           |
-| 4. The lid     | 30–62   | The lid lifts slowly, faster over the top, lands flat with a small bounce and a click (sound).                        | Leaning in.                                              |
-| 5. The rise    | 52–92   | Over the board.                                                                                                        | Rises and tilts to straight down; the blur fades out.   |
-| 6. The pieces  | 97–107  | The checkers for the game fade in (in the app: they are placed by the game).                                           | Above, still: the game screen's board, to the pixel.     |
+| Beat          | Frames | What happens                                                                                                         | Camera                                                |
+| ------------- | ------ | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1. The table  | 0–4    | The empty marble table in a kafeneio, a Greek coffee, a komboloi and loukoumi on the far side.                       | Seated: about 50 cm up and back from the table edge.  |
+| 2. The drop   | 4–16   | The closed box falls in from above the frame, a little turned, with motion blur. It lands flat with a knock (sound). | Seated, still.                                        |
+| 3. The settle | 16–30  | A small bounce and a rock that dies out. The coffee shivers in its cup.                                              | Seated, a slow lean in starts.                        |
+| 4. The lid    | 30–62  | The lid lifts slowly, faster over the top, lands flat with a small bounce and a click (sound).                       | Leaning in.                                           |
+| 5. The rise   | 52–92  | Over the board.                                                                                                      | Rises and tilts to straight down; the blur fades out. |
+| 6. The pieces | 97–107 | The checkers for the game fade in (in the app: they are placed by the game).                                         | Above, still: the game screen's board, to the pixel.  |
 
 ## Light
 
@@ -108,11 +108,43 @@ Open:
 - The 3D board and the game board differ a little in light, so the cut from
   the intro to the game screen needs a short cross-fade in the app.
 
+## Live in the app (3D board)
+
+On the 3D board the intro is not a video: the engine plays it with the game's
+own box (`apps/mobile/src/features/board3d/intro3d.ts` for the timeline and
+the camera, `introScene3d.ts` for the kafeneio, `Board3D.playIntro`). The
+timeline and the camera path are this plan's, at the same frames.
+
+- The box: the model's far half is the lid, turned about the bar's middle.
+  The model has no underside, so the closed lid gets a wood back for the
+  intro only.
+- The kafeneio: our table (the marble from above, `intro-marble.jpg`), the
+  coffee, the loukoumi and the komboloi are 3D. The room is one picture,
+  `intro-room.jpg`, rendered from the chair with the box, our table and the
+  props left out, standing far away square to the chair's view. From the
+  chair it is the render to the pixel; it is out of sight before the view
+  has risen far.
+- The view ends far above the board with a narrow field, which draws as the
+  game's flat top view, so the hand-over has no jump. The kafeneio fades out
+  once the view is over the board, then the checkers come in.
+- A tap skips it. Reduce motion and a rematch play none, as before. The
+  classic board (a turned view) keeps the Skia scene.
+- To look at one frame in a dev build: `__board3dIntro.at = 1500` in the
+  console (ms from the start); `null` lets it run on.
+
+Open: the intro draws inside the board's area, not the whole screen.
+
 ## Build
 
 ```bash
 cd apps/mobile && npx vitest run --config tools/screenshots/vitest.config.mts introEnd
 /Applications/Blender.app/Contents/MacOS/Blender -b -P packages/themes/tools/carved-walnut/intro_scene.py -- --samples 48
+```
+
+The pictures for the live intro:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b -P packages/themes/tools/carved-walnut/intro_scene.py -- --samples 48 --room packages/themes/carved-walnut/intro
 ```
 
 Then ffmpeg joins `.render/intro/f*.png`, fades `.render/intro-end.png` in,

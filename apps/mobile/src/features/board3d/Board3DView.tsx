@@ -30,6 +30,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { StyleSheet } from 'react-native-unistyles';
 
 import { layoutBoard, toneOf, type BoardView } from '@/features/board/boardModel';
+import type { BoardIntro } from '@/features/board/boardRenderer';
 import { BOARD_GESTURES, type SwipeEnd } from '@/features/board/interaction';
 import { swipeToThrow, tapThrow, type ThrowStart } from '@/features/dice-throw/throwPath';
 import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
@@ -47,6 +48,8 @@ import { board3DGeometry } from './geometry3d';
 import type { TopFrame } from './screenMap';
 import type { Chain } from './flights3d';
 import { colorTexture, KEEPS_CONTEXT } from './colorTexture';
+import { introPictures } from './introPictures';
+import type { IntroPictures } from './introScene3d';
 import { board3DFor, FALLBACK_3D_THEME, theme3D, type ModelShape } from './themes3d';
 import { dragOrbit, pinchOrbit } from './orbit';
 
@@ -136,6 +139,8 @@ export interface Board3DViewProps {
    * again when it comes back.
    */
   active?: boolean;
+  /** The game-start intro, while set (`BoardRendererProps.intro`). */
+  intro?: BoardIntro | null;
   /**
    * The scene could not start or a frame threw (parity R4). The view stops
    * drawing; the caller shows the Skia board and reports it.
@@ -202,6 +207,7 @@ export function Board3DView({
   touch,
   marks,
   active = true,
+  intro = null,
   rollSound = true,
   onFailed,
   onViewLayout,
@@ -312,6 +318,31 @@ export function Board3DView({
     latestDiceStill.current = onDiceStill;
   }, [onDiceStill]);
 
+  // The intro plays once, on the engine there is when it is asked for (or
+  // the first one built after). Taking it away ends it on the top view.
+  const latestIntro = useRef(intro);
+  const introStarted = useRef(false);
+  const startIntro = (b: Board3D, pictures: IntroPictures | null) => {
+    introStarted.current = true;
+    const played = b.playIntro(() => latestIntro.current?.onDone(true), pictures);
+    if (!played) latestIntro.current?.onDone(false);
+  };
+  const introAsked = intro !== null;
+  useEffect(() => {
+    latestIntro.current = intro;
+  }, [intro]);
+  useEffect(() => {
+    const b = engine.current;
+    if (!b) return;
+    if (introAsked && !introStarted.current) {
+      introStarted.current = true;
+      void introPictures().then((pictures) => {
+        if (engine.current === b && latestIntro.current) startIntro(b, pictures);
+        else introStarted.current = false;
+      });
+    } else if (!introAsked && b.introPlaying) b.skipIntro();
+  }, [introAsked]);
+
   const statsOn = useRef(false);
   useEffect(() => {
     statsOn.current = onStats !== undefined;
@@ -371,11 +402,17 @@ export function Board3DView({
     return () => sub.remove();
   }, []);
   const onContextCreate = (gl: ExpoWebGLRenderingContext) => {
-    const mine = currentSurface.current;
+    // The surface this GL view was made for. On the web the context comes
+    // while the view mounts, before the effect that updates
+    // `currentSurface` runs, so read the key of this render, not the ref.
+    const mine = surfaceKey;
     start(gl, mine).catch(fail);
   };
   const start = async (gl: ExpoWebGLRenderingContext, mine: string) => {
     const texture = await colorTexture(colorMap, model);
+    // The intro's kafeneio loads before the first frame, so the board never
+    // shows before the box drops.
+    const pictures = latestIntro.current && !introStarted.current ? await introPictures() : null;
     // The view changed size while the texture loaded: this surface is gone.
     if (!alive.current || mine !== currentSurface.current) return;
     const b = new Board3D(
@@ -409,6 +446,7 @@ export function Board3DView({
     // A throw asked for before the scene was ready shows at rest.
     if (latestRoll.current) throwNow(b, { ...latestRoll.current, start: null, still: true });
     if (latestDice.current) b.setDice(latestDice.current.views, latestDice.current.split);
+    if (latestIntro.current && !introStarted.current) startIntro(b, pictures);
     engine.current?.dispose();
     engine.current = b;
     const loop = (time: number) => {

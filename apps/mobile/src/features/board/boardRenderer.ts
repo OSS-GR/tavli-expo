@@ -74,6 +74,17 @@ export interface BoardRendererProps extends InteractiveBoardProps {
    * screen shows the Skia dice too. The Skia board never calls it.
    */
   onRendererFailed?: () => void;
+  /**
+   * The game-start intro, while set (`board3d/intro3d.ts`): the box drops on
+   * the kafeneio table, opens, and the view rises to the board. `onDone(true)`
+   * when it ends; `onDone(false)` at once when this board cannot play it (the
+   * Skia board, or a 3D board turned for the classic layout).
+   */
+  intro?: BoardIntro | null;
+}
+
+export interface BoardIntro {
+  readonly onDone: (played: boolean) => void;
 }
 
 /**

@@ -38,6 +38,8 @@ import { disposeMark, selectMark, targetMark } from './marks3d';
 import { arcHop, arcPeak, topKeyOf, towerPlaces } from './stacks3d';
 import { chainAt, legEase, type Chain } from './flights3d';
 import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
+import { introCamera, introDebug, introFrame, topCamera, type IntroCamera } from './intro3d';
+import { introScenery, type IntroPictures, type IntroScenery } from './introScene3d';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
 import { FrameStats, type FrameSummary } from './frameStats';
 import { topFrame, type TopFrame } from './screenMap';
@@ -133,6 +135,20 @@ function slotKindOf(key: string): 'point' | 'bar' | 'tray' {
 }
 
 /** expo-gl logs every `pixelStorei` it does not know; three sets several. Keep the two it has. */
+/** How far above the board the intro ends (pt): far enough to look flat. */
+const INTRO_END_DISTANCE = 12000;
+
+/** Whether a part lies on the far side of the hinge (the lid). */
+function onLid(positions: Float32Array, hingeZ: number): boolean {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 2; i < positions.length; i += 3) {
+    lo = Math.min(lo, positions[i]!);
+    hi = Math.max(hi, positions[i]!);
+  }
+  return (lo + hi) / 2 < hingeZ - 2;
+}
+
 function quietPixelStore(gl: GlContext) {
   const own = gl.pixelStorei.bind(gl);
   gl.pixelStorei = (pname: number, param: number | boolean) => {
@@ -170,6 +186,17 @@ export class Board3D {
   private throw: { plan: ThrowPlan; spins: [DieSpin, DieSpin]; flightMs: number } | null = null;
   private throwStart = -1;
   private throwDone = true;
+  /** The board's parts, and the lid among them (the far half), for the intro. */
+  private readonly box = new THREE.Group();
+  private readonly lid = new THREE.Group();
+  /** Where the lid turns (model z), or `null` when the board has none. */
+  private readonly hingeZ: number | null;
+  /** The intro in play: when it started (frame time, -1 until the first frame). */
+  private intro: { start: number; onDone: () => void; scenery: IntroScenery | null } | null = null;
+  /** The plain table under the box in play (the intro has its own). */
+  private readonly ground: THREE.Mesh;
+  /** The closed lid's outside, shown only in the intro. */
+  private readonly lidBack: THREE.Mesh;
   /**
    * Called once the dice stop moving after a roll or a new look (a double's
    * split, a used die): the screen waits on it before the bot thinks.
@@ -264,6 +291,17 @@ export class Board3D {
         metalness: 0.6,
       }),
     };
+    // The box turns about its middle in the intro; in play it sits still and
+    // its parts are where the model has them. A board whose bar runs across
+    // (the tall board) has a lid: the far half, hinged at the bar's middle.
+    const bar = geo.layout.bar.rect;
+    this.hingeZ = bar.w > bar.h ? (bar.y + bar.h / 2) * H : null;
+    this.box.position.set(W / 2, 0, H / 2);
+    this.scene.add(this.box);
+    if (this.hingeZ !== null) {
+      this.lid.position.set(-W / 2, model.top, this.hingeZ - H / 2);
+      this.box.add(this.lid);
+    }
     for (const part of model.parts) {
       const d = decodePart(part);
       const geometry = new THREE.BufferGeometry();
@@ -274,8 +312,24 @@ export class Board3D {
       const mesh = new THREE.Mesh(geometry, materials[d.kind]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      this.scene.add(mesh);
+      if (this.hingeZ !== null && onLid(d.positions, this.hingeZ)) {
+        mesh.position.set(0, -model.top, -this.hingeZ);
+        this.lid.add(mesh);
+      } else {
+        mesh.position.set(-W / 2, 0, -H / 2);
+        this.box.add(mesh);
+      }
     }
+    // The model has no underside: the closed lid would show the fields
+    // under it. In the intro the lid gets a wood back.
+    this.lidBack = new THREE.Mesh(
+      new THREE.BoxGeometry(W, 1, this.hingeZ ?? 1),
+      new THREE.MeshStandardMaterial({ color: '#4A2D1A', roughness: 0.45 }),
+    );
+    this.lidBack.position.set(W / 2, 0.5 - model.top, -(this.hingeZ ?? 0) / 2);
+    this.lidBack.castShadow = true;
+    this.lidBack.visible = false;
+    this.lid.add(this.lidBack);
     // The table under it, so the box casts its shadow somewhere.
     const table = new THREE.Mesh(
       new THREE.PlaneGeometry(W * 6, H * 6),
@@ -285,6 +339,7 @@ export class Board3D {
     table.position.set(W / 2, 0, H / 2);
     table.receiveShadow = true;
     this.scene.add(table);
+    this.ground = table;
 
     // Checkers: a turned profile, bone and ebony.
     const r = this.radius;
@@ -805,6 +860,133 @@ export class Board3D {
     return moving;
   }
 
+  /**
+   * Plays the game-start intro (`intro3d.ts`): the box drops on the table,
+   * the lid opens, the view rises to the top view, the checkers come in.
+   * Calls `onDone` at the end, or at `skipIntro`. Returns `false` (and plays
+   * nothing) for a board with no lid or a turned view (the classic board).
+   * With `pictures`, the box lands in the kafeneio (`introScene3d.ts`);
+   * without, on the plain table.
+   */
+  playIntro(onDone: () => void, pictures: IntroPictures | null = null): boolean {
+    if (this.hingeZ === null || this.screenFrame?.turned === true) return false;
+    let scenery: IntroScenery | null = null;
+    if (pictures) {
+      const { seat } = this.introCameras();
+      scenery = introScenery(this.model.width, this.model.height, seat, pictures);
+      this.scene.add(scenery.group);
+      this.ground.visible = false;
+    }
+    this.intro = { start: -1, onDone, scenery };
+    this.lidBack.visible = true;
+    this.dirty = true;
+    return true;
+  }
+
+  /** Ends the intro now, on the game's top view. */
+  skipIntro() {
+    const intro = this.intro;
+    if (!intro) return;
+    this.endIntro();
+    intro.onDone();
+  }
+
+  get introPlaying(): boolean {
+    return this.intro !== null;
+  }
+
+  private endIntro() {
+    const scenery = this.intro?.scenery;
+    if (scenery) {
+      this.scene.remove(scenery.group);
+      scenery.dispose();
+    }
+    this.ground.visible = true;
+    this.lidBack.visible = false;
+    this.intro = null;
+    this.box.position.set(this.model.width / 2, 0, this.model.height / 2);
+    this.box.rotation.set(0, 0, 0);
+    this.lid.rotation.set(0, 0, 0);
+    this.showCheckers(1);
+    this.persp.near = 1;
+    this.persp.far = 8000;
+    this.persp.updateProjectionMatrix();
+    this.dirty = true;
+  }
+
+  /** The checkers (and the pin rings) at `opacity`: hidden at 0. */
+  private showCheckers(opacity: number) {
+    const fading = opacity < 1;
+    for (const look of Object.values(this.checkerLooks)) {
+      if (look.transparent !== fading) {
+        look.transparent = fading;
+        look.needsUpdate = true;
+      }
+      look.opacity = opacity;
+    }
+    this.checkers.white.visible = opacity > 0;
+    this.checkers.black.visible = opacity > 0;
+    this.pinRings.visible = opacity > 0;
+  }
+
+  /** The seat and the end of the intro's camera path. */
+  private introCameras(): { seat: IntroCamera; end: IntroCamera } {
+    const { width: W, height: H, top } = this.model;
+    const t = this.top;
+    // The top view's middle on the board's top: x is the view's right and
+    // -z its up (`resize`).
+    const cx = (t.left + t.right) / 2;
+    const cy = (t.top + t.bottom) / 2;
+    const end = topCamera(
+      [W / 2 + cx, top, H / 2 - cy],
+      (t.top - t.bottom) / 2,
+      INTRO_END_DISTANCE,
+    );
+    // Seated at the near (tray) end, about 50 cm up and back, looking ahead
+    // more than down, so the room shows past the table (a 32 mm lens).
+    const seat: IntroCamera = {
+      eye: [W / 2 + 20, 600, H + 460],
+      look: [W / 2, 0, H / 2 - 380],
+      up: [0, 1, 0],
+      fov: (2 * Math.atan(18 / 32) * 180) / Math.PI,
+    };
+    return { seat, end };
+  }
+
+  /** One frame of the intro. */
+  private introStep(time: number) {
+    const intro = this.intro!;
+    if (intro.start < 0) intro.start = time;
+    const frozen = introDebug.at;
+    const pose = introFrame(frozen ?? time - intro.start);
+    const { width: W, height: H } = this.model;
+    this.box.position.set(W / 2, pose.box.lift, H / 2 - pose.box.back);
+    this.box.rotation.set(pose.box.rotX, pose.box.rotY, pose.box.rotZ);
+    this.lid.rotation.x = pose.lid;
+    const { seat, end } = this.introCameras();
+    const cam = introCamera(seat, end, pose.rise, pose.lean);
+    const p = this.persp;
+    p.position.set(...cam.eye);
+    p.up.set(...cam.up);
+    p.lookAt(...cam.look);
+    p.fov = cam.fov;
+    // A near plane far from the eye keeps the depth sharp from far away.
+    const reach = Math.hypot(
+      cam.eye[0] - cam.look[0],
+      cam.eye[1] - cam.look[1],
+      cam.eye[2] - cam.look[2],
+    );
+    p.near = Math.max(1, reach * 0.2);
+    p.far = reach + 20000;
+    p.updateProjectionMatrix();
+    this.showCheckers(pose.checkers);
+    intro.scenery?.setOpacity(pose.scenery);
+    if (pose.done && frozen === null) {
+      this.endIntro();
+      intro.onDone();
+    }
+  }
+
   /** Takes the dice off the board. */
   clearDice() {
     for (const die of this.dice) die.group.visible = false;
@@ -817,6 +999,7 @@ export class Board3D {
   }
 
   private get camera(): THREE.Camera {
+    if (this.intro) return this.persp;
     return this.mode === 'top' ? this.top : this.persp;
   }
 
@@ -1126,6 +1309,10 @@ export class Board3D {
       this.persp.up.set(0, 1, 0);
       this.persp.lookAt(this.look);
       if (this.eye.distanceToSquared(this.eyeTarget) > 0.25) moving = true;
+    }
+    if (this.intro) {
+      this.introStep(time);
+      moving = true;
     }
     let diceMoving = false;
     if (this.throw && !this.throwDone) {

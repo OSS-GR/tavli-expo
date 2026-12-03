@@ -140,6 +140,7 @@ import {
 import { markMatchIntroPlayed, matchIntroDue } from '@/features/intro/introRuns';
 import { TableScene } from '@/features/intro/TableScene';
 import { TABLE_SCENE_MS } from '@/features/intro/tableMotion';
+import type { BoardIntro } from '@/features/board/boardRenderer';
 import { useBoardTheme } from '@/features/board/boardTheme';
 import { WEB_BOARD } from '@/features/board/webBoard';
 import {
@@ -165,6 +166,7 @@ import {
 } from '@/features/board/flights';
 import { boxRatioWithShadow, type BoardGeometry } from '@/features/board/geometry';
 import { InteractiveBoard, type InteractiveBoardProps } from '@/features/board/InteractiveBoard';
+import { INTRO_TIMES, introDebug } from '@/features/board3d/intro3d';
 import { useBoard3D } from '@/features/board3d/useBoard3D';
 import { sideMargins, useIslandSide, type IslandSide } from '@/features/board/islandSide';
 import { boardModeOf, useScreenLayout } from '@/features/board/screenLayout';
@@ -227,6 +229,8 @@ export const OPENING_RESULT_MS = 3000;
 export const TABLE_INTRO_LEAD_MS = 150;
 const TABLE_INTRO_HOLD_MS = 250;
 export const TABLE_INTRO_FADE_MS = 350;
+/** The 3D intro ends by itself; this much later the screen ends it anyway. */
+export const INTRO_3D_SPARE_MS = 1500;
 /** The whole game-start intro, from mount to the opening card. */
 export const TABLE_INTRO_MS =
   TABLE_INTRO_LEAD_MS + TABLE_SCENE_MS + TABLE_INTRO_HOLD_MS + TABLE_INTRO_FADE_MS;
@@ -611,10 +615,30 @@ export function GameScreen({
   useEffect(() => {
     if (introMatch !== null) markMatchIntroPlayed(introMatch, store);
   }, [introMatch, store]);
+  // The board renderer (ADR-0012): the dev setting picks the 3D board; a 3D
+  // board that failed draws as Skia, and the screen shows the Skia dice too.
+  const { Board3D, onRendererFailed } = useBoard3D();
+  // On the 3D board the intro plays in the board itself (`board3d/intro3d.ts`):
+  // the box drops on the kafeneio table and opens. A board that cannot play
+  // it (the classic layout) says so at once, and the table scene plays.
+  const [intro3D, setIntro3D] = useState(true);
+  const introOn3D = showIntro && Board3D !== null && intro3D;
+  const boardIntro = useMemo<BoardIntro>(
+    () => ({ onDone: (played) => (played ? setIntroDone(true) : setIntro3D(false)) }),
+    [],
+  );
   // The cover over the board fades out once the chair is in.
   const introCover = useSharedValue(1);
   useEffect(() => {
     if (!showIntro) return;
+    if (introOn3D) {
+      // The board ends it; if its frames stop (the app went away), this does.
+      const timer = setTimeout(
+        () => introDebug.at === null && setIntroDone(true),
+        INTRO_TIMES.end + INTRO_3D_SPARE_MS,
+      );
+      return () => clearTimeout(timer);
+    }
     introCover.set(
       withDelay(
         TABLE_INTRO_MS - TABLE_INTRO_FADE_MS,
@@ -623,7 +647,7 @@ export function GameScreen({
     );
     const timer = setTimeout(() => setIntroDone(true), TABLE_INTRO_MS);
     return () => clearTimeout(timer);
-  }, [showIntro, introCover]);
+  }, [showIntro, introOn3D, introCover]);
   const introCoverStyle = useAnimatedStyle(() => ({ opacity: introCover.get() }));
   const windowSize = useWindowDimensions();
   // Just after a tie, Roll waits a moment (the dice land first).
@@ -1650,10 +1674,6 @@ export function GameScreen({
       />
     );
   }
-  // The board renderer (ADR-0012): the dev setting picks the 3D board; a 3D
-  // board that failed draws as Skia, and the screen shows the Skia dice too.
-  const { Board3D, onRendererFailed } = useBoard3D();
-
   // When the bot may think (parity R1): the throw ended and, on the 3D board,
   // the dice stopped too. Those keep moving after the throw: they glide to
   // rest, and a double splits into four (also in fast forward, where no
@@ -2086,6 +2106,16 @@ export function GameScreen({
         />
       </GameCard>
     );
+  } else if (!over && introOn3D) {
+    // The 3D intro plays on the board under a clear tap area: a tap skips it.
+    card = (
+      <Pressable
+        testID="board-intro"
+        style={styles.tapArea}
+        onPress={() => setIntroDone(true)}
+        accessible={false}
+      />
+    );
   } else if (!over && showIntro) {
     card = (
       <Pressable
@@ -2374,6 +2404,7 @@ export function GameScreen({
           {...boardProps}
           active={!away}
           onRendererFailed={onRendererFailed}
+          intro={introOn3D ? boardIntro : null}
           dice={{
             dice: showDice ? dice : [],
             rollKey: showDice ? turnKey : null,

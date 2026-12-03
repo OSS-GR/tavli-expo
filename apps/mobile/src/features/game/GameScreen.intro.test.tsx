@@ -7,12 +7,14 @@ import { createSeededRng, getPreset } from '@tavli/engine';
 import { act, screen } from '@testing-library/react-native';
 import * as Reanimated from 'react-native-reanimated';
 
+import { INTRO_TIMES } from '@/features/board3d/intro3d';
 import { resetIntrosForTest } from '@/features/intro/introRuns';
 import { TABLE_SCENE_MS } from '@/features/intro/tableMotion';
 
 import { createGameStore, type GameStore } from './gameStore';
-import { GameScreen, TABLE_INTRO_LEAD_MS, TABLE_INTRO_MS } from './GameScreen';
+import { GameScreen, INTRO_3D_SPARE_MS, TABLE_INTRO_LEAD_MS, TABLE_INTRO_MS } from './GameScreen';
 
+import { ON_3D_BOARD, skiaOnly } from '../../../test/boardRenderer';
 import { runOnFakeTimers, setupUser } from '../../../test/clock';
 import { renderWithRoot as render } from '../../../test/render';
 
@@ -45,7 +47,8 @@ beforeEach(() => {
 });
 
 describe('<GameScreen /> table intro (#509)', () => {
-  it('plays the scene first, then shows the opening card', async () => {
+  // On the 3D board the box itself plays the intro (below).
+  skiaOnly('Q5')('plays the scene first, then shows the opening card', async () => {
     await render(<GameScreen store={newStore()} />);
     expect(intro()).toBeOnTheScreen();
     expect(screen.getByTestId('table-intro-scene', hidden)).toBeTruthy();
@@ -63,7 +66,7 @@ describe('<GameScreen /> table intro (#509)', () => {
     expect(openingCard()).toBeOnTheScreen();
   });
 
-  it('skips to the opening card on a tap', async () => {
+  skiaOnly('Q5')('skips to the opening card on a tap', async () => {
     const user = setupUser();
     await render(<GameScreen store={newStore()} />);
     await user.press(screen.getByTestId('table-intro'));
@@ -114,6 +117,25 @@ describe('<GameScreen /> table intro (#509)', () => {
     resetIntrosForTest();
     await render(<GameScreen store={newStore()} />);
     expect(intro()).toBeNull();
+    expect(openingCard()).toBeOnTheScreen();
+  });
+});
+
+(ON_3D_BOARD ? describe : describe.skip)('<GameScreen /> intro on the 3D board', () => {
+  it('plays the box intro on the board, then shows the opening card', async () => {
+    await render(<GameScreen store={newStore()} />);
+    expect(screen.getByTestId('board-intro', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('table-intro-scene', hidden)).toBeNull();
+    expect(openingCard()).toBeNull();
+    await wait(INTRO_TIMES.end + INTRO_3D_SPARE_MS);
+    expect(screen.queryByTestId('board-intro', hidden)).toBeNull();
+    expect(openingCard()).toBeOnTheScreen();
+  });
+
+  it('skips to the opening card on a tap', async () => {
+    const user = setupUser();
+    await render(<GameScreen store={newStore()} />);
+    await user.press(screen.getByTestId('board-intro', hidden));
     expect(openingCard()).toBeOnTheScreen();
   });
 });

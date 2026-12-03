@@ -110,13 +110,20 @@ export function InteractiveBoard3D(props: BoardRendererProps) {
     crashReporter.captureException(error, { tags: { feature: 'board3d' } });
     setFailed(true);
     // A throw in flight ends, so the turn goes on.
-    const { dice, onRendererFailed } = latest.current;
+    const { dice, onRendererFailed, intro } = latest.current;
     dice?.throwing?.onDone();
     dice?.onLanded?.();
+    intro?.onDone(true);
     onRendererFailed?.();
   }, []);
   if (failed) {
-    const { dice: _dice, active: _active, onRendererFailed: _failed, ...skia } = props;
+    const {
+      dice: _dice,
+      active: _active,
+      onRendererFailed: _failed,
+      intro: _intro,
+      ...skia
+    } = props;
     return <InteractiveBoard {...skia} />;
   }
   return <Board3DPlay {...props} onFailed={onFailed} />;
@@ -150,6 +157,7 @@ function Board3DPlay({
   testID,
   dice,
   active = true,
+  intro,
   onFailed,
 }: BoardRendererProps & { onFailed: (error: unknown) => void }) {
   const { t } = useTranslation();
@@ -496,6 +504,7 @@ function Board3DPlay({
           lowPower={false}
           touch={touch}
           active={active}
+          intro={intro ?? null}
           onFailed={onFailed}
           onViewLayout={onLayout}
           {...(marks3d ? { marks: marks3d } : {})}

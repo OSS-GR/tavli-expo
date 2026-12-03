@@ -208,6 +208,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | S8  | How to play: start pictures                                | `StaticBoard`                                                   | 7     |
 | S9  | Dev: `/dev/board`, `DiceThrowBoard`                        | `StaticBoard`, `BoardCanvas`                                    | 8 (may stay Skia) |
 | S10 | Opening roll card                                          | `AnimatedDie`, `WarmDice`                                       | 6     |
+| S11 | Game-start intro ("Grab a chair", #509)                  | Skia `TableScene` over the board. **3D:** the box itself drops on a kafeneio table, the lid opens and the view rises to the top view (`intro3d.ts`, `introScene3d.ts`, `Board3D.playIntro`); the classic board (turned view) keeps the Skia scene | 8 |
 
 **Phase 7.** The tutorial (S2) and the tour's Try a move (S3) draw the 3D board through `useBoard3D()`
 (`features/board3d/useBoard3D.ts`, the same pick as the game screen), with their dice row at rest off
@@ -238,7 +239,7 @@ big one. It is decided in ADR-0012 point 6.
 
 | #   | Feature                                                                                          | 3D  | Phase |
 | --- | ------------------------------------------------------------------------------------------------ | --- | ----- |
-| W1  | The board draws in a browser                                                                     | ◐ the game board loads the 3D board on first use (`lazyBoard3D.web.tsx`, the Skia board while it loads); the color map loads as an image (`colorTexture.web.ts`). The export builds; CI's `web:smoke` plays it in Chromium. The try-out screen stays phones only | 8 |
+| W1  | The board draws in a browser                                                                     | ◐ the game board loads the 3D board on first use (`lazyBoard3D.web.tsx`, the Skia board while it loads); the color map loads as an image (`colorTexture.web.ts`). A browser gives the GL context while the view mounts: the view reads the surface key of that render, not a ref an effect sets later, or the engine never starts and the board stays blank. The export builds; CI's `web:smoke` plays it in Chromium. The try-out screen stays phones only | 8 |
 | W2  | First screen under 4 MB with Brotli (`web:smoke`); three.js is about 0.7 MB                      | ◐ three.js and the 3D board are their own chunk (1.2 MB before Brotli), fetched with the first board; `web:smoke` checks the first screen in CI | 8     |
 | W3  | At most 12 canvases on a screen; the dice canvas stays mounted                                   | ✅ one GL canvas for the board and the dice; no dice canvas with the 3D board | 8 |
 | W4  | No `Platform.OS` checks in screens; a vendor's web twin is a `.web.ts` file in its adapter       | ☐   | 8     |
