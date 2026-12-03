@@ -835,15 +835,6 @@ export function GameScreen({
     !online.locked &&
     !onlineCovered &&
     ((phase === 'awaiting-roll' && view.toMove === online.me) || roller !== null);
-  const canRoll =
-    (online === undefined || onlineRoll) &&
-    !showPass &&
-    !passWaits &&
-    !botsTurn &&
-    !fastForwarding &&
-    !showRaceCard &&
-    !(decided && showOpening) &&
-    (phase === 'awaiting-roll' || (roller !== null && !tieWait));
 
   // The dice throw of the last roll (issue #183). `throwReq` arms a throw
   // on the roll; while it plays the dice row waits (it would tumble again
@@ -870,22 +861,40 @@ export function GameScreen({
   } | null>(null);
   const rollArrived =
     rollSent !== null && rollSent.from !== flow && flow.log.at(-1)?.type === 'roll';
-  const throwPlaying = throwReq !== null || rollArrived;
+  // A throw of a turn that is over (the other side's, once your roll is due)
+  // never holds the board: its dice go, and you may roll.
+  const liveThrow =
+    throwReq !== null &&
+    phase === 'awaiting-roll' &&
+    throwReq.key !== `${gameKey}:${game.state.turnNumber}`
+      ? null
+      : throwReq;
+  const throwPlaying = liveThrow !== null || rollArrived;
+  // Checkers in the air. A flight belongs to the view it was made in.
+  const [flights, setFlights] = useState<readonly Flight[]>([]);
+  // You roll only once the other side's turn is over on the board too: no
+  // throw plays and no checker is in the air.
+  const canRoll =
+    (online === undefined || onlineRoll) &&
+    !showPass &&
+    !passWaits &&
+    !botsTurn &&
+    !fastForwarding &&
+    !showRaceCard &&
+    !(decided && showOpening) &&
+    !throwPlaying &&
+    flights.length === 0 &&
+    (phase === 'awaiting-roll' || (roller !== null && !tieWait));
   // The bot thinks only once the throw ended (parity R1): it waits on these.
-  const throwPlayingNow = useRef(throwPlaying);
+  // `diceStill` (set below, once the dice are known) also waits for the 3D
+  // board's dice to stop: the glide to rest and a double's split.
+  const diceStillNow = useRef(!throwPlaying);
   const stillWaiters = useRef<(() => void)[]>([]);
-  useEffect(() => {
-    throwPlayingNow.current = throwPlaying;
-    if (throwPlaying) return;
-    const waiting = stillWaiters.current;
-    stillWaiters.current = [];
-    for (const wake of waiting) wake();
-  }, [throwPlaying]);
   const untilStill = useCallback(
     () =>
-      throwPlayingNow.current
-        ? new Promise<void>((resolve) => stillWaiters.current.push(resolve))
-        : Promise.resolve(),
+      diceStillNow.current
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => stillWaiters.current.push(resolve)),
     [],
   );
   // Arms the throw of the roll just dispatched: the swipe that caused it
@@ -993,8 +1002,6 @@ export function GameScreen({
     },
   });
 
-  // Checkers in the air. A flight belongs to the view it was made in.
-  const [flights, setFlights] = useState<readonly Flight[]>([]);
   const onFlightDone = useCallback(
     (id: string) => setFlights((old) => old.filter((f) => f.id !== id)),
     [],
@@ -1643,6 +1650,29 @@ export function GameScreen({
       />
     );
   }
+  // The board renderer (ADR-0012): the dev setting picks the 3D board; a 3D
+  // board that failed draws as Skia, and the screen shows the Skia dice too.
+  const { Board3D, onRendererFailed } = useBoard3D();
+
+  // When the bot may think (parity R1): the throw ended and, on the 3D board,
+  // the dice stopped too. Those keep moving after the throw: they glide to
+  // rest, and a double splits into four (also in fast forward, where no
+  // throw plays). The board reports each `diceMotion` once its dice are still.
+  const diceMotion = `${liveThrow?.key ?? ''}|${turnKey}|${dice.length}|${reveal.split ? 'split' : ''}`;
+  const [stillMotion, setStillMotion] = useState<string | null>(null);
+  const diceStill =
+    !throwPlaying &&
+    (Board3D === null ||
+      !showDice ||
+      dice.length === 0 ||
+      (stillMotion === diceMotion && (dice.length !== 4 || reveal.split)));
+  useEffect(() => {
+    diceStillNow.current = diceStill;
+    if (!diceStill) return;
+    const waiting = stillWaiters.current;
+    stillWaiters.current = [];
+    for (const wake of waiting) wake();
+  }, [diceStill]);
   // The hint keeps its place when it cannot be used, so the buttons never
   // move between the roll and the move. With Undo and Confirm it is a dim
   // circle; before the roll, in the opening and on the other side's turn
@@ -2304,10 +2334,6 @@ export function GameScreen({
     </Pressable>
   ) : null;
 
-  // The board renderer (ADR-0012): the dev setting picks the 3D board; a 3D
-  // board that failed draws as Skia, and the screen shows the Skia dice too.
-  const { Board3D, onRendererFailed } = useBoard3D();
-
   const boardProps: InteractiveBoardProps = {
     testID: 'game-board',
     accessibilityLabel: boardLabel,
@@ -2351,20 +2377,22 @@ export function GameScreen({
           dice={{
             dice: showDice ? dice : [],
             rollKey: showDice ? turnKey : null,
+            motion: diceMotion,
+            onStill: (motion) => setStillMotion(motion ?? null),
             split: reveal.split,
             onLanded: onDiceLanded,
             ...(dice === view.dice && lost !== null && lostRoll !== null
               ? { lostReason: lostReason(t, lost, lostRoll) }
               : {}),
             throwing:
-              throwReq === null
+              liveThrow === null
                 ? null
                 : {
-                    key: throwReq.key,
-                    values: throwReq.values,
-                    swipe: throwReq.swipe,
+                    key: liveThrow.key,
+                    values: liveThrow.values,
+                    swipe: liveThrow.swipe,
                     nearEnd,
-                    ...(throwReq.wall ? { wall: throwReq.wall } : {}),
+                    ...(liveThrow.wall ? { wall: liveThrow.wall } : {}),
                     onDone: endThrow,
                   },
           }}
@@ -2373,14 +2401,14 @@ export function GameScreen({
         <InteractiveBoard
           {...boardProps}
           overlay={
-            throwReq !== null && placeGeo !== null ? (
+            liveThrow !== null && placeGeo !== null ? (
               <BoardThrow
-                key={throwReq.key}
+                key={liveThrow.key}
                 theme={theme}
-                values={throwReq.values}
-                swipe={throwReq.swipe}
+                values={liveThrow.values}
+                swipe={liveThrow.swipe}
                 nearEnd={nearEnd}
-                wall={throwReq.wall}
+                wall={liveThrow.wall}
                 settle={settle}
                 geo={placeGeo}
                 feedback={feedback}

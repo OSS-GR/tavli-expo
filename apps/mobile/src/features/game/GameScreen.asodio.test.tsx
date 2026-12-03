@@ -29,6 +29,7 @@ import { openingStatus } from './opening';
 import type { Seat } from './seats';
 import { passNotice } from './turnNotices';
 
+import { pressRoll } from '../../../test/boardPlay';
 import { runOnFakeTimers } from '../../../test/clock';
 import { touch } from '../../../test/gestureHandlerMock';
 import { pressOpeningRoll } from '../../../test/openingRoll';
@@ -138,7 +139,7 @@ async function playToTheEnd(store: GameStore) {
       const locked = loadingGate(view.board, view.toMove, rules) !== null;
       expect(card('loading-lock-hint')).toBe(locked);
       if (locked) seen.lockHints++;
-      await press('roll-button');
+      await pressRoll(store);
     } else if (view.phase === 'awaiting-confirm') await press('confirm-button');
     else {
       const sources = sourcesNow(store);

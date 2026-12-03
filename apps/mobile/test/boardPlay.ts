@@ -28,6 +28,23 @@ export const press = async (testID: string) => {
   });
 };
 
+/**
+ * Presses Roll until the roll is in. Roll waits while the last turn's
+ * checkers fly or a throw plays (the 3D board runs both on timers), so the
+ * fake clock moves between tries.
+ */
+export async function pressRoll(store: GameStore) {
+  const before = store.getState().flow;
+  for (let tries = 0; tries < 40; tries++) {
+    await press('roll-button');
+    if (store.getState().flow !== before) return;
+    await act(async () => {
+      jest.advanceTimersByTime(250);
+    });
+  }
+  throw new Error('Roll never took the roll');
+}
+
 /** The sources of the player to move, as the screen sees them. */
 export function sourcesNow(store: GameStore, geo: BoardGeometry, flipMode: BoardFlipMode) {
   const view = turnView(store.getState().flow);
@@ -54,7 +71,7 @@ export async function playToTheEnd(store: GameStore, geo: BoardGeometry, flipMod
     else if (passNotice(flow) && card('pass-inlay-cover')) await press('pass-inlay-cover');
     else if (view.phase === 'opening-roll') await pressOpeningRoll();
     else if (openingStatus(view.game) && card('opening-overlay')) await press('opening-overlay');
-    else if (view.phase === 'awaiting-roll') await press('roll-button');
+    else if (view.phase === 'awaiting-roll') await pressRoll(store);
     else if (view.phase === 'awaiting-confirm') await press('confirm-button');
     else {
       const sources = sourcesNow(store, geo, flipMode);

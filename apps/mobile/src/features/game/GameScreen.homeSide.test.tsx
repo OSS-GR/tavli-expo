@@ -19,6 +19,7 @@ import { GameScreen } from './GameScreen';
 import { openingStatus } from './opening';
 import { passNotice } from './turnNotices';
 
+import { pressRoll } from '../../../test/boardPlay';
 import { runOnFakeTimers } from '../../../test/clock';
 import { touch } from '../../../test/gestureHandlerMock';
 import { pressOpeningRoll } from '../../../test/openingRoll';
@@ -94,7 +95,7 @@ async function playToTheEnd(store: GameStore, flipMode: BoardFlipMode) {
     else if (passNotice(flow) && card('pass-inlay-cover')) await press('pass-inlay-cover');
     else if (view.phase === 'opening-roll') await pressOpeningRoll();
     else if (openingStatus(view.game) && card('opening-overlay')) await press('opening-overlay');
-    else if (view.phase === 'awaiting-roll') await press('roll-button');
+    else if (view.phase === 'awaiting-roll') await pressRoll(store);
     else if (view.phase === 'awaiting-confirm') await press('confirm-button');
     else {
       const sources = sourcesNow(store, flipMode);

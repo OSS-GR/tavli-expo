@@ -8,6 +8,7 @@ import { frozenSlotKeys, layoutBoard } from '@/features/board/boardModel';
 import { fitBoardWithShadow, slotRect, type BoardGeometry } from '@/features/board/geometry';
 import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
 import { buildSources } from '@/features/board/interaction';
+import type { DieView } from '@/features/game/gameStore';
 
 import type { RecordingCrashReporter } from '@tavli/contracts';
 import { Asset } from 'expo-asset';
@@ -415,6 +416,49 @@ describe('<InteractiveBoard3D />', () => {
     expect(reporter.reports).toEqual([
       expect.objectContaining({ kind: 'exception', context: { tags: { feature: 'board3d' } } }),
     ]);
+  });
+
+  it('throws a roll whose dice showed at rest under the same key first', async () => {
+    const throws = jest.spyOn(Board3D.prototype, 'rollDice');
+    const onDone = jest.fn();
+    const views: DieView[] = [
+      { value: 3, used: false },
+      { value: 1, used: false },
+    ];
+    const { rerender } = await renderBoard(rolled(), {
+      dice: { dice: views, rollKey: '0:2', throwing: null },
+    });
+    expect(throws).toHaveBeenLastCalledWith([3, 1], null, true);
+    await act(async () => {
+      rerender({
+        dice: {
+          dice: views,
+          rollKey: '0:2',
+          throwing: { key: '0:2', values: [6, 6], swipe: null, nearEnd: 'bottom', onDone },
+        },
+      });
+    });
+    expect(throws).toHaveBeenLastCalledWith([6, 6], expect.anything(), false);
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+    throws.mockRestore();
+  });
+
+  it('says when its dice are still, with the motion they were given', async () => {
+    const onStill = jest.fn();
+    const views: DieView[] = [
+      { value: 3, used: false },
+      { value: 1, used: false },
+    ];
+    await renderBoard(rolled(), {
+      dice: { dice: views, rollKey: '0:2', throwing: null, motion: 'm1', onStill },
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(onStill).toHaveBeenLastCalledWith('m1');
   });
 
   it('ends each flight on time', async () => {

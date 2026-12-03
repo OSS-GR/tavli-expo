@@ -51,6 +51,12 @@ export interface BoardDiceProps {
   readonly lostReason?: string;
   /** The throw in flight, or `null`. */
   readonly throwing: BoardThrowRequest | null;
+  /**
+   * Names what the dice do now (a roll, a double's split). The 3D board calls
+   * `onStill` with it once its dice stop moving; the Skia board never does.
+   */
+  readonly motion?: string;
+  readonly onStill?: (motion: string | undefined) => void;
 }
 
 /** The props every renderer takes. */

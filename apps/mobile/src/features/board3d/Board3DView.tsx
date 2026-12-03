@@ -104,7 +104,12 @@ export interface Board3DViewProps {
   /** Two fingers moved the view: it is the free view now. */
   onFreeView?: () => void;
   /** How the thrown dice look as the turn goes on (Play mode): played, lost, a double's four. */
-  dice?: { views: readonly DieView[]; split: boolean };
+  dice?: { views: readonly DieView[]; split: boolean; key?: string };
+  /**
+   * The dice stopped moving (the throw, the glide to rest, a double's split),
+   * with the `dice.key` they were last given.
+   */
+  onDiceStill?: (key: string | undefined) => void;
   /**
    * The speed readout: when set, the view reports the frame numbers twice a
    * second and probes the GL queue (`frameStats.ts`). A new `statsKey`
@@ -187,6 +192,7 @@ export function Board3DView({
   onSwipe,
   frame,
   onRolled,
+  onDiceStill,
   dice,
   onStats,
   statsKey,
@@ -294,10 +300,17 @@ export function Board3DView({
   }, [roll?.key, roll === null]);
   // After the throw effect: a new throw shows its dice fresh first.
   const latestDice = useRef(dice);
+  // The key of the dice the engine was last given: a still report names it.
+  const appliedDiceKey = useRef<string | undefined>(undefined);
   useEffect(() => {
     latestDice.current = dice;
+    appliedDiceKey.current = dice?.key;
     if (dice) engine.current?.setDice(dice.views, dice.split);
   }, [dice, roll?.key]);
+  const latestDiceStill = useRef(onDiceStill);
+  useEffect(() => {
+    latestDiceStill.current = onDiceStill;
+  }, [onDiceStill]);
 
   const statsOn = useRef(false);
   useEffect(() => {
@@ -392,6 +405,7 @@ export function Board3DView({
     b.setSunMoving(sunPlaying);
     b.setReduceMotion(reduceMotion);
     b.resetStats(statsOn.current);
+    b.onDiceStill = () => latestDiceStill.current?.(appliedDiceKey.current);
     // A throw asked for before the scene was ready shows at rest.
     if (latestRoll.current) throwNow(b, { ...latestRoll.current, start: null, still: true });
     if (latestDice.current) b.setDice(latestDice.current.views, latestDice.current.split);

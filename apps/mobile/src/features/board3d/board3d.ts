@@ -170,6 +170,12 @@ export class Board3D {
   private throw: { plan: ThrowPlan; spins: [DieSpin, DieSpin]; flightMs: number } | null = null;
   private throwStart = -1;
   private throwDone = true;
+  /**
+   * Called once the dice stop moving after a roll or a new look (a double's
+   * split, a used die): the screen waits on it before the bot thinks.
+   */
+  onDiceStill: (() => void) | null = null;
+  private diceStillDue = false;
   /** Button throws alternate their slight sideways angle, as in the game. */
   private buttonTurns = 0;
   private readonly pieces: Piece[] = [];
@@ -706,6 +712,7 @@ export class Board3D {
     this.throw = { plan, spins, flightMs: flight.durationMs };
     this.throwStart = -1;
     this.throwDone = false;
+    this.diceStillDue = true;
     this.dirty = true;
     return {
       cues: still ? [] : hitCues(flight.hits),
@@ -721,6 +728,7 @@ export class Board3D {
   setDice(dice: readonly DieView[], split: boolean) {
     this.diceViews = dice;
     this.split = split;
+    this.diceStillDue = true;
     this.dirty = true;
   }
 
@@ -804,6 +812,7 @@ export class Board3D {
     this.rest = [];
     this.throw = null;
     this.throwDone = true;
+    this.diceStillDue = true;
     this.dirty = true;
   }
 
@@ -1118,6 +1127,7 @@ export class Board3D {
       this.persp.lookAt(this.look);
       if (this.eye.distanceToSquared(this.eyeTarget) > 0.25) moving = true;
     }
+    let diceMoving = false;
     if (this.throw && !this.throwDone) {
       if (this.throwStart < 0) this.throwStart = time;
       const { plan, spins, flightMs } = this.throw;
@@ -1155,8 +1165,16 @@ export class Board3D {
       });
       if (elapsed >= total) this.throwDone = true;
       moving = true;
+      diceMoving = true;
     }
-    if (this.settleDice(dt)) moving = true;
+    if (this.settleDice(dt)) {
+      moving = true;
+      diceMoving = true;
+    }
+    if (!diceMoving && this.diceStillDue) {
+      this.diceStillDue = false;
+      this.onDiceStill?.();
+    }
     if (this.sunMoving) {
       this.sunAngle += dt * SUN_TURN;
       this.placeSun();
