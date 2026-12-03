@@ -11,7 +11,7 @@
  */
 import { ONLINE_GAME_CHOICES, type NewInvite, type Storage } from '@tavli/contracts';
 
-import { MATCH_LENGTHS } from '@/features/match/setup';
+import { fitMatchLength, isMatchLength } from '@/features/match/setup';
 import { storage as appStorage } from '@/services';
 
 export const FRIEND_INVITE_SETUP_KEY = 'friendInvite.lastSetup';
@@ -50,11 +50,13 @@ function readSetup(raw: unknown): NewInvite | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const { choice, targetPoints, turnTimeMinutes } = raw as Record<string, unknown>;
   if (!ONLINE_GAME_CHOICES.some((c) => c === choice)) return null;
-  if (!MATCH_LENGTHS.some((n) => n === targetPoints)) return null;
+  if (!isMatchLength(targetPoints)) return null;
   if (!TURN_TIME_LIMITS.some((m) => m === turnTimeMinutes)) return null;
+  const game = choice as NewInvite['choice'];
   return {
-    choice: choice as NewInvite['choice'],
-    targetPoints: targetPoints as number,
+    choice: game,
+    // A Tavli setup of 1 point from before 2026-12-03 loads as 3.
+    targetPoints: fitMatchLength(game, targetPoints),
     turnTimeMinutes: turnTimeMinutes as number | null,
   };
 }

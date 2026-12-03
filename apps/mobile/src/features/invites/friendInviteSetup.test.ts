@@ -28,6 +28,16 @@ describe('friendInviteSetup', () => {
     });
   });
 
+  it('loads a Tavli setup of 1 point as 3 (owner, 2026-12-03, #754)', () => {
+    const storage = createMemoryStorage();
+    saveFriendInviteSetup({ choice: 'tavli', targetPoints: 1, turnTimeMinutes: null }, storage);
+    expect(loadFriendInviteSetup(storage)).toEqual({
+      choice: 'tavli',
+      targetPoints: 3,
+      turnTimeMinutes: null,
+    });
+  });
+
   it('saves only the setup: no other field', () => {
     const storage = createMemoryStorage();
     const game = { choice: 'fevga', targetPoints: 3, turnTimeMinutes: null, to: 'ann' } as const;

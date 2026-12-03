@@ -302,6 +302,12 @@ export function invitesContract(): InvitesContractCheck[] {
           'BAD_REQUEST',
           'a match of 2.5 points',
         );
+        // A full Tavli match needs 3 points or more (owner, 2026-12-03).
+        await rejectsWith(
+          invites.createInvite({ choice: 'tavli', targetPoints: 1, turnTimeMinutes: null }),
+          'BAD_REQUEST',
+          'a Tavli match of 1 point',
+        );
         same(await invites.listMyInvites(), [], 'the invites after the rejected calls');
       },
     },

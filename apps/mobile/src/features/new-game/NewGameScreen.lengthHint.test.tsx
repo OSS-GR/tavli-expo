@@ -76,13 +76,16 @@ describe('<NewGameScreen /> match length hint (#245)', () => {
     expect(lengthHint()).toHaveTextContent('First to 1 point. 1 point per checker left.');
 
     // Another game, with Asodio American still picked: mono and diplo again.
-    for (const game of ['Portes', 'Plakoto', 'Fevga', 'Tavli']) {
+    for (const game of ['Portes', 'Plakoto', 'Fevga']) {
       await user.press(screen.getByRole('radio', { name: new RegExp(`^${game}`) }));
       expect(lengthHint()).toHaveTextContent('First to 1 point. Mono = 1, diplo = 2.');
     }
+    // Tavli has no 1-point match (#754): the pick moves to 3.
+    await user.press(screen.getByRole('radio', { name: /^Tavli/ }));
+    expect(lengthHint()).toHaveTextContent('First to 3 points. Mono = 1, diplo = 2.');
     await user.press(screen.getByRole('radio', { name: /^Asodio/ }));
     await user.press(version('Standard'));
-    expect(lengthHint()).toHaveTextContent('First to 1 point. Mono = 1, diplo = 2.');
+    expect(lengthHint()).toHaveTextContent('First to 3 points. Mono = 1, diplo = 2.');
   });
 
   it('starts from a saved American choice with the per-checker hint', async () => {

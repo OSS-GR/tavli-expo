@@ -23,6 +23,7 @@ import {
   type StandardVariantId,
   type VariantRegistry,
 } from '@tavli/engine';
+import { TAVLI_MIN_TARGET_POINTS } from '@tavli/online';
 
 /** `bot`: vs the bot. `local`: pass-and-play on one phone. */
 export type MatchMode = 'bot' | 'local';
@@ -40,6 +41,28 @@ export type MatchLength = (typeof MATCH_LENGTHS)[number];
 
 export function isMatchLength(value: unknown): value is MatchLength {
   return (MATCH_LENGTHS as readonly unknown[]).includes(value);
+}
+
+/**
+ * The match lengths `game` offers. A full Tavli match has 3, 5 and 7 only
+ * (owner, 2026-12-03): with 1 point it would end after the first Portes
+ * game. The single games keep every length. The servers refuse a Tavli
+ * invite under 3 too (`TAVLI_MIN_TARGET_POINTS`, `@tavli/online`).
+ */
+export function matchLengthsFor(game: GameChoice): readonly MatchLength[] {
+  return game === 'tavli'
+    ? MATCH_LENGTHS.filter((n) => n >= TAVLI_MIN_TARGET_POINTS)
+    : MATCH_LENGTHS;
+}
+
+/**
+ * `length` when `game` offers it, else the game's shortest length (3 for
+ * Tavli). The pick moves when the player switches to Tavli with 1 picked,
+ * and a saved Tavli + 1 choice loads as Tavli + 3.
+ */
+export function fitMatchLength(game: GameChoice, length: MatchLength): MatchLength {
+  const lengths = matchLengthsFor(game);
+  return lengths.includes(length) ? length : (lengths[0] ?? length);
 }
 
 /**
@@ -395,16 +418,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export interface SanitizeOptions {
   /**
    * Keep any built game, even one the bot cannot play now (a saved match:
-   * its log already holds the game). Default: a locked game becomes Portes.
+   * its log already holds the game), and its match length (a Tavli match
+   * of 1 point from before 2026-12-03). Default: a locked game becomes
+   * Portes, and a length the game does not offer becomes its shortest
+   * (`fitMatchLength`).
    */
   readonly keepBuiltGame?: boolean;
 }
 
 /**
  * Turns any saved value into a valid setup for `mode`. Bad fields fall
- * back to the defaults (an unknown opening roll rule or rules version too). A game that is
- * locked in this mode becomes Portes. A bot level this build cannot play
- * for the game becomes the easiest one it can (`levels`).
+ * back to the defaults (an unknown opening roll rule or rules version
+ * too). A game that is locked in this mode becomes Portes. A Tavli match
+ * of 1 point becomes 3. A bot level this build cannot play for the game
+ * becomes the easiest one it can (`levels`).
  */
 export function sanitizeSetup(
   raw: unknown,
@@ -423,10 +450,13 @@ export function sanitizeSetup(
       ? wanted
       : d.game;
   const gameLevels = levels[game];
+  const targetPoints = isMatchLength(input['targetPoints'])
+    ? input['targetPoints']
+    : d.targetPoints;
   return {
     mode,
     game,
-    targetPoints: isMatchLength(input['targetPoints']) ? input['targetPoints'] : d.targetPoints,
+    targetPoints: options.keepBuiltGame ? targetPoints : fitMatchLength(game, targetPoints),
     botLevel: gameLevels.includes(level as Difficulty)
       ? (level as Difficulty)
       : (gameLevels[0] ?? d.botLevel),

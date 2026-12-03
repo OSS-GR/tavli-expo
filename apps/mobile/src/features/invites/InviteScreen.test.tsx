@@ -90,9 +90,9 @@ describe('InviteScreen', () => {
 
   it('shows a timed invite of one point', async () => {
     const { server } = setup();
-    const code = server.createInvite(FRIEND, 'tavli', 1, 1);
+    const code = server.createInvite(FRIEND, 'fevga', 1, 1);
     await openInvite(code, server.invitesFor(ME));
-    expect(await screen.findByText('Tavli')).toBeOnTheScreen();
+    expect(await screen.findByText('Fevga')).toBeOnTheScreen();
     expect(screen.getByText('First to 1 point')).toBeOnTheScreen();
     expect(screen.getByText('1 min')).toBeOnTheScreen();
   });

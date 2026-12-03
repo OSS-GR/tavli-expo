@@ -93,6 +93,35 @@ describe('<NewGameScreen /> vs bot', () => {
     expect(onStart.mock.calls[0][0].targetPoints).toBe(7);
   });
 
+  it('offers Tavli 3, 5 and 7 only, and moves 1 to 3 (owner, 2026-12-03, #754)', async () => {
+    const user = userEvent.setup();
+    const { ui, onStart } = show('local');
+    await render(ui);
+    expect(screen.getByRole('radio', { name: '1' })).toBeChecked();
+
+    await user.press(screen.getByRole('radio', { name: /^Tavli/ }));
+    expect(screen.queryByRole('radio', { name: '1' })).toBeNull();
+    expect(screen.getByRole('radio', { name: '3' })).toBeChecked();
+    await user.press(screen.getByRole('button', { name: 'Start game' }));
+    expect(onStart.mock.calls[0][0]).toMatchObject({ game: 'tavli', targetPoints: 3 });
+
+    // A single game offers 1 again; the pick stays 3.
+    await user.press(screen.getByRole('radio', { name: /^Fevga/ }));
+    expect(screen.getByRole('radio', { name: '1' })).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: '3' })).toBeChecked();
+  });
+
+  it('keeps a longer Tavli length when the player switches to Tavli', async () => {
+    const user = userEvent.setup();
+    const { ui, onStart } = show('local');
+    await render(ui);
+    await user.press(screen.getByRole('radio', { name: '7' }));
+    await user.press(screen.getByRole('radio', { name: /^Tavli/ }));
+    expect(screen.getByRole('radio', { name: '7' })).toBeChecked();
+    await user.press(screen.getByRole('button', { name: 'Start game' }));
+    expect(onStart.mock.calls[0][0].targetPoints).toBe(7);
+  });
+
   it('shows "Coming soon" for the locked games', async () => {
     const user = userEvent.setup();
     const { ui } = show('bot');
@@ -240,7 +269,12 @@ describe('<NewGameScreen /> game picker (#109)', () => {
     expect(screen.getByRole('radio', { name: /^Tavli/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /^Portes/ })).not.toBeChecked();
     await user.press(screen.getByRole('button', { name: 'Start game' }));
-    expect(onStart).toHaveBeenCalledWith({ ...defaultSetup('bot'), game: 'tavli' });
+    // Tavli has no 1-point match (#754).
+    expect(onStart).toHaveBeenCalledWith({
+      ...defaultSetup('bot'),
+      game: 'tavli',
+      targetPoints: 3,
+    });
   });
 
   it('locks a game the bot has no level for, and Tavli with it', async () => {

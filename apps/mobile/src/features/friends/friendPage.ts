@@ -4,6 +4,7 @@
  * React Native.
  */
 import type { GameSummary, InviteView, NewInvite, OnlineGameChoice } from '@tavli/contracts';
+import { minTargetPoints } from '@tavli/online';
 import type { TFunction } from 'i18next';
 
 import { clockText } from '@/features/online/clock';
@@ -34,7 +35,8 @@ export function rematchSetup(finished: readonly GameSummary[]): NewInvite | null
   if (last === undefined) return null;
   return {
     choice: last.choice,
-    targetPoints: last.targetPoints,
+    // A Tavli match of 1 point (before 2026-12-03) gets a rematch of 3.
+    targetPoints: Math.max(last.targetPoints, minTargetPoints(last.choice)),
     turnTimeMinutes: last.turnTimeMinutes,
   };
 }
