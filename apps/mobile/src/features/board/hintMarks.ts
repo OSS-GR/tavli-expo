@@ -80,7 +80,9 @@ export function hintHighlights(
     plusOne(landing, toKey);
     const r = to.kind === 'tray' ? Math.min(R, slotRect(geo, to).height / 2) : R;
     targets.push({
-      key: `hint:${i}`,
+      // The slot first, so a reader of the key knows the slot's kind (the 3D
+      // board puts a tray target at the tray's height).
+      key: `${toKey}#hint:${i}`,
       x: at.x,
       y: at.y,
       r,

@@ -1,3 +1,4 @@
+import { DEFAULT_BOARD_RENDERER } from '@/features/board/boardRenderer';
 import { createMemoryStorage } from '@tavli/contracts';
 import { listThemeIds } from '@tavli/themes';
 import { themeForBoard } from '@tavli/ui';
@@ -291,8 +292,8 @@ describe('app colors (#528)', () => {
     expect(storeWith(1, 'walnut-kafeneio').getState().theme).toBe('match-board');
   });
 
-  it('keeps Walnut when the player picked it after #528', () => {
-    expect(storeWith(2, 'walnut-kafeneio').getState().theme).toBe('walnut-kafeneio');
+  it('moves Walnut colors picked after #528 to Carved Walnut (version 3)', () => {
+    expect(storeWith(2, 'walnut-kafeneio').getState().theme).toBe('carved-walnut');
   });
 
   it('keeps Match the board and each theme', () => {
@@ -309,6 +310,15 @@ describe('app colors (#528)', () => {
 });
 
 describe('migrateSettings', () => {
+  it('moves a Walnut Kafeneio board and its colors to Carved Walnut (version 3)', () => {
+    const old = migrateSettings({ boardTheme: 'walnut-kafeneio', theme: 'walnut-kafeneio' }, 2);
+    expect(old.boardTheme).toBe('carved-walnut');
+    expect(old.theme).toBe('carved-walnut');
+    expect(
+      migrateSettings({ boardTheme: 'olive-inlay', theme: 'kafeneio-night' }, 2),
+    ).toMatchObject({ boardTheme: 'olive-inlay', theme: 'kafeneio-night' });
+  });
+
   it('keeps valid values from any version', () => {
     expect(migrateSettings({ language: 'en' }, 0)).toEqual({ ...DEFAULT_SETTINGS, language: 'en' });
     expect(migrateSettings({ language: 'en' }, SETTINGS_VERSION + 1)).toEqual({
@@ -319,15 +329,21 @@ describe('migrateSettings', () => {
 });
 
 describe('boardRenderer (ADR-0012)', () => {
-  it('starts on Skia and keeps a choice', () => {
+  // The default is the 3D board (`boardRenderer.test.ts`); each Jest run
+  // sets its own (`jest.setup.ts`).
+  it('starts on the default board and keeps a choice', () => {
     const storage = createMemoryStorage();
+    expect(createSettingsStore(storage).getState().boardRenderer).toBe(DEFAULT_BOARD_RENDERER);
+    createSettingsStore(storage).getState().setSetting('boardRenderer', 'skia');
     expect(createSettingsStore(storage).getState().boardRenderer).toBe('skia');
     createSettingsStore(storage).getState().setSetting('boardRenderer', '3d');
     expect(createSettingsStore(storage).getState().boardRenderer).toBe('3d');
   });
 
-  it('loads a bad or missing value as Skia', () => {
-    expect(sanitizeSettings({}).boardRenderer).toBe('skia');
-    expect(sanitizeSettings({ boardRenderer: 'webgpu' }).boardRenderer).toBe('skia');
+  it('loads a bad or missing value as the default board', () => {
+    expect(sanitizeSettings({}).boardRenderer).toBe(DEFAULT_BOARD_RENDERER);
+    expect(sanitizeSettings({ boardRenderer: 'webgpu' }).boardRenderer).toBe(
+      DEFAULT_BOARD_RENDERER,
+    );
   });
 });

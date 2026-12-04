@@ -114,6 +114,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentRef,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
@@ -140,6 +141,7 @@ import {
 import { markMatchIntroPlayed, matchIntroDue } from '@/features/intro/introRuns';
 import { TableScene } from '@/features/intro/TableScene';
 import { TABLE_SCENE_MS } from '@/features/intro/tableMotion';
+import type { BoardBleed, BoardIntro } from '@/features/board/boardRenderer';
 import { useBoardTheme } from '@/features/board/boardTheme';
 import { WEB_BOARD } from '@/features/board/webBoard';
 import {
@@ -164,9 +166,11 @@ import {
   type Flight,
 } from '@/features/board/flights';
 import { boxRatioWithShadow, type BoardGeometry } from '@/features/board/geometry';
-import { InteractiveBoard } from '@/features/board/InteractiveBoard';
+import { InteractiveBoard, type InteractiveBoardProps } from '@/features/board/InteractiveBoard';
+import { INTRO_TIMES, introDebug } from '@/features/board3d/intro3d';
+import { useBoard3D } from '@/features/board3d/useBoard3D';
 import { sideMargins, useIslandSide, type IslandSide } from '@/features/board/islandSide';
-import { boardModeOf, useScreenLayout } from '@/features/board/screenLayout';
+import { boardModeOf, useScreenLayout, type ScreenLayout } from '@/features/board/screenLayout';
 import { useDoubleReveal } from '@/features/board/useDoubleReveal';
 import { FAST_FORWARD_TIMING, startBotTurn, type BotTiming } from '@/features/bot/botTurn';
 import { BoardThrow, type ThrowSwipe } from '@/features/dice-throw/BoardThrow';
@@ -186,6 +190,7 @@ import {
   stateHasChosenDouble,
   turnAnnouncement,
 } from './announcements';
+import { setIntroShowing } from './introLock';
 import { useConfirmHint, useTurnNote } from './confirmHint';
 import { lostLine, lostReason } from './lostNote';
 import { DoubleChoices } from './DoubleChoices';
@@ -226,12 +231,32 @@ export const OPENING_RESULT_MS = 3000;
 export const TABLE_INTRO_LEAD_MS = 150;
 const TABLE_INTRO_HOLD_MS = 250;
 export const TABLE_INTRO_FADE_MS = 350;
+/**
+ * The 3D intro ends by itself; this much after it started the screen ends it
+ * anyway. Before it starts (a phone loads the GL view and the kafeneio
+ * pictures first), the screen waits `INTRO_3D_LOAD_MS` more.
+ */
+export const INTRO_3D_SPARE_MS = 1500;
+export const INTRO_3D_LOAD_MS = 6000;
 /** The whole game-start intro, from mount to the opening card. */
 export const TABLE_INTRO_MS =
   TABLE_INTRO_LEAD_MS + TABLE_SCENE_MS + TABLE_INTRO_HOLD_MS + TABLE_INTRO_FADE_MS;
 
 /** The table scene's widest size at game start (Figma: 1.4× of 240). */
 const TABLE_INTRO_WIDTH = 336;
+
+/** How long the game's parts take to fade in after the intro. */
+export const INTRO_UI_FADE_MS = 400;
+
+/** Two bleeds that differ by less than half a point draw the same. */
+function sameBleed(a: BoardBleed, b: BoardBleed): boolean {
+  return (
+    Math.abs(a.top - b.top) < 0.5 &&
+    Math.abs(a.left - b.left) < 0.5 &&
+    Math.abs(a.right - b.right) < 0.5 &&
+    Math.abs(a.bottom - b.bottom) < 0.5
+  );
+}
 /**
  * After an opening tie, Roll waits this long: the dice land first, so a
  * quick second tap does not skip the tie (#176). The tie itself stays on
@@ -378,8 +403,19 @@ export interface GameScreenProps {
   paused?: boolean;
   /** A menu or dialog covers this screen: screen readers skip it (#153). */
   covered?: boolean;
+  /**
+   * Another screen is on top (not a menu or dialog of this one): the 3D
+   * board gives back its GL context (parity R3). A menu keeps it drawn.
+   */
+  away?: boolean;
   /** Shows the menu button (wireframe 7). */
   onOpenMenu?: () => void;
+  /**
+   * Dev builds: each new number plays the game-start intro again, at any
+   * point of the game (the game menu's Replay intro), so it can be checked
+   * without a new match.
+   */
+  introReplay?: number;
   /**
    * Shows the chat button beside the other seat (an online game with a
    * chat, #692). `unread`: the count of new messages on the button.
@@ -449,8 +485,10 @@ export function GameScreen({
   seats: givenSeats,
   bot,
   paused = false,
+  away = false,
   covered = false,
   onOpenMenu,
+  introReplay = 0,
   chat,
   sideSpace = 0,
   onHome,
@@ -478,7 +516,14 @@ export function GameScreen({
   const setSetting = useSettings((s) => s.setSetting);
   const showMoveList = useMoveListShown();
   const moveListAsked = useMoveListAsked();
-  const { layout, rails, spaceKey: windowSpaceKey } = useScreenLayout();
+  const { layout: windowLayout, rails, spaceKey: liveSpaceKey } = useScreenLayout();
+  // The intro keeps the layout it started in (owner, 2026-12-03): a fold of
+  // the iPhone Duo mid-way shows the same scene on the bigger screen, on
+  // the same board, and the layout follows the window once it ends.
+  const [introLayout, setIntroLayout] = useState<ScreenLayout | null>(null);
+  const layout = introLayout ?? windowLayout;
+  const windowSpaceKey =
+    introLayout === null ? liveSpaceKey : `${liveSpaceKey}:intro-${introLayout}`;
   // Room left free at the side changes the board's space too: it measures again.
   const spaceKey = sideSpace > 0 ? `${windowSpaceKey}:side${sideSpace}` : windowSpaceKey;
   // The app's colors (the board theme is `theme`).
@@ -599,15 +644,65 @@ export function GameScreen({
       : null,
   );
   const [introDone, setIntroDone] = useState(false);
+  // Whether the 3D board plays the intro (see below).
+  const [intro3D, setIntro3D] = useState(true);
+  // Whether the 3D board has started it: the safety timer counts from there,
+  // so a slow load never ends it early (and never shows the opening card over it).
+  const [intro3DStarted, setIntro3DStarted] = useState(false);
+  // The dev replay: a new number plays it again, whatever the game's state.
+  const [replaySeen, setReplaySeen] = useState(introReplay);
+  const [replaying, setReplaying] = useState(false);
+  if (replaySeen !== introReplay) {
+    setReplaySeen(introReplay);
+    setReplaying(true);
+    setIntroDone(false);
+    setIntro3D(true);
+    setIntro3DStarted(false);
+  }
   const showIntro =
-    introMatch !== null && !introDone && !reduceMotion && !moveListAsked && showOpening;
+    !introDone &&
+    (replaying || (introMatch !== null && !reduceMotion && !moveListAsked && showOpening));
+  if (showIntro && introLayout === null) setIntroLayout(windowLayout);
+  else if (!showIntro && introLayout !== null) setIntroLayout(null);
+  // The game route holds the orientation while it plays (`introLock.ts`).
+  useEffect(() => {
+    setIntroShowing(showIntro);
+    return () => setIntroShowing(false);
+  }, [showIntro]);
   useEffect(() => {
     if (introMatch !== null) markMatchIntroPlayed(introMatch, store);
   }, [introMatch, store]);
+  // The board renderer (ADR-0012): the dev setting picks the 3D board; a 3D
+  // board that failed draws as Skia, and the screen shows the Skia dice too.
+  const { Board3D, onRendererFailed } = useBoard3D();
+  // On the 3D board the intro plays in the board itself (`board3d/intro3d.ts`):
+  // the box drops on the kafeneio table and opens. A board that cannot play
+  // it (the classic layout) says so at once, and the table scene plays.
+  const introOn3D = showIntro && Board3D !== null && intro3D;
+  // The game menu (or the app going away) holds it where it is: it goes on
+  // when the menu closes, so opening the menu never costs the intro.
+  const boardIntro = useMemo<BoardIntro>(
+    () => ({
+      onStart: () => setIntro3DStarted(true),
+      onDone: (played) => (played ? setIntroDone(true) : setIntro3D(false)),
+      held: paused,
+    }),
+    [paused],
+  );
   // The cover over the board fades out once the chair is in.
   const introCover = useSharedValue(1);
   useEffect(() => {
     if (!showIntro) return;
+    if (introOn3D) {
+      // Held under the menu: the timer starts again when it goes on.
+      if (paused) return;
+      // The board ends it; if its frames stop (the app went away), this does.
+      const timer = setTimeout(
+        () => introDebug.at === null && setIntroDone(true),
+        INTRO_TIMES.end + INTRO_3D_SPARE_MS + (intro3DStarted ? 0 : INTRO_3D_LOAD_MS),
+      );
+      return () => clearTimeout(timer);
+    }
     introCover.set(
       withDelay(
         TABLE_INTRO_MS - TABLE_INTRO_FADE_MS,
@@ -616,8 +711,18 @@ export function GameScreen({
     );
     const timer = setTimeout(() => setIntroDone(true), TABLE_INTRO_MS);
     return () => clearTimeout(timer);
-  }, [showIntro, introCover]);
+  }, [showIntro, introOn3D, intro3DStarted, introCover, paused]);
   const introCoverStyle = useAnimatedStyle(() => ({ opacity: introCover.get() }));
+  // The game's own parts (the seats, the score, the move list, the buttons
+  // and the hint notes) wait while the intro plays, and fade in when it
+  // ends; only the menu stays. They keep their place, so the board never
+  // moves at the end.
+  const introUi = useSharedValue(showIntro ? 0 : 1);
+  useEffect(() => {
+    introUi.set(showIntro ? 0 : withTiming(1, { duration: INTRO_UI_FADE_MS }));
+  }, [showIntro, introUi]);
+  const introUiStyle = useAnimatedStyle(() => ({ opacity: introUi.get() }));
+  const introUiTouch = showIntro ? 'none' : 'box-none';
   const windowSize = useWindowDimensions();
   // Just after a tie, Roll waits a moment (the dice land first).
   const tieKey = opening?.kind === 'tie' ? `${gameKey}:${opening.round}` : null;
@@ -828,15 +933,6 @@ export function GameScreen({
     !online.locked &&
     !onlineCovered &&
     ((phase === 'awaiting-roll' && view.toMove === online.me) || roller !== null);
-  const canRoll =
-    (online === undefined || onlineRoll) &&
-    !showPass &&
-    !passWaits &&
-    !botsTurn &&
-    !fastForwarding &&
-    !showRaceCard &&
-    !(decided && showOpening) &&
-    (phase === 'awaiting-roll' || (roller !== null && !tieWait));
 
   // The dice throw of the last roll (issue #183). `throwReq` arms a throw
   // on the roll; while it plays the dice row waits (it would tumble again
@@ -863,7 +959,42 @@ export function GameScreen({
   } | null>(null);
   const rollArrived =
     rollSent !== null && rollSent.from !== flow && flow.log.at(-1)?.type === 'roll';
-  const throwPlaying = throwReq !== null || rollArrived;
+  // A throw of a turn that is over (the other side's, once your roll is due)
+  // never holds the board: its dice go, and you may roll.
+  const liveThrow =
+    throwReq !== null &&
+    phase === 'awaiting-roll' &&
+    throwReq.key !== `${gameKey}:${game.state.turnNumber}`
+      ? null
+      : throwReq;
+  const throwPlaying = liveThrow !== null || rollArrived;
+  // Checkers in the air. A flight belongs to the view it was made in.
+  const [flights, setFlights] = useState<readonly Flight[]>([]);
+  // You roll only once the other side's turn is over on the board too: no
+  // throw plays and no checker is in the air.
+  const canRoll =
+    (online === undefined || onlineRoll) &&
+    !showPass &&
+    !passWaits &&
+    !botsTurn &&
+    !fastForwarding &&
+    !showRaceCard &&
+    !(decided && showOpening) &&
+    !throwPlaying &&
+    flights.length === 0 &&
+    (phase === 'awaiting-roll' || (roller !== null && !tieWait));
+  // The bot thinks only once the throw ended (parity R1): it waits on these.
+  // `diceStill` (set below, once the dice are known) also waits for the 3D
+  // board's dice to stop: the glide to rest and a double's split.
+  const diceStillNow = useRef(!throwPlaying);
+  const stillWaiters = useRef<(() => void)[]>([]);
+  const untilStill = useCallback(
+    () =>
+      diceStillNow.current
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => stillWaiters.current.push(resolve)),
+    [],
+  );
   // Arms the throw of the roll just dispatched: the swipe that caused it
   // plays it back (`null`: the throw comes from the near wall — the button,
   // a tap, the bot). With Reduce Motion the dice appear as before.
@@ -935,6 +1066,23 @@ export function GameScreen({
   const middleY = useSharedValue(0);
   const boardFrameX = useSharedValue(0);
   const boardFrameY = useSharedValue(0);
+  // The 3D board draws past its frame to the window's edges, under the top
+  // row and the buttons (they stay above it), so its table and the intro's
+  // kafeneio fill the screen. The board stays on the frame.
+  const boardFrameRef = useRef<ComponentRef<typeof View>>(null);
+  const [bleed, setBleed] = useState<BoardBleed | null>(null);
+  const measureBleed = () => {
+    boardFrameRef.current?.measureInWindow((x, y, width, height) => {
+      if (!(width > 0 && height > 0)) return;
+      const next: BoardBleed = {
+        top: Math.max(0, y),
+        left: Math.max(0, x),
+        right: Math.max(0, windowSize.width - x - width),
+        bottom: Math.max(0, windowSize.height - y - height),
+      };
+      setBleed((old) => (old && sameBleed(old, next) ? old : next));
+    });
+  };
   const swipeArea = usePanGesture({
     // Off while the move list shows: it scrolls (in landscape next to the
     // board), and a scroll must never roll. The board's own pan still rolls.
@@ -969,8 +1117,6 @@ export function GameScreen({
     },
   });
 
-  // Checkers in the air. A flight belongs to the view it was made in.
-  const [flights, setFlights] = useState<readonly Flight[]>([]);
   const onFlightDone = useCallback(
     (id: string) => setFlights((old) => old.filter((f) => f.id !== id)),
     [],
@@ -1297,9 +1443,10 @@ export function GameScreen({
         answer: (choice) => botAnswer(side, choice),
       },
       onError: (error) => console.error('bot turn failed', error),
+      untilStill,
     });
     return handle.cancel;
-  }, [botActive, botKey, store, autoSide, fastForwarding]);
+  }, [botActive, botKey, store, autoSide, fastForwarding, untilStill]);
 
   // Texts that say "you" for the human vs the bot.
   const nameOf = (player: PlayerId) => seats[player].name;
@@ -1618,6 +1765,25 @@ export function GameScreen({
       />
     );
   }
+  // When the bot may think (parity R1): the throw ended and, on the 3D board,
+  // the dice stopped too. Those keep moving after the throw: they glide to
+  // rest, and a double splits into four (also in fast forward, where no
+  // throw plays). The board reports each `diceMotion` once its dice are still.
+  const diceMotion = `${liveThrow?.key ?? ''}|${turnKey}|${dice.length}|${reveal.split ? 'split' : ''}`;
+  const [stillMotion, setStillMotion] = useState<string | null>(null);
+  const diceStill =
+    !throwPlaying &&
+    (Board3D === null ||
+      !showDice ||
+      dice.length === 0 ||
+      (stillMotion === diceMotion && (dice.length !== 4 || reveal.split)));
+  useEffect(() => {
+    diceStillNow.current = diceStill;
+    if (!diceStill) return;
+    const waiting = stillWaiters.current;
+    stillWaiters.current = [];
+    for (const wake of waiting) wake();
+  }, [diceStill]);
   // The hint keeps its place when it cannot be used, so the buttons never
   // move between the roll and the move. With Undo and Confirm it is a dim
   // circle; before the roll, in the opening and on the other side's turn
@@ -2031,6 +2197,16 @@ export function GameScreen({
         />
       </GameCard>
     );
+  } else if (!over && introOn3D) {
+    // The 3D intro plays on the board under a clear tap area: a tap skips it.
+    card = (
+      <Pressable
+        testID="board-intro"
+        style={styles.tapArea}
+        onPress={() => setIntroDone(true)}
+        accessible={false}
+      />
+    );
   } else if (!over && showIntro) {
     card = (
       <Pressable
@@ -2252,10 +2428,8 @@ export function GameScreen({
       hitSlop={MENU_SLOP}
       onPress={onOpenMenu}
       style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}>
-      {/* U+2630: three lines ("hamburger"). */}
-      <Text style={styles.menuIcon} importantForAccessibility="no" allowFontScaling={false}>
-        {'☰'}
-      </Text>
+      {/* An icon, not the ☰ letter: a letter sits on the font's line, which a browser places lower. */}
+      <Icon name="menu" color={ui.colors.text} size={22} />
     </Pressable>
   ) : null;
 
@@ -2279,6 +2453,34 @@ export function GameScreen({
     </Pressable>
   ) : null;
 
+  const boardProps: InteractiveBoardProps = {
+    testID: 'game-board',
+    accessibilityLabel: boardLabel,
+    theme,
+    layout: boardModeOf(layout),
+    spaceKey,
+    board: view.board,
+    view: boardView,
+    mover: view.toMove,
+    legal: blocked || othersTurn ? [] : view.legal,
+    // Online the log holds only your moves: the view's version names the rest.
+    positionKey:
+      online === undefined ? String(flow.log.length) : `${online.version}:${flow.log.length}`,
+    flights,
+    onFlightDone,
+    onMove,
+    paths: blocked || othersTurn ? [] : paths,
+    onSteps,
+    ...(takeBackNow.length > 0 ? { takeBack: { moves: takeBackNow, onTakeBack } } : {}),
+    onGeometry,
+    onBoardTap: (at) => roll({ x: at.x, y: at.y }),
+    onBoardSwipe: roll,
+    onPickUp: () => feedback.event('checkerPickUp'),
+    onIllegalDrop: () => feedback.event('invalidMove'),
+    marks,
+    hint: blocked || othersTurn ? null : shownHint,
+  };
+
   const boardLayer = (
     <View
       testID="game-board-layer"
@@ -2286,51 +2488,58 @@ export function GameScreen({
       collapsable={false}
       importantForAccessibility={hideBoard ? 'no-hide-descendants' : 'auto'}
       accessibilityElementsHidden={hideBoard}>
-      <InteractiveBoard
-        testID="game-board"
-        accessibilityLabel={boardLabel}
-        theme={theme}
-        layout={boardModeOf(layout)}
-        spaceKey={spaceKey}
-        board={view.board}
-        view={boardView}
-        mover={view.toMove}
-        legal={blocked || othersTurn ? [] : view.legal}
-        // Online the log holds only your moves: the view's version names the rest.
-        positionKey={
-          online === undefined ? String(flow.log.length) : `${online.version}:${flow.log.length}`
-        }
-        flights={flights}
-        onFlightDone={onFlightDone}
-        onMove={onMove}
-        paths={blocked || othersTurn ? [] : paths}
-        onSteps={onSteps}
-        {...(takeBackNow.length > 0 ? { takeBack: { moves: takeBackNow, onTakeBack } } : {})}
-        onGeometry={onGeometry}
-        onBoardTap={(at) => roll({ x: at.x, y: at.y })}
-        onBoardSwipe={roll}
-        onPickUp={() => feedback.event('checkerPickUp')}
-        onIllegalDrop={() => feedback.event('invalidMove')}
-        marks={marks}
-        hint={blocked || othersTurn ? null : shownHint}
-        overlay={
-          throwReq !== null && placeGeo !== null ? (
-            <BoardThrow
-              key={throwReq.key}
-              theme={theme}
-              values={throwReq.values}
-              swipe={throwReq.swipe}
-              nearEnd={nearEnd}
-              wall={throwReq.wall}
-              settle={settle}
-              geo={placeGeo}
-              feedback={feedback}
-              onDone={endThrow}
-            />
-          ) : null
-        }
-      />
-      {diceMountBox ? (
+      {Board3D !== null ? (
+        <Board3D
+          {...boardProps}
+          active={!away}
+          onRendererFailed={onRendererFailed}
+          intro={introOn3D ? boardIntro : null}
+          bleed={bleed}
+          dice={{
+            dice: showDice ? dice : [],
+            rollKey: showDice ? turnKey : null,
+            motion: diceMotion,
+            onStill: (motion) => setStillMotion(motion ?? null),
+            split: reveal.split,
+            onLanded: onDiceLanded,
+            ...(dice === view.dice && lost !== null && lostRoll !== null
+              ? { lostReason: lostReason(t, lost, lostRoll) }
+              : {}),
+            throwing:
+              liveThrow === null
+                ? null
+                : {
+                    key: liveThrow.key,
+                    values: liveThrow.values,
+                    swipe: liveThrow.swipe,
+                    nearEnd,
+                    ...(liveThrow.wall ? { wall: liveThrow.wall } : {}),
+                    onDone: endThrow,
+                  },
+          }}
+        />
+      ) : (
+        <InteractiveBoard
+          {...boardProps}
+          overlay={
+            liveThrow !== null && placeGeo !== null ? (
+              <BoardThrow
+                key={liveThrow.key}
+                theme={theme}
+                values={liveThrow.values}
+                swipe={liveThrow.swipe}
+                nearEnd={nearEnd}
+                wall={liveThrow.wall}
+                settle={settle}
+                geo={placeGeo}
+                feedback={feedback}
+                onDone={endThrow}
+              />
+            ) : null
+          }
+        />
+      )}
+      {Board3D === null && diceMountBox ? (
         // The dice lie on the board, in the theme's dice area (#184), in
         // every layout. Touches go through. The dice canvas keeps its
         // own native view (`DiceRow`, #173), and this box is a native view
@@ -2461,6 +2670,13 @@ export function GameScreen({
       />
     ) : null;
 
+  const fadedMoveList =
+    moveList !== null ? (
+      <Animated.View style={introUiStyle} pointerEvents={introUiTouch} collapsable={false}>
+        {moveList}
+      </Animated.View>
+    ) : null;
+
   // The score once, between the seats: "0 – 0", "first to 3", the game.
   // Screen readers hear the score on each seat.
   const seatsScore = scoreText(match.score, viewer, landscape);
@@ -2496,12 +2712,18 @@ export function GameScreen({
         contentContainerStyle={styles.railContent}
         alwaysBounceVertical={false}>
         {menuButton}
-        {chatButton}
-        <View style={styles.railSeats}>
-          {strip(top, 'strip-top')}
-          {scoreBlock}
-          {strip(viewer, 'strip-bottom')}
-        </View>
+        <Animated.View
+          testID="game-intro-fade-lead"
+          style={[styles.introFadeRail, introUiStyle]}
+          pointerEvents={introUiTouch}
+          collapsable={false}>
+          {chatButton}
+          <View style={styles.railSeats}>
+            {strip(top, 'strip-top')}
+            {scoreBlock}
+            {strip(viewer, 'strip-bottom')}
+          </View>
+        </Animated.View>
       </ScrollView>
     );
   } else {
@@ -2513,13 +2735,23 @@ export function GameScreen({
         onLayout={sideRail ? (e) => setLeadHeight(e.nativeEvent.layout.height) : undefined}>
         <View style={styles.topRow(rows)}>
           {menuButton}
-          {strip(viewer, 'strip-bottom')}
-          {scoreBlock}
-          {strip(top, 'strip-top')}
-          {chatButton}
+          <Animated.View
+            testID="game-intro-fade-lead"
+            style={[styles.introFadeRow, introUiStyle]}
+            pointerEvents={introUiTouch}
+            collapsable={false}>
+            {strip(viewer, 'strip-bottom')}
+            {scoreBlock}
+            {strip(top, 'strip-top')}
+            {chatButton}
+          </Animated.View>
         </View>
         {/* Classic (#184) has room for the game label; tall leaves it to the menu. */}
-        {classic ? gameLabelText : null}
+        {classic ? (
+          <Animated.View style={introUiStyle} collapsable={false}>
+            {gameLabelText}
+          </Animated.View>
+        ) : null}
       </View>
     );
   }
@@ -2532,32 +2764,41 @@ export function GameScreen({
     landscape || sideRail ? (
       // Scrolls when a large font makes the rail taller than the screen. The
       // side rail sits on the right, under the top row (#659).
-      <ScrollView
-        testID="game-right"
-        style={
+      <Animated.View
+        style={[
           sideRail
             ? styles.rowsRail(rails.right, leadHeight, cameraColumn)
-            : styles.rail(rails.right)
-        }
-        contentContainerStyle={styles.railButtons(sideRail)}
-        alwaysBounceVertical={false}>
-        {undoButton ?? <View style={styles.railSlot(true)} />}
-        {/* The main place is as tall as Roll with its subtitle in every state,
+            : styles.rail(rails.right),
+          introUiStyle,
+        ]}
+        pointerEvents={introUiTouch}
+        collapsable={false}>
+        <ScrollView
+          testID="game-right"
+          style={styles.railScroll}
+          contentContainerStyle={styles.railButtons(sideRail)}
+          alwaysBounceVertical={false}>
+          {undoButton ?? <View style={styles.railSlot(true)} />}
+          {/* The main place is as tall as Roll with its subtitle in every state,
           and the status text sits in it, so Undo and the hint never move. */}
-        <View testID="rail-main" style={styles.railMain}>
-          {statusText}
-          {mainButton}
-        </View>
-        {hintSlot ?? <View style={styles.railSlot(false)} />}
-      </ScrollView>
+          <View testID="rail-main" style={styles.railMain}>
+            {statusText}
+            {mainButton}
+          </View>
+          {hintSlot ?? <View style={styles.railSlot(false)} />}
+        </ScrollView>
+      </Animated.View>
     ) : (
-      <View
+      <Animated.View
         testID="game-controls"
         style={[
           styles.controls,
           (status === null || mainButton !== null) && styles.controlsTop,
           raceRoom && styles.controlsRaceRoom,
-        ]}>
+          introUiStyle,
+        ]}
+        pointerEvents={introUiTouch}
+        collapsable={false}>
         {status !== null && mainButton === null ? (
           statusText
         ) : (
@@ -2583,7 +2824,7 @@ export function GameScreen({
             </View>
           </>
         )}
-      </View>
+      </Animated.View>
     );
 
   // Every layout keeps the board at the same place in the tree (the second
@@ -2618,8 +2859,10 @@ export function GameScreen({
             onLayout={(e) => {
               middleX.set(e.nativeEvent.layout.x);
               middleY.set(e.nativeEvent.layout.y);
+              measureBleed();
             }}>
             <View
+              ref={boardFrameRef}
               testID="game-board-frame"
               style={
                 classic
@@ -2632,14 +2875,15 @@ export function GameScreen({
               onLayout={(e) => {
                 boardFrameX.set(e.nativeEvent.layout.x);
                 boardFrameY.set(e.nativeEvent.layout.y);
+                measureBleed();
               }}>
               {boardLayer}
             </View>
-            {landscape || sideRail ? moveList : null}
-            {hints}
+            {landscape || sideRail ? fadedMoveList : null}
+            {showIntro ? null : hints}
             {cardOverlay ?? inlay}
           </View>
-          {landscape || sideRail ? null : moveList}
+          {landscape || sideRail ? null : fadedMoveList}
           {trail}
         </View>
       </GestureDetector>
@@ -2722,7 +2966,9 @@ const styles = StyleSheet.create((theme, rt) => ({
     gap: landscape ? theme.space.xxs : theme.space.xs,
   }),
   // A rail in landscape (Figma "18"): as wide as `rails` says.
+  // Above the board's middle, as the top row is.
   rail: (width: number) => ({
+    zIndex: 1,
     width,
     flexGrow: 0,
   }),
@@ -2738,6 +2984,24 @@ const styles = StyleSheet.create((theme, rt) => ({
     width: Math.max(width, column),
     opacity: top > 0 ? 1 : 0,
   }),
+  // Under the rail's own style (`rail`, `rowsRail`): the rail scrolls in it.
+  railScroll: {
+    flex: 1,
+  },
+  // What fades in after the intro, beside the menu: the rest of the seats
+  // row in portrait, the rest of the left rail in landscape.
+  introFadeRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: theme.space.xs,
+  },
+  introFadeRail: {
+    flexGrow: 1,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    gap: theme.space.sm,
+  },
   // The left rail: the menu at the top, then the other seat, the score and
   // your seat, spread over the height.
   railContent: {
@@ -2780,7 +3044,9 @@ const styles = StyleSheet.create((theme, rt) => ({
   // Rows (#659): a little room above the menu, away from the round corner.
   // `column`: the camera column the screen no longer pads; the top row keeps
   // clear of the clock in it.
+  // Above the board's middle: the 3D board's GL view reaches under it.
   lead: (rows: boolean, column: number) => ({
+    zIndex: 1,
     gap: theme.space.xxs,
     paddingTop: rows ? theme.space.sm : 0,
     paddingRight: column,
@@ -2864,11 +3130,6 @@ const styles = StyleSheet.create((theme, rt) => ({
       ? { left: rt.insets.left + rail + theme.space.sm }
       : { right: rt.insets.right + MENU_SIZE + theme.space.lg }),
   }),
-  menuIcon: {
-    fontSize: 20,
-    lineHeight: 24,
-    color: theme.colors.text,
-  },
   pressed: {
     opacity: 0.7,
   },

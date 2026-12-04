@@ -16,6 +16,11 @@ Run (a few minutes with a GPU):
     packages/themes/tools/carved-walnut/intro_scene.py -- [--samples 24] [--frames 0-110] [--still 60]
 
 It writes PNG frames into .render/intro/ (not shipped).
+
+With `--room <folder>` it writes the two pictures the app's live intro
+(`apps/mobile/src/features/board3d/intro3d.ts`) draws instead: `intro-room.jpg`,
+the room seen from the chair with the box, our table and the props left out
+(the app draws those), and `intro-marble.jpg`, the table's marble from above.
 """
 
 import json
@@ -46,8 +51,10 @@ LAST = 113
 
 def args():
     argv = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
-    opts = {'samples': 48, 'frames': (0, LAST), 'still': None}
+    opts = {'samples': 48, 'frames': (0, LAST), 'still': None, 'room': None}
     for i, a in enumerate(argv):
+        if a == '--room':
+            opts['room'] = argv[i + 1]
         if a == '--samples':
             opts['samples'] = int(argv[i + 1])
         elif a == '--frames':
@@ -522,6 +529,73 @@ def look(cam, eye, at):
     )
 
 
+def tree(obj):
+    """`obj` and everything parented under it."""
+    out = {obj}
+    for c in obj.children:
+        out |= tree(c)
+    return out
+
+
+ROOM_ZOOM = 1.4  # the room picture shows this much more than the seat's view, for the lean and wide phones
+ROOM_SIZE = (1000, 1250)
+MARBLE_SIZE = 1024
+
+
+def room_pictures(scene, cam, cam_data, W, H, ours, out):
+    """The app's live intro draws the box, the table and the props; this
+    renders what it does not: the room from the chair, and the marble."""
+    os.makedirs(out, exist_ok=True)
+    scene.render.image_settings.file_format = 'JPEG'
+    scene.render.image_settings.quality = 82
+    # The room, from the chair, at frame 0 (no lean): the app's seat camera.
+    for o in ours:
+        o.hide_render = True
+    seat_eye = Vector((W / 2 + 20, -H - 460, 600))
+    seat_at = Vector((W / 2, -H / 2 + 380, 0))
+    look(cam, seat_eye, seat_at)
+    cam_data.lens = 32 / ROOM_ZOOM
+    cam_data.dof.focus_distance = (seat_eye - Vector((W / 2, -H / 2, bb.TOP))).length
+    scene.render.resolution_x, scene.render.resolution_y = ROOM_SIZE
+    scene.render.filepath = os.path.join(out, 'intro-room.jpg')
+    bpy.ops.render.render(write_still=True)
+    # The marble from above, as its plain color (no light), for the app's table top.
+    for o in bpy.data.objects:
+        o.hide_render = not (o.type == 'MESH' and o.name.startswith('marble') and o.parent and o.parent.name == 'table')
+    mat = bpy.data.materials['marble']
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    bsdf = nodes['Principled BSDF']
+    ramp = next(n for n in nodes if n.type == 'VALTORGB')
+    emit = nodes.new('ShaderNodeEmission')
+    links.new(ramp.outputs['Color'], emit.inputs['Color'])
+    links.new(emit.outputs['Emission'], nodes['Material Output'].inputs['Surface'])
+    scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0
+    for o in bpy.data.objects:
+        if o.type == 'LIGHT':
+            o.hide_render = True
+    scene.view_settings.view_transform = 'Standard'
+    scene.view_settings.look = 'None'
+    scene.render.use_motion_blur = False
+    top = next(o for o in bpy.data.objects if o.name.startswith('marble') and o.parent and o.parent.name == 'table')
+    centre = top.matrix_world.translation
+    cam_data.type = 'ORTHO'
+    cam_data.dof.use_dof = False
+    cam_data.ortho_scale = bb_size(top)
+    cam.matrix_world = Matrix.Translation(Vector((centre.x, centre.y, 2000))) @ Matrix.Identity(4)
+    cam.rotation_euler = (0, 0, 0)
+    cam.location = (centre.x, centre.y, 2000)
+    cam_data.sensor_fit = 'AUTO'
+    scene.render.resolution_x = scene.render.resolution_y = MARBLE_SIZE
+    scene.render.filepath = os.path.join(out, 'intro-marble.jpg')
+    bpy.ops.render.render(write_still=True)
+    print('ROOM', out)
+
+
+def bb_size(obj):
+    xs = [(obj.matrix_world @ Vector(c)).x for c in obj.bound_box]
+    return max(xs) - min(xs)
+
+
 def main():
     opts = args()
     theme = json.load(open(os.path.join(bb.THEMES, 'walnut-kafeneio', 'theme.json')))
@@ -584,8 +658,11 @@ def main():
     for o in lid:
         parent_keep(o, hinge)
 
+    box = set(bpy.data.objects)
     table(W, H)
+    room = set(bpy.data.objects)
     props(W, H)
+    ours = box | (set(bpy.data.objects) - room) | tree(bpy.data.objects['table'])
     lights(W, H)
     cam_data = bpy.data.cameras.new('chair')
     cam_data.lens = 40
@@ -601,6 +678,10 @@ def main():
     cam = bpy.data.objects.new('chair', cam_data)
     scene.collection.objects.link(cam)
     scene.camera = cam
+
+    if opts['room']:
+        room_pictures(scene, cam, cam_data, W, H, ours, opts['room'])
+        return
 
     centre = Vector((W / 2, -H / 2, 0))
     # Seated at the near (tray) end: about 50 cm up and back, at 12.6 pt a cm.

@@ -30,7 +30,13 @@ import { FLIGHT_MS, HIT_DELAY_MS } from '@/features/board/flights';
 import { createGameStore, type GameStore } from '@/features/game/gameStore';
 
 import { BOT_SPEEDS, BOT_SPEED_TIMING, BOT_TIMING, DOUBLE_MS, type BotTiming } from './botSpeed';
-import { botAnswer, botStep, startBotTurn, type BotTurnActions } from './botTurn';
+import {
+  STILL_WAIT_CAP_MS,
+  botAnswer,
+  botStep,
+  startBotTurn,
+  type BotTurnActions,
+} from './botTurn';
 
 import { runOnFakeTimers } from '../../../test/clock';
 
@@ -567,6 +573,81 @@ describe('startBotTurn timing (#172)', () => {
     expect(first.ms - t0).toBeGreaterThanOrEqual(beforeRollMs);
     expect(first.ms - t0).toBeLessThan(beforeRollMs + 10);
     await handle.done;
+  });
+
+  it('thinks only once its dice landed, so the search never stalls the throw (ADR-0012, R1)', async () => {
+    const store = botToRoll();
+    const { at, actions } = timed(store, [6, 5]);
+    const { beforeRollMs, afterRollMs } = BOT_TIMING;
+    const asked: number[] = [];
+    const runner = fakeRunner((req) => {
+      asked.push(Date.now());
+      return getVariant(VARIANT_REGISTRY, req.state.variant).legalTurns(req.state, req.dice)[0]!;
+    });
+    const t0 = Date.now();
+    const handle = startBotTurn({
+      player: 'black',
+      difficulty: 'easy',
+      runner,
+      rng: createSeededRng(9),
+      getFlow: () => store.getState().flow,
+      actions,
+      timing: {},
+    });
+    await jest.advanceTimersByTimeAsync(beforeRollMs + afterRollMs + 5000);
+    await handle.done;
+
+    expect(asked).toEqual([t0 + beforeRollMs + DICE_LAND_MS]);
+    // The first move keeps its time.
+    expect(at[1]).toEqual({ what: 'move', ms: t0 + beforeRollMs + afterRollMs });
+  });
+
+  it('waits for the board throw to end before it thinks, at most STILL_WAIT_CAP_MS (R1)', async () => {
+    const store = botToRoll();
+    const { actions } = timed(store, [6, 5]);
+    const { beforeRollMs, afterRollMs } = BOT_TIMING;
+    const asked: number[] = [];
+    const runner = fakeRunner((req) => {
+      asked.push(Date.now());
+      return getVariant(VARIANT_REGISTRY, req.state.variant).legalTurns(req.state, req.dice)[0]!;
+    });
+    let still: () => void = () => {};
+    const t0 = Date.now();
+    const handle = startBotTurn({
+      player: 'black',
+      difficulty: 'easy',
+      runner,
+      rng: createSeededRng(9),
+      getFlow: () => store.getState().flow,
+      actions,
+      timing: {},
+      untilStill: () => new Promise<void>((resolve) => (still = resolve)),
+    });
+    await jest.advanceTimersByTimeAsync(beforeRollMs + 1800);
+    expect(asked).toEqual([]);
+    still();
+    await jest.advanceTimersByTimeAsync(afterRollMs + 5000);
+    await handle.done;
+    expect(asked).toEqual([t0 + beforeRollMs + 1800]);
+
+    // A throw that never ends: the bot thinks after the cap.
+    const store2 = botToRoll();
+    const second = timed(store2, [6, 5]);
+    asked.length = 0;
+    const t1 = Date.now();
+    const handle2 = startBotTurn({
+      player: 'black',
+      difficulty: 'easy',
+      runner,
+      rng: createSeededRng(9),
+      getFlow: () => store2.getState().flow,
+      actions: second.actions,
+      timing: {},
+      untilStill: () => new Promise<void>(() => {}),
+    });
+    await jest.advanceTimersByTimeAsync(beforeRollMs + DICE_LAND_MS + STILL_WAIT_CAP_MS + 5000);
+    await handle2.done;
+    expect(asked).toEqual([t1 + beforeRollMs + DICE_LAND_MS + STILL_WAIT_CAP_MS]);
   });
 
   it('waits the think time when it is longer than afterRollMs', async () => {

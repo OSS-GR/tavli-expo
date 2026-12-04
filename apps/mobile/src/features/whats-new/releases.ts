@@ -55,7 +55,8 @@ export type WhatsNewEntryId =
   | 'opponentCard'
   | 'chat'
   | 'blockedTurns'
-  | 'pickFriend';
+  | 'pickFriend'
+  | 'boards3d';
 
 export interface WhatsNewEntry {
   readonly id: WhatsNewEntryId;
@@ -71,6 +72,10 @@ export interface WhatsNewRelease {
 
 /** Every release, newest first. */
 export const RELEASES: readonly WhatsNewRelease[] = [
+  {
+    date: '2026-12-04',
+    entries: [{ id: 'boards3d', icon: 'layers' }],
+  },
   {
     date: '2026-11-28',
     entries: [

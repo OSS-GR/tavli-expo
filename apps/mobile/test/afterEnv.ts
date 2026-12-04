@@ -21,6 +21,10 @@ import { resetTourForTest } from '../src/features/tour/tourStore';
 import { resetUpdateCheckForTest } from '../src/features/update/updateCheck';
 import { markWhatsNewSeenForTest } from '../src/features/whats-new/seen';
 
+import { DEFAULT_SETTINGS } from '@/features/settings/settings';
+import { settingsStore } from '../src/features/settings/store';
+
+import { ON_3D_BOARD, recordBoard3D } from './boardRenderer';
 import { resetOnlineFake } from './onlineFake';
 import { Orientation, setOrientation } from './screenOrientationMock';
 
@@ -71,3 +75,12 @@ beforeEach(() => {
   // ask card. A test of it calls `resetSupportAskForTest('new')`.
   resetSupportAskForTest('never');
 });
+
+// The renderer runs (ADR-0012, parity E2): `jest.setup.ts` sets the
+// default board per run (`TEST_BOARD_RENDERER=3d`: `test:board3d`).
+beforeEach(() => {
+  settingsStore.setState({ boardRenderer: DEFAULT_SETTINGS.boardRenderer });
+});
+
+// The 3D run: the board probes read what the screen told the 3D engine.
+if (ON_3D_BOARD) recordBoard3D();

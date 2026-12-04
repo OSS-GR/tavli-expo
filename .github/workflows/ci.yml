@@ -156,6 +156,23 @@ jobs:
         working-directory: apps/mobile
         run: pnpm exec jest --shard=${{ matrix.shard }}/2
 
+  # The game screen suites again, with the 3D board picked (ADR-0012, parity
+  # E2), so both renderers stay green until the switch. A test the 3D board
+  # cannot run yet is marked `skiaOnly` (test/boardRenderer.ts).
+  test-app-board3d:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+
+      - name: Test on the 3D board
+        run: pnpm --filter @tavli/mobile test:board3d
+
   # The web app builds (#669) and plays in Chromium (#677). A change that
   # breaks the browser build then blocks the merge. The job has no secrets.
   web:
@@ -190,7 +207,7 @@ jobs:
   # The required check. It fails when any job above failed or was cancelled.
   # A skipped job (docs-only change) counts as passed.
   checks:
-    needs: [changes, static, test-packages, test-bot, test-app, web]
+    needs: [changes, static, test-packages, test-bot, test-app, test-app-board3d, web]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
