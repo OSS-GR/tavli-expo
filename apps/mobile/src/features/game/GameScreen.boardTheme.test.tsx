@@ -1,3 +1,4 @@
+import { skiaOnly } from '../../../test/boardRenderer';
 import { createSeededRng } from '@tavli/engine';
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
@@ -33,7 +34,7 @@ beforeEach(async () => {
 });
 
 describe('<GameScreen /> board theme', () => {
-  it.each(['olive-inlay', 'kafeneio-night'])(
+  skiaOnly('Q5').each(['olive-inlay', 'kafeneio-night'])(
     'draws the board picked in Settings → Board (%s)',
     async (id) => {
       await act(async () => {

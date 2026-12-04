@@ -52,6 +52,7 @@ import { DiceRow } from '@/features/board/DiceRow';
 import { moveFlights, type Flight } from '@/features/board/flights';
 import type { BoardGeometry } from '@/features/board/geometry';
 import { InteractiveBoard } from '@/features/board/InteractiveBoard';
+import { useBoard3D } from '@/features/board3d/useBoard3D';
 import { isLandscapeWindow, spaceKeyFor } from '@/features/board/screenLayout';
 import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
 import { Celebration } from '@/features/game/Celebration';
@@ -123,6 +124,7 @@ export function TutorialScreen({
 }: TutorialScreenProps) {
   const { t } = useTranslation();
   const theme = useBoardTheme();
+  const { Board3D, onRendererFailed } = useBoard3D();
   const reduceMotion = useReducedMotion();
   const feedback = useMemo(() => createGameFeedback({ theme }), [theme]);
   useEffect(() => {
@@ -344,28 +346,54 @@ export function TutorialScreen({
         {/* It never flattens (`collapsable={false}`), so the board canvas keeps
             its native parent (#173). */}
         <View style={styles.boardLayer} collapsable={false}>
-          <InteractiveBoard
-            testID="tutorial-board"
-            accessibilityLabel={t(`tutorial.lessons.${lesson.id}.board`)}
-            theme={theme}
-            layout={landscape ? 'wide' : 'tall'}
-            spaceKey={spaceKey}
-            board={board}
-            view={view}
-            mover="white"
-            legal={legal}
-            positionKey={`${index}:${flow.played.length}`}
-            flights={flights}
-            onFlightDone={onFlightDone}
-            onMove={onMove}
-            onBoardTap={showWrong}
-            onMissTap={showWrong}
-            onIllegalDrop={showWrong}
-            onPickUp={() => feedback.event('checkerPickUp')}
-            onGeometry={onGeometry}
-            marks={marks}
-            cue
-          />
+          {Board3D !== null ? (
+            <Board3D
+              testID="tutorial-board"
+              accessibilityLabel={t(`tutorial.lessons.${lesson.id}.board`)}
+              theme={theme}
+              layout={landscape ? 'wide' : 'tall'}
+              spaceKey={spaceKey}
+              board={board}
+              view={view}
+              mover="white"
+              legal={legal}
+              positionKey={`${index}:${flow.played.length}`}
+              flights={flights}
+              onFlightDone={onFlightDone}
+              onMove={onMove}
+              onBoardTap={showWrong}
+              onMissTap={showWrong}
+              onIllegalDrop={showWrong}
+              onPickUp={() => feedback.event('checkerPickUp')}
+              onGeometry={onGeometry}
+              marks={marks}
+              cue
+              onRendererFailed={onRendererFailed}
+            />
+          ) : (
+            <InteractiveBoard
+              testID="tutorial-board"
+              accessibilityLabel={t(`tutorial.lessons.${lesson.id}.board`)}
+              theme={theme}
+              layout={landscape ? 'wide' : 'tall'}
+              spaceKey={spaceKey}
+              board={board}
+              view={view}
+              mover="white"
+              legal={legal}
+              positionKey={`${index}:${flow.played.length}`}
+              flights={flights}
+              onFlightDone={onFlightDone}
+              onMove={onMove}
+              onBoardTap={showWrong}
+              onMissTap={showWrong}
+              onIllegalDrop={showWrong}
+              onPickUp={() => feedback.event('checkerPickUp')}
+              onGeometry={onGeometry}
+              marks={marks}
+              cue
+            />
+          )}
         </View>
       </View>
 

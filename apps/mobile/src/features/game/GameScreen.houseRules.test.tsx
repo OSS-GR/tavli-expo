@@ -3,6 +3,7 @@
  * `match.openingRoll`. Each flag gets its own path; the screen only sends
  * engine actions. On fake timers: the cards close on timers.
  */
+import { diceShown } from '../../../test/boardRenderer';
 import { InlineBotRunner, createBot } from '@tavli/bot';
 import { createMemoryStorage } from '@tavli/contracts';
 import { createSeededRng, type DieValue, type PerPlayer, type PlayerId } from '@tavli/engine';
@@ -23,7 +24,6 @@ import type { Seat } from './seats';
 
 import { runOnFakeTimers, setupUser } from '../../../test/clock';
 import { renderWithRoot as render } from '../../../test/render';
-import { findAllNodes, type JsonNode } from '../../../test/tree';
 
 const hidden = { includeHiddenElements: true };
 
@@ -67,13 +67,8 @@ async function wait(ms: number) {
 
 const game = (store: GameStore) => store.getState().flow.game;
 
-/** The dice the board's dice row draws now (each die is a moving Group). */
-function diceDrawn(): number {
-  const tree = screen.toJSON() as JsonNode | JsonNode[] | null;
-  const [canvas] = findAllNodes(tree, (n) => n.type === 'Canvas' && n.props.testID === 'dice-row');
-  if (canvas === undefined) return 0;
-  return findAllNodes(canvas, (n) => n.type === 'Group' && n.props.transform !== undefined).length;
-}
+/** The dice the board shows now. */
+const diceDrawn = () => diceShown(screen);
 const message = () => screen.getByTestId('opening-message');
 
 let announce: jest.SpyInstance;

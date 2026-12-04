@@ -69,6 +69,8 @@ export interface GameMenuProps {
   onOpponentCard?: () => void;
   /** The hint of the card row: "Rating, friend request, report or block". */
   opponentCardHint?: string;
+  /** Dev builds: plays the game-start intro again (no row without it). */
+  onReplayIntro?: () => void;
   onExit: () => void;
   exitHint: string;
   onResume: () => void;
@@ -150,6 +152,15 @@ export function GameMenu(props: GameMenuProps) {
             accessibilityLabel={rowLabel(reportOrBlock, props.reportOrBlockHint)}
             accessibilityHint=""
             onPress={props.onReportOrBlock}
+          />
+        ) : null}
+        {props.onReplayIntro ? (
+          <SectionRow
+            testID="menu-replay-intro"
+            icon="play"
+            iconLook="bare"
+            label={t('dev.replayIntro')}
+            onPress={props.onReplayIntro}
           />
         ) : null}
         <SectionRow

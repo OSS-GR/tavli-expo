@@ -107,6 +107,28 @@ jest.mock('expo-gl', () => jest.requireActual('./test/glViewMock'));
 jest.mock('three', () => jest.requireActual('./test/threeMock'));
 
 // The interface orientation, which a test can turn (#611, the island side).
+// A new install gets Carved Walnut (ADR-0012, phase 8; the packages' own
+// tests check it). The app's screen tests were written on Walnut Kafeneio:
+// they count its Skia marks (dashed target rings) and place its dice area,
+// so their default board stays Walnut Kafeneio. A test of another board
+// picks it in Settings, as before.
+jest.mock('@tavli/themes', () => ({
+  ...jest.requireActual<typeof import('@tavli/themes')>('@tavli/themes'),
+  DEFAULT_THEME_ID: 'walnut-kafeneio',
+}));
+jest.mock('@tavli/ui', () => ({
+  ...jest.requireActual<typeof import('@tavli/ui')>('@tavli/ui'),
+  DEFAULT_THEME_ID: 'walnut-kafeneio',
+}));
+// The renderer runs (ADR-0012, parity E2): the default run draws the Skia
+// board (the web build and a failed 3D board still draw it), and
+// `TEST_BOARD_RENDERER=3d` (`test:board3d`) the 3D board, the app's board.
+jest.mock('@/features/board/boardRenderer', () => ({
+  ...jest.requireActual<typeof import('@/features/board/boardRenderer')>(
+    '@/features/board/boardRenderer',
+  ),
+  DEFAULT_BOARD_RENDERER: process.env.TEST_BOARD_RENDERER === '3d' ? '3d' : 'skia',
+}));
 jest.mock('expo-screen-orientation', () => jest.requireActual('./test/screenOrientationMock'));
 
 // React Native's Jest setup makes `performance.now` a `jest.fn`. React calls

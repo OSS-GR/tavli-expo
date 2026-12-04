@@ -16,6 +16,7 @@
 import type { BoardGeometry, ScreenPoint, ScreenRect } from '@/features/board/geometry';
 import type { BoardMarks3D } from './board3d';
 import type { BoardHighlights } from '@/features/board/marks';
+import type { ThrowStart } from '@/features/dice-throw/throwPath';
 import type { ThrowSwipe } from '@/features/dice-throw/throwStart';
 
 /** How the tall model sits on the screen's board. */
@@ -103,6 +104,23 @@ export function swipeToModel(
 }
 
 /** Which kind of slot a slot key names (`p13`, `bar:player`, `tray:opponent`). */
+/**
+ * A throw worked out on the screen's board (its throw box, walls and
+ * near end), in model points. The turned board needs it: a button or tap
+ * throw comes from the screen's bottom or top wall, which is a side wall
+ * of the turned model (parity L2).
+ */
+export function throwStartToModel(
+  screen: BoardGeometry,
+  model: BoardGeometry,
+  start: ThrowStart,
+  pose: ModelPose = UPRIGHT,
+): ThrowStart {
+  const k = modelScale(screen, model, pose);
+  const [vx, vy] = vectorToModel(start.velocity.x, start.velocity.y, k, pose);
+  return { at: toModel(screen, model, start.at, pose), velocity: { x: vx, y: vy } };
+}
+
 export function slotKindOfKey(key: string): 'point' | 'bar' | 'tray' {
   if (key.startsWith('bar')) return 'bar';
   if (key.startsWith('tray')) return 'tray';

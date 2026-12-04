@@ -58,7 +58,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { StyleSheet } from 'react-native-unistyles';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { useKeyboardShown } from './keyboard';
@@ -201,6 +201,11 @@ export function Sheet({
     },
   });
   const dragged = useAnimatedStyle(() => ({ transform: [{ translateY: dragY.get() }] }));
+  // The sheet is a Reanimated view, and Unistyles does not repaint one on a
+  // theme change: its fill and edge colors come from `useUnistyles()`,
+  // which renders the sheet again with the new theme.
+  const { theme } = useUnistyles();
+  const paint = sheetPaint(theme.colors, shown);
 
   return (
     <Modal
@@ -236,6 +241,7 @@ export function Sheet({
             testID={testID}
             style={[
               styles.sheet(shown, docked),
+              paint,
               maxHeight === undefined || docked || keyboardUp
                 ? null
                 : { maxHeight: `${Math.round(maxHeight * 100)}%` },
@@ -293,6 +299,20 @@ const TURNS: ModalProps['supportedOrientations'] = ['portrait', 'landscape'];
 
 /** The widest a sheet gets (a phone on its side is about 950 pt wide). */
 export const MAX_SHEET_WIDTH = 560;
+
+type SheetColors = ReturnType<typeof useUnistyles>['theme']['colors'];
+
+/** The colors of a sheet's look (see `styles.sheet` for its shape). */
+function sheetPaint(colors: SheetColors, look: SheetLook) {
+  if (look === 'bare') return null;
+  return look === 'raised'
+    ? {
+        backgroundColor: colors.surfaceRaised,
+        borderColor: colors.accentLine,
+        boxShadow: `inset 0px 1px 0px ${colors.border}`,
+      }
+    : { backgroundColor: colors.surface, borderColor: colors.border };
+}
 
 const styles = StyleSheet.create((theme, rt) => ({
   root: (look: SheetLook, docked: boolean) => ({

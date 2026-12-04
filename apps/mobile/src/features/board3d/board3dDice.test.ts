@@ -155,6 +155,36 @@ describe('the 3D dice at rest', () => {
   });
 });
 
+describe('the 3D dice report when they are still', () => {
+  it('after a throw, and again after a double splits', () => {
+    const b = new Board3D(
+      gl as never,
+      theme3D('carved-walnut').model,
+      BOARD3D_GEO,
+      new THREE.Texture(),
+      '#000',
+      getTheme('carved-walnut').dice,
+    );
+    const still = jest.fn();
+    b.onDiceStill = still;
+    b.rollDice([5, 5], null);
+    let t = 1;
+    b.frame(t);
+    b.frame((t += 16));
+    // In the air: not yet.
+    expect(still).not.toHaveBeenCalled();
+    t = settle(b, t, 4000);
+    expect(still).toHaveBeenCalledTimes(1);
+    const views = [0, 1, 2, 3].map(() => ({ value: 5 as const, used: false }));
+    b.setDice(views, true);
+    b.frame((t += 16));
+    // The four slide out: still moving.
+    expect(still).toHaveBeenCalledTimes(1);
+    settle(b, t);
+    expect(still).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('the 3D checkers', () => {
   it('draw as one instanced mesh per color, one instance per checker shown', () => {
     const b = new Board3D(
