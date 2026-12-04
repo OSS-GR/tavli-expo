@@ -98,6 +98,8 @@ jobs:
 
       # Kept before the upload: a failed upload can send this file again
       # (download it, then `xcrun altool --upload-app`) with no new build.
+      # Kept also with submit off: then it is the only way to use the build.
+      # The repo is public, so anyone signed in to GitHub can download it.
       - name: Keep the .ipa
         uses: actions/upload-artifact@v7
         with:
@@ -106,8 +108,9 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-      # Straight to Apple with the App Store Connect API key (#766). The key
-      # file lives only in the runner's temp home, never in the logs.
+      # Straight to Apple with the App Store Connect API key (#766). altool
+      # reads the key file from ~/.appstoreconnect/private_keys; the step
+      # deletes it on exit, and it never goes in the logs.
       - name: Submit to App Store Connect
         if: inputs.submit
         working-directory: apps/mobile
@@ -122,12 +125,10 @@ jobs:
               --path "$RUNNER_TEMP/tavlaki.ipa"
             exit 0
           fi
-          export HOME="$RUNNER_TEMP/asc-home"
-          mkdir -p "$HOME/.appstoreconnect/private_keys"
-          printf '%s\n' "$ASC_API_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_API_KEY_ID.p8"
-          chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_API_KEY_ID.p8"
-          status=0
+          key_dir="$HOME/.appstoreconnect/private_keys"
+          key_file="$key_dir/AuthKey_$ASC_API_KEY_ID.p8"
+          mkdir -p "$key_dir"
+          trap 'rm -f "$key_file"' EXIT
+          (umask 077 && printf '%s\n' "$ASC_API_KEY_P8" > "$key_file")
           xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/tavlaki.ipa" \
-            --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_API_ISSUER_ID" || status=$?
-          rm -rf "$HOME/.appstoreconnect"
-          exit "$status"
+            --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_API_ISSUER_ID"
