@@ -157,8 +157,9 @@ describe('themes', () => {
 });
 
 describe('app colors choice (#528)', () => {
-  it('lists Match the board first, then every theme', () => {
-    expect(THEME_CHOICES).toEqual([MATCH_BOARD, ...THEME_IDS]);
+  it('lists Match the board first, then every theme but the retired Walnut Kafeneio', () => {
+    expect(THEME_CHOICES).toEqual([MATCH_BOARD, 'carved-walnut', 'olive-inlay', 'kafeneio-night']);
+    expect([...THEME_CHOICES.slice(1), 'walnut-kafeneio'].sort()).toEqual([...THEME_IDS].sort());
     expect(isThemeChoice(MATCH_BOARD)).toBe(true);
     expect(isThemeChoice('olive-inlay')).toBe(true);
     expect(isThemeChoice('neon')).toBe(false);

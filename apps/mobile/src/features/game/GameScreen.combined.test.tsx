@@ -6,7 +6,12 @@
  * Plakoto (the order with no pin on the way wins: hits and pins rank the
  * opposite way), Fevga, the mirrored board (#175) and the flip view.
  */
-import { ON_3D_BOARD, stepDotsOf, targetRingsOf } from '../../../test/boardRenderer';
+import {
+  ON_3D_BOARD,
+  stepDotsOf,
+  targetRingsOf,
+  fitScreenBoard,
+} from '../../../test/boardRenderer';
 import {
   checkersAt,
   createBoard,
@@ -25,7 +30,7 @@ import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
 import { portraitLayout } from '@/features/board/boardTheme';
-import { fitBoardWithShadow, slotRect, stackPosition } from '@/features/board/geometry';
+import { slotRect, stackPosition } from '@/features/board/geometry';
 import { DEFAULT_SETTINGS, type Settings } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
 
@@ -41,7 +46,7 @@ const SIZE = { width: 375, height: 500 };
 const PAN = 'game-board-pan';
 
 type Side = 'right' | 'left';
-const geoFor = (side: Side) => fitBoardWithShadow(portraitLayout(theme, side), SIZE);
+const geoFor = (side: Side) => fitScreenBoard(portraitLayout(theme, side), SIZE);
 
 /** Places on the board the screen draws (`side`: Settings → Your home). */
 function places(side: Side) {

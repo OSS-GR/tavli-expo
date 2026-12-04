@@ -31,3 +31,18 @@ export async function colorTexture(colorMap: number, model: BoardModel): Promise
   texture.needsUpdate = true;
   return texture;
 }
+
+/** A picture for the 3D scene (the intro's room and marble), `width` × `height` px. */
+export async function imageTexture(
+  module: number,
+  width: number,
+  height: number,
+): Promise<THREE.Texture> {
+  const asset = Asset.fromModule(module);
+  await asset.downloadAsync();
+  const texture = new THREE.Texture();
+  texture.image = { data: asset, width: asset.width ?? width, height: asset.height ?? height };
+  (texture as unknown as { isDataTexture: boolean }).isDataTexture = true;
+  texture.needsUpdate = true;
+  return texture;
+}

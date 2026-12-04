@@ -42,7 +42,16 @@ export const MATCH_BOARD = 'match-board';
 
 export type ThemeChoice = ThemeId | typeof MATCH_BOARD;
 
-export const THEME_CHOICES: readonly ThemeChoice[] = [MATCH_BOARD, ...THEME_IDS];
+/**
+ * The choices Settings lists. Walnut Kafeneio's colors stay (a test board and
+ * old saves use them), but Carved Walnut replaced it (owner, 2026-12-04).
+ */
+export const THEME_CHOICES: readonly ThemeChoice[] = [
+  MATCH_BOARD,
+  'carved-walnut',
+  'olive-inlay',
+  'kafeneio-night',
+];
 
 export function isThemeChoice(value: unknown): value is ThemeChoice {
   return value === MATCH_BOARD || isThemeId(value);

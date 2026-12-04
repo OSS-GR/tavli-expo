@@ -149,8 +149,11 @@ try {
   // A game vs the bot: the opening roll, then rolls and moves until you moved once.
   await tap('home-vs-bot');
   await tap('new-game-start');
-  // The game-start intro plays in a browser too (#681).
-  await byId('table-intro')
+  // The game-start intro plays in a browser too (#681): the table scene on
+  // the Skia board, or the box on the 3D board (`board-intro`, #756).
+  await page
+    .locator('[data-testid="table-intro"], [data-testid="board-intro"]')
+    .first()
     .waitFor({ timeout: 5000 })
     .catch(() => problems.push('the game: the table intro did not show at game start'));
   await byId('game-board').waitFor({ timeout: 20000 });

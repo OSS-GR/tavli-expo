@@ -62,7 +62,7 @@ Every prop the screens pass today (game screen, tutorial, tour). The 3D twin tak
 
 | #    | Prop                                   | What it does                                                                                          | 3D  | Phase |
 | ---- | -------------------------------------- | ----------------------------------------------------------------------------------------------------- | --- | ----- |
-| P1   | `theme`                                | The board theme                                                                                      | ◐ The 3D board takes the theme (dice, highlights, sounds); its model is Carved Walnut's until a theme has its own (`themes3d.ts`) | 1, 5 |
+| P1   | `theme`                                | The board theme                                                                                      | ✅ The 3D board takes the theme (dice, highlights, sounds, checker colors) and each theme's own model (`themes3d.ts`; Walnut Kafeneio shares Carved Walnut's wood) | 1, 5 |
 | P2   | `layout` (`tall`, `classic`, `wide`, `deep`) | Which theme layout to draw. **Phase 3:** tall, and classic as the tall model turned a quarter (the top camera's `up`, `screenMap.ts` `ModelPose`); the home on the left mirrors it (the GL view flips, the engine frames and picks for the flip). `wide` and `deep` have models of their own (`export_3d.py -- --only landscape-wide`, `landscape-deep`; `Theme3D.wide`, `.deep`); a theme with none turns the tall one as classic. | ✅ | 3 |
 | P3   | `spaceKey`                             | Keeps the old layout until the new space is measured; no `onGeometry` before                         | ✅  | 2 |
 | P4   | `board`, `view`, `mover`, `legal`      | The position, who sits at the bottom, who moves, the legal moves                                     | ✅  | 2 |
@@ -95,11 +95,11 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | #   | Feature                                                                                  | Today                                    | 3D  | Phase |
 | --- | ---------------------------------------------------------------------------------------- | ---------------------------------------- | --- | ----- |
 | T1  | Tap-tap: select, move, deselect; a target wins over another checker; taps snap 22 pt     | `interaction.ts` `resolveTap`            | ✅  | —     |
-| T2  | Drag: the checker keeps its offset, grows 1.1×, the original hides                       | `dragPoint`, `DragChecker`               | ◐ lifts and grows 1.08×, but sits centred on the finger (no offset, and the drop point is the finger) | — |
-| T3  | Drop: move, cancel on its own point, illegal flies back in `RETURN_MS` (160 ms)          | `resolveDrop`                            | ◐ no fly-back timing | 2 |
-| T4  | A drag the system cancels (a call, the app to the background) flies back with no move    | `panEnd`                                 | ◐ no fly-back timing | 2 |
+| T2  | Drag: the checker keeps its offset, grows 1.1×, the original hides                       | `dragPoint`, `DragChecker`               | ◐ lifts and grows 1.08×, but sits centred on the finger (no offset, and the drop point is the finger). Owner's call after the phone check (2026-12-04) | — |
+| T3  | Drop: move, cancel on its own point, illegal flies back in `RETURN_MS` (160 ms)          | `resolveDrop`                            | ✅ an illegal drop goes back to the picture and eases home in about `FLIGHT_MS` (`EASE` 16: 95% at 190 ms) | 2 |
+| T4  | A drag the system cancels (a call, the app to the background) flies back with no move    | `panEnd`                                 | ✅ a cancelled pan drops the checker and eases it home (`Board3DView` `cancel`) | 2 |
 | T5  | Tap and pan race; tap up to 1.5 s; drag from 8 pt (`BOARD_GESTURES`)                     | `useCompetingGestures`                   | ✅  | —     |
-| T6  | Swipe to roll keeps the fastest finger speed (`keepPeak`, `swipeEnd`)                    | `interaction.ts`                         | ☐ (3D throws with the speed at lift) | 2 |
+| T6  | Swipe to roll keeps the fastest finger speed (`keepPeak`, `swipeEnd`)                    | `interaction.ts`                         | ✅ the board's pan keeps the fastest speed (`keepPeak` in `Board3DView`), tested in `InteractiveBoard3D.test.tsx` | 2 |
 | T7  | Take-back target, also re-pinning in Plakoto and Asodio; none after a bear-off           | `withTakeBack`                           | ✅ (shared code) | — |
 | T8  | "2+3" combined targets in the engine's order                                             | `combined.ts`                            | ✅  | —     |
 | T9  | Hit-testing: 28 areas, nearest within snap                                               | `geometry.ts` `hitAreas`                 | ✅  | —     |
@@ -116,7 +116,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | M2  | Combined target: dotted ring, no fill, one dot per die                                  | `COMBINED_MARK`               | ✅  | —     |
 | M3  | Selected checker: halo and solid ring (theme `highlights.select`)                       | `BoardScene`                  | ✅ (and it rises) | — |
 | M4  | Cues on every movable checker                                                           | `cue`                         | ✅ see P14 | 2     |
-| M5  | Hint rings and ghosts, runs grouped by checker, stacked ghosts (#209)                    | `hintMarks.ts`                | ◐ rings on the hint's checkers and targets (P18), tray targets at tray height; no ghosts yet | 2     |
+| M5  | Hint rings and ghosts, runs grouped by checker, stacked ghosts (#209)                    | `hintMarks.ts`                | ✅ the same `hintHighlights` as the Skia board: rings on the hint's checkers and targets, stacked on the "ghosts" (where earlier runs land; the Skia board draws no ghost checker either), tray targets at tray height (P18) | 2     |
 | M6  | Review: a turn ringed like the hint (#230)                                              | `StaticBoard turn`            | ✅ the review keeps `StaticBoard` (ADR-0012 point 6: a still board is a picture) | 7     |
 | M7  | Pinned checker peeks out under its pinner, ring in the badge color, hidden while the pinner flies | `BoardScene`, `PIN_PEEK` | ✅ (lies under the pinner, which rests on it; a brass ring in the badge color once the pinner lands) | 4 |
 | M8  | Asodio frozen checkers: shade and frost ring                                            | `FROZEN_MARK`                 | ✅ (`BoardMarks3D`, over the picture) | 4     |
@@ -128,11 +128,11 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 
 | #   | Feature                                                                                          | Today                     | 3D  | Phase |
 | --- | ------------------------------------------------------------------------------------------------ | ------------------------- | --- | ----- |
-| C1  | Checker look from theme `checkers` (fill, gradient, dish, grooves, bevel, ring, rim); light/dark by `toneOf` | `CheckerShape` | ◐ one turned profile, bone/ebony hard-coded | 5 |
+| C1  | Checker look from theme `checkers` (fill, gradient, dish, grooves, bevel, ring, rim); light/dark by `toneOf` | `CheckerShape` | ✅ one turned profile in the theme's checker fills (`setCheckerColors`); the 2D detail (grooves, dish) is in the model | 5 |
 | C2  | Bar: each half holds hit checkers (Portes) or Asodio's checkers still out                        | `layoutBoard`             | ✅  | —     |
 | C3  | Trays: borne-off checkers edge-on                                                                | `trayGeometry`            | ✅ (standing) | — |
 | C4  | Flights follow `Flight`: `from`, `to`, radii, `hide`, `delay`, `via` legs, `hiddenMs`, `legMs`   | `flights.ts`, `MovingCheckers` | ✅ `delay`, `via` legs and `legMs` per leg, an arc each; a checker's flights in one turn join into one chain; an id that comes again flies again (online views, tour Undo) | 2 |
-| C5  | A hit blot leaves for the bar `HIT_DELAY_MS` later; undo brings it back                          | `moveFlights`             | ◐   | 2     |
+| C5  | A hit blot leaves for the bar `HIT_DELAY_MS` later; undo brings it back                          | `moveFlights`             | ✅ each flight keeps its `delay` (`InteractiveBoard3D`) | 2     |
 | C6  | Paths stop visibly on each middle point; a hit on the way leaves when the mover gets there       | `pathFlights`             | ✅ (step by step) | 2 (as `Flight`) |
 | C7  | The other player's turn and live drafts fly at `REMOTE_PACE`, undo flies back (#255, #374)       | `turnFlights`             | ◐ flies at the flights' `legMs`; check a remote turn and an undo on a phone | 6     |
 | C8  | `flightsEndMs` holds the game end until the checkers land                                        | `GameScreen`              | ✅ screen part; the 3D board calls `onFlightDone` on time | 6 |
@@ -152,8 +152,8 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | D7  | Dice label for screen readers: values, dice left, the lost reason                        | `DiceRow` `role="image"`       | ✅ a box over the dice area with the same label (`board/diceLabel.ts`, `<testID>-dice`) | 2 |
 | D8  | Dice at rest with no tumble (`rollKey` null, `rest`)                                     | `DiceRow`                      | ✅ (`still`) | — |
 | D9  | Reduce Motion shows the dice at rest                                                     | `diceMotion`                   | ✅  | —     |
-| D10 | Die look from theme `dice` (face, pips, ace pip, corner, edge)                           | `DieShape`                     | ◐ Carved Walnut hard-coded | 5 |
-| D11 | Opening roll card: one die each, its own canvas                                          | `game/OpeningCard.tsx` (`AnimatedDie`) | ☐ | 6 |
+| D10 | Die look from theme `dice` (face, pips, ace pip, corner, edge)                           | `DieShape`                     | ✅ the theme's `dice` style (`createDie(dieSize, theme.dice)`) | 5 |
+| D11 | Opening roll card: one die each, its own canvas                                          | `game/OpeningCard.tsx` (`AnimatedDie`) | — the card's dice stay Skia die art (R12) | 6 |
 | D12 | Tutorial, tour and review show dice at rest off the board                                | `DiceRow` `rollKey={null}`     | ✅ they keep `DiceRow` at rest off the board; the 3D board gets no `dice` there | 7     |
 
 ## 6. Layouts and orientation
@@ -168,7 +168,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | L6  | The pass-and-play flip is a change of viewer only                                             | `boardModel`                         | ✅ (shared) | — |
 | L7  | Turning the phone never remounts the board, the dice or a card; dice wait for the new geometry | `spaceKey`, `useScreenLayout`        | ◐ (a new model builds a new scene: check on the phone) | 3     |
 | L8  | Fevga's `parallel` direction                                                                  | `boardModel`                         | ✅ (shared; Fevga suites run on 3D) | 4 (check) |
-| L9  | The board fits its space with room for its shadow (`fitBoardWithShadow`)                     | `geometry.ts`                        | ✅ | 3     |
+| L9  | The board fits its space with room for its shadow (`fitBoardWithShadow`; 3D: `fitBoard3D`)   | `geometry.ts`                        | ✅ | 3     |
 
 ## 7. Games
 
@@ -184,12 +184,12 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 
 | #   | Feature                                                                                         | Today                          | 3D  | Phase |
 | --- | ----------------------------------------------------------------------------------------------- | ------------------------------ | --- | ----- |
-| A1  | Four themes: Walnut Kafeneio (default today), Olive Inlay (light), Kafeneio Night, Carved Walnut | `packages/themes`             | ✅ Carved Walnut built in Blender; Walnut Kafeneio, Olive Inlay and Kafeneio Night on the shared board (wood only) with their own art and points as color (`board3dColors.shot.tsx`); checker colors from `theme.checkers` (owner reviews on the phone) | 5 |
+| A1  | Four themes: Walnut Kafeneio (default today), Olive Inlay (light), Kafeneio Night, Carved Walnut | `packages/themes`             | ✅ Carved Walnut, Olive Inlay (no raised brass; its banding, meander and inlaid point cores in the color map) and Kafeneio Night (its own corner plates and nails, the hinges and clasps, brass stringing) built in Blender (`export_3d.py -- --theme <id>`); Walnut Kafeneio on the shared board (wood only) with its own art and points as color (`board3dColors.shot.tsx`). The intro's closed lid shows each theme's own inlaid outside (`<id>/intro/box-outside*.jpg`); checker colors from `theme.checkers` (owner reviews on the phone) | 5 |
 | A2  | Board picked in Settings (`boardTheme`), separate from the app colors; "Match the board"        | settings, `packages/ui`        | ✅ (the game screen hands the picked theme to the 3D board) | 5     |
 | A3  | Points: wood texture per tone, tile size and rotation from the layout                           | `BoardScene`                   | ✅ (in the color map) | 5 per theme |
 | A4  | The lamp: a radial gradient overlay                                                             | layout `overlay`               | — the sun lights the scene | — |
-| A5  | The first frame falls back to the theme colors while images load                                | `BoardScene`                   | ☐ (show the board only when ready) | 2 |
-| A6  | Switching theme on the same frame; all themes warm in the background                            | `useBoardAssets`               | ◐ (a new theme builds a new scene; check the switch on the phone) | 5     |
+| A5  | The first frame falls back to the theme colors while images load                                | `BoardScene`                   | — the GL view clears to the app theme's background until the scene is ready, then the intro plays | 2 |
+| A6  | Switching theme on the same frame; all themes warm in the background                            | `useBoardAssets`               | ✅ a new theme builds a new scene; switch checked on the owner's phone (2026-12-04) | 5     |
 | A7  | Sounds and haptics per theme event (12 events, same map in all four)                            | `theme.json`, `themeSounds.ts` | ✅ (theme's own) | — |
 | A8  | Carved Walnut becomes the default board                                                         | registry default               | ✅ `DEFAULT_THEME_ID` in `@tavli/themes` and `@tavli/ui` (a new install; a saved choice stays) | 8     |
 | A9  | Theme size under 2.5 MB; no unused files                                                        | `themes.test.ts`               | ✅ The 3D files (`<theme>/3d/`) count apart, under 2 MB per theme (owner, 2026-12-02); `themes3d.test.ts` checks each is bundled | 1 |
@@ -208,6 +208,7 @@ like the hint, game review #230), `testID` (+ `-canvas`). See section 9 for how 
 | S8  | How to play: start pictures                                | `StaticBoard`                                                   | 7     |
 | S9  | Dev: `/dev/board`, `DiceThrowBoard`                        | `StaticBoard`, `BoardCanvas`                                    | 8 (may stay Skia) |
 | S10 | Opening roll card                                          | `AnimatedDie`, `WarmDice`                                       | 6     |
+| S11 | Game-start intro ("Grab a chair", #509)                  | Skia `TableScene` over the board. **3D:** the box itself drops on a kafeneio table, the lid opens and the view rises to the top view (`intro3d.ts`, `introScene3d.ts`, `Board3D.playIntro`); the classic board (turned view) keeps the Skia scene | 8 |
 
 **Phase 7.** The tutorial (S2) and the tour's Try a move (S3) draw the 3D board through `useBoard3D()`
 (`features/board3d/useBoard3D.ts`, the same pick as the game screen), with their dice row at rest off
@@ -231,17 +232,17 @@ big one. It is decided in ADR-0012 point 6.
 | X1  | The board is one `image` with the game screen's label (position, pins, Asodio lines)   | ✅ `accessibilityLabel` on the fill view, role `image` | 2     |
 | X2  | Screen reader users play through the move list (`accessibility/MoveList`), not the board | ✅ (not board code) | — |
 | X3  | Cards over the board hide it from screen readers; `collapsable={false}` on the layer    | ✅ screen part; the 3D board's layers are `collapsable={false}` | 6 |
-| X4  | Reduce Motion: no tumble, no flight easing beyond the minimum                          | ◐ dice only | 2 |
+| X4  | Reduce Motion: no tumble, no flight easing beyond the minimum                          | ✅ dice at rest with no tumble, checkers to their place at once (`setReduceMotion`), and no game-start intro | 2 |
 | X5  | Text scaling never touches the board                                                    | ✅  | —     |
 
 ## 11. Web
 
 | #   | Feature                                                                                          | 3D  | Phase |
 | --- | ------------------------------------------------------------------------------------------------ | --- | ----- |
-| W1  | The board draws in a browser                                                                     | ◐ the game board loads the 3D board on first use (`lazyBoard3D.web.tsx`, the Skia board while it loads); the color map loads as an image (`colorTexture.web.ts`). The export builds; CI's `web:smoke` plays it in Chromium. The try-out screen stays phones only | 8 |
+| W1  | The board draws in a browser                                                                     | ◐ the game board loads the 3D board on first use (`lazyBoard3D.web.tsx`, the Skia board while it loads); the color map loads as an image (`colorTexture.web.ts`). A browser gives the GL context while the view mounts: the view reads the surface key of that render, not a ref an effect sets later, or the engine never starts and the board stays blank. The export builds; CI's `web:smoke` plays it in Chromium. The try-out screen stays phones only | 8 |
 | W2  | First screen under 4 MB with Brotli (`web:smoke`); three.js is about 0.7 MB                      | ◐ three.js and the 3D board are their own chunk (1.2 MB before Brotli), fetched with the first board; `web:smoke` checks the first screen in CI | 8     |
 | W3  | At most 12 canvases on a screen; the dice canvas stays mounted                                   | ✅ one GL canvas for the board and the dice; no dice canvas with the 3D board | 8 |
-| W4  | No `Platform.OS` checks in screens; a vendor's web twin is a `.web.ts` file in its adapter       | ☐   | 8     |
+| W4  | No `Platform.OS` checks in screens; a vendor's web twin is a `.web.ts` file in its adapter       | ✅ no screen checks the platform; the 3D board's web parts are `.web.ts(x)` twins (`colorTexture`, `lazyBoard3D`, `gameBoard3D`) | 8     |
 | W5  | Sounds only through the one `AudioContext`                                                       | ✅ (same feedback) | — |
 
 ## 12. Tests and tools
@@ -249,7 +250,7 @@ big one. It is decided in ADR-0012 point 6.
 | #   | Feature                                                                                                     | Phase |
 | --- | ----------------------------------------------------------------------------------------------------------- | ----- |
 | Q1  | Screen tests find `game-board`, `-pan`, `-canvas`, `dice-row`, `board-dice` and fire `layout` on them         **Phase 2:** the 3D board measures on its `testID` view (`onViewLayout`) and has `-pan`, `-tap`, `-canvas` and `-dice`; there is no `dice-row` or `board-dice` (the dice are in the scene). | ◐ | 2 |
-| Q2  | Tests that read the Skia tree (dashed rings, dots, dice transforms: `GameScreen.combined`, `.moves`, `.doubles`, `.houseRules`, `.opening`, `TutorialScreen`, `ReviewScreen`, `DiceThrowBoard`) read the 3D board's marks and dice through a test-visible model instead **Phase 2:** the tests that read the Skia dice tree are marked `skiaOnly('Q2')` (`test/boardRenderer.ts`, 7 tests in `GameScreen.doubles`); the dice label works on both. A test-visible model of the 3D dice and marks is still to do. | 2, 6 |
+| Q2  | Tests that read the Skia tree (dashed rings, dots, dice transforms: `GameScreen.combined`, `.moves`, `.doubles`, `.houseRules`, `.opening`, `TutorialScreen`, `ReviewScreen`, `DiceThrowBoard`) read the 3D board's marks and dice through a test-visible model instead. **Done (2026-12-04):** the dice tests of `GameScreen.doubles` and `GameScreen.landscape` read the board through the probes (`diceShown`, `diceOpacityOf`, `throwLanded3D` in `test/boardRenderer.ts`) and run on both boards; a 3D throw lasts longer, so they wait for it to land. The tests of the Skia dice row's own views are `skiaOnly('Q5')`. | ✅ | 2, 6 |
 | Q3  | `test/nativeParent.ts`: the board and dice keep their native parent (#173)                                 | 2     |
 | Q4  | A Jest mock for `expo-gl` `GLView` (no WebGL in Jest), like `skiaMock.tsx`: done, `test/glViewMock.tsx` (the context comes after the effects, as on a phone) and `test/threeMock.ts` (real three, fake renderer) | ✅ 2 |
 | Q5  | `test/boardPlay.ts`, `test/tutorialTaps.ts` play by geometry: they keep working when `onGeometry` matches   | 2     |
@@ -268,7 +269,7 @@ These are not drawing features, but the screens depend on them (review, 2026-12-
 | R4  | **GL lifetime:** the app going to the background and back, a lost context (Android), a context that fails. A failed board falls back to the Skia board and sends a crash report (a black board does not crash, so the removal gate would not see it). **Phase 2:** the frame loop waits while the app is not active (`AppState`) and draws once on return; a scene that cannot start or a frame that throws calls `onFailed`: `InteractiveBoard3D` sends a crash report (`feature: board3d`), ends a throw in flight, calls `onRendererFailed` (the screen shows the Skia dice) and draws the Skia `InteractiveBoard` with the same props (`InteractiveBoard3D.test.tsx`). A lost context on Android waits for reports (owner decision 3). | ◐ phone check | 2 |
 | R5  | **Timing contracts.** The screens and the bot time themselves by the shared numbers: `FLIGHT_MS` 200, `HIT_DELAY_MS`, `REMOTE_PACE`, `turnMoveDelay`, `flightsEndMs` (`flights.ts`); `DICE_LAND_MS`, `DOUBLE_*` (`diceMotion.ts`); the Bot speed setting (`botSpeed.ts`: `moveMs` ≥ `FLIGHT_MS` + 200); `ONLINE_PASS_DICE_MS`, `PASS_AFTER_THROW_MS` (`GameScreen`). The 3D board keeps these numbers. Its own `STEP_MS` 230 and `REST_HOLD_MS` 450 either become the shared numbers (then every user and test changes in the same PR) or go. **Phase 2:** `InteractiveBoard3D` ends each flight at `delay + flightMs(f)`, and its checkers ease in about `FLIGHT_MS` (`EASE` 16: 95% at 190 ms). The throw ends at `onDone`, as on Skia, so the screen and the bot follow the real end; `REST_HOLD_MS` (owner, 2026-12-01) stays inside the 3D throw and no shared number depends on it. `STEP_MS` is the try-out's only (`useGame3D`) and goes with it. | ◐ phone check | 2 |
 | R6  | **Fast forward a race:** dice at rest with no throw and no split, `FAST_FORWARD_TIMING.moveMs` 260 (a 200 ms flight).                                          | ◐ the moves fly at `legMs`; the dice are not checked yet | 6 |
-| R7  | **The 3D projection equals the 2D `BoardGeometry` to the point** (`fitBoardWithShadow`, not `fitBoard`): the dice box, `PassInlay` on the bar, the tour's `Finger` and the test helpers place things from `onGeometry`. A test checks points, bar and trays: `InteractiveBoard3D.test.tsx` checks `onGeometry` equals `fitBoardWithShadow`, and its taps hit the checkers through the real raycasts. Phase 3: the same for classic, wide and deep and both home sides (`screenMap.test.ts` maps every slot; `board3dDice.test.ts` checks the camera's pick on every pose; `InteractiveBoard3D.test.tsx` plays each shape by taps). | ✅ | 2, 3 |
+| R7  | **The 3D projection equals the 2D `BoardGeometry` to the point** (`fitBoard3D`: a 5 pt margin and no shadow room, since the GL view reaches past the space to the window's edges, `bleed`, and draws the table and the shadow there; owner, 2026-12-03): the dice box, `PassInlay` on the bar, the tour's `Finger` and the test helpers place things from `onGeometry`. A test checks points, bar and trays: `InteractiveBoard3D.test.tsx` checks `onGeometry` equals `fitBoard3D`, and its taps hit the checkers through the real raycasts. Phase 3: the same for classic, wide and deep and both home sides (`screenMap.test.ts` maps every slot; `board3dDice.test.ts` checks the camera's pick on every pose; `InteractiveBoard3D.test.tsx` plays each shape by taps). | ✅ | 2, 3 |
 | R8  | **Reduce Motion:** Reanimated's timings follow the system setting; the 3D loop must do it on purpose: flights, fly-backs, the throw and the double split end at once. **Phase 2:** `Board3D.setReduceMotion` (from `useReducedMotion`): checkers go to their new place in one frame with no arc, and the dice at rest slide and fade at once; the throw already shows at rest (`board3dDice.test.ts`). | ✅ | 2 |
 | R9  | **Who plays each sound.** The try-out plays `diceRoll` and `diceLand` itself; the game plays `diceRoll` from store events (`useGameFeedback`). In the game, the knocks come from the throw and every other sound from store events, as today. **Phase 2:** in the game the 3D board plays no `diceRoll` of its own (`rollSound={false}`): it comes from store events; the knocks come from the throw; dice shown at rest land with `onLanded`, as the Skia row's roll-in. | ◐ phone check | 2, 6 |
 | R10 | **Warm-up:** compile the shaders and draw the dice once before the first throw (the web board has `WarmDice`), so the first throw does not stutter. **Phase 2:** `Board3D.warmUp()` makes the four dice, compiles the scene and draws them once under the board, then hides them; `Board3DView` calls it when the scene starts (`board3dDice.test.ts`). Owner check: the first throw on the phone. | ◐ phone check | 2 |
@@ -296,6 +297,7 @@ From the review of ADR-0012; they were open and blocked phases.
 
 1. **Art for Walnut Kafeneio, Olive Inlay and Kafeneio Night:** build all three in 3D from their
    current colors and woods; the owner reviews them on the phone at the end (owner, 2026-12-02).
+   **Done:** the owner reviewed the three boards on the phone (2026-12-04).
 2. **Theme size:** raise the cap for 3D themes (owner, 2026-12-02).
 3. **Phones:** switch when it is good on the owner's iPhone 18 Pro; fix other phones if reports
    come in (owner, 2026-12-02).

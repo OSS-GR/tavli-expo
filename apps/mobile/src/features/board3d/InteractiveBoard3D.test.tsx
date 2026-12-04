@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native';
 
 import { boardLayout } from '@/features/board/boardTheme';
 import { frozenSlotKeys, layoutBoard } from '@/features/board/boardModel';
-import { fitBoardWithShadow, slotRect, type BoardGeometry } from '@/features/board/geometry';
+import { fitBoard3D, slotRect, type BoardGeometry } from '@/features/board/geometry';
 import { SAMPLE_DIRECTIONS, SAMPLE_POSITIONS } from '@/features/board/positions';
 import { buildSources } from '@/features/board/interaction';
 import type { DieView } from '@/features/game/gameStore';
@@ -89,7 +89,7 @@ describe('<InteractiveBoard3D />', () => {
     expect(onGeometry).toHaveBeenCalled();
     const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
     // Parity R7: the points, the bar and the trays are the Skia board's, to the point.
-    expect(geo).toEqual(fitBoardWithShadow(boardLayout(theme, 'tall', 'right'), SIZE));
+    expect(geo).toEqual(fitBoard3D(boardLayout(theme, 'tall', 'right'), SIZE));
   });
 
   it('plays a move with tap, tap in screen points', async () => {
@@ -167,6 +167,20 @@ describe('<InteractiveBoard3D />', () => {
     expect(swipe.dy).toBeLessThan(0);
   });
 
+  it('throws a swipe at its fastest moment, not the speed as the finger lifts', async () => {
+    const onBoardSwipe = jest.fn();
+    await renderBoard(newGame(), { onBoardSwipe });
+    await act(async () => {
+      touch('board-pan', [
+        { x: 200, y: 500, velocityX: 0, velocityY: -400 },
+        { x: 200, y: 420, velocityX: 0, velocityY: -2400 },
+        { x: 200, y: 300, velocityX: 0, velocityY: -300 },
+      ]);
+    });
+    const swipe = onBoardSwipe.mock.calls[0][0] as { vy: number };
+    expect(swipe.vy).toBe(-2400);
+  });
+
   it('reports a tap on the board when no checker can move', async () => {
     const onBoardTap = jest.fn();
     await renderBoard(newGame(), { onBoardTap });
@@ -183,7 +197,7 @@ describe('<InteractiveBoard3D />', () => {
       const flow = rolled();
       const { onMove } = await renderBoard(flow, { onGeometry, layout: 'classic' });
       const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
-      expect(geo).toEqual(fitBoardWithShadow(boardLayout(theme, 'classic', 'left'), SIZE));
+      expect(geo).toEqual(fitBoard3D(boardLayout(theme, 'classic', 'left'), SIZE));
       // The view flips the picture for the home on the left.
       expect(screen.getByTestId('board-canvas').props.style).toEqual(
         expect.objectContaining({ transform: [{ scaleX: -1 }] }),
@@ -217,7 +231,7 @@ describe('<InteractiveBoard3D />', () => {
       const flow = rolled();
       const { onMove } = await renderBoard(flow, { onGeometry, layout: shape });
       const geo = onGeometry.mock.calls.at(-1)![0] as BoardGeometry;
-      expect(geo).toEqual(fitBoardWithShadow(boardLayout(theme, shape, 'right'), SIZE));
+      expect(geo).toEqual(fitBoard3D(boardLayout(theme, shape, 'right'), SIZE));
       const sources = buildSources(
         geo,
         currentBoard(flow),
@@ -279,6 +293,20 @@ describe('<InteractiveBoard3D />', () => {
     }
   });
 
+  it('shows no stack counts over the game-start intro', async () => {
+    const view = { viewer: 'white' as const, direction: SAMPLE_DIRECTIONS.asodioFrozen };
+    const loading = SAMPLE_POSITIONS.asodioLoading;
+    await renderBoard(newGame(), {
+      board: loading,
+      view,
+      legal: [],
+      intro: { onDone: () => {} },
+    });
+    expect(screen.queryByTestId('board-marks', { includeHiddenElements: true })).toBeNull();
+    await renderBoard(newGame(), { board: loading, view, legal: [] });
+    expect(screen.getByTestId('board-marks', { includeHiddenElements: true })).toBeTruthy();
+  });
+
   describe('the cue, the hint and a missed tap (P12, P14, P18)', () => {
     const lastMarks = (spy: jest.SpyInstance) =>
       spy.mock.calls.at(-1)![0] as BoardMarks3DType | null;
@@ -314,7 +342,7 @@ describe('<InteractiveBoard3D />', () => {
 
     it("rings the hint's checkers and targets (P18)", async () => {
       const flow = rolled();
-      const geo = fitBoardWithShadow(boardLayout(theme, 'tall', 'right'), SIZE);
+      const geo = fitBoard3D(boardLayout(theme, 'tall', 'right'), SIZE);
       const sources = buildSources(
         geo,
         currentBoard(flow),

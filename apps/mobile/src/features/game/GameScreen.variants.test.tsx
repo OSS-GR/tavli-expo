@@ -1,3 +1,4 @@
+import { fitScreenBoard } from '../../../test/boardRenderer';
 /**
  * Plakoto and Fevga on the board screen (#108): a whole game of each with
  * taps only, the pins and the Fevga start on screen, and the Plakoto mother
@@ -20,7 +21,6 @@ import {
 import { getLayout, getTheme } from '@tavli/themes';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
-import { fitBoardWithShadow } from '@/features/board/geometry';
 import { buildSources } from '@/features/board/interaction';
 import { DEFAULT_SETTINGS } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
@@ -37,7 +37,7 @@ import { pressOpeningRoll } from '../../../test/openingRoll';
 import { renderWithRoot } from '../../../test/render';
 
 const SIZE = { width: 375, height: 520 };
-const geo = fitBoardWithShadow(getLayout(getTheme('walnut-kafeneio'), 'portrait-rotated'), SIZE);
+const geo = fitScreenBoard(getLayout(getTheme('walnut-kafeneio'), 'portrait-rotated'), SIZE);
 const PAN = 'game-board-pan';
 
 const center = (r: { x: number; y: number; width: number; height: number }) => ({

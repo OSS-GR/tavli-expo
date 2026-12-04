@@ -17,3 +17,15 @@ export async function colorTexture(colorMap: number, _model: BoardModel): Promis
   texture.needsUpdate = true;
   return texture;
 }
+
+export async function imageTexture(
+  module: number,
+  _width: number,
+  _height: number,
+): Promise<THREE.Texture> {
+  const asset = Asset.fromModule(module);
+  await asset.downloadAsync();
+  const texture = await new THREE.TextureLoader().loadAsync(asset.localUri ?? asset.uri);
+  texture.needsUpdate = true;
+  return texture;
+}

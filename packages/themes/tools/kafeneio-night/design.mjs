@@ -339,3 +339,34 @@ export function shadeSVG(g, tex) {
   });
   return svgDoc(g, defs(g, tex), s.join('\n'));
 }
+
+/**
+ * The 3D board's inlay (ADR-0012, `inlay3d.mjs`): the brass stringing round
+ * each recess, flat (it sits flush in the frame). The raised brass is a
+ * model of its own (`brass3d`).
+ */
+export function inlay3dSVG(g, tex) {
+  const trays = [g.trays.player.rect, g.trays.opponent.rect];
+  return svgDoc(g, defs(g, tex), [...g.fields, ...trays].map(stringing).join('\n'));
+}
+
+/**
+ * Where the 3D board's raised brass goes, in the pt of `g`: the nails on the
+ * frame and the corner plates (corner, the two unit vectors along its
+ * edges, arm length and width). The hinges and the clasps are Walnut
+ * Kafeneio's, which the Blender board has already.
+ */
+export function brass3d(g) {
+  const map = fromPortrait(g);
+  return {
+    nail: BRASS.nail,
+    nails: nailPositions(g).map(map),
+    corners: g.corners.map(([x, y]) => ({
+      at: [x, y],
+      u: [x < g.width / 2 ? 1 : -1, 0],
+      v: [0, y < g.height / 2 ? 1 : -1],
+      arm: BRASS.corner,
+      width: BRASS.cornerArm,
+    })),
+  };
+}

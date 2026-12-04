@@ -20,14 +20,14 @@ game you start are put out.
 
 ## Shots (30 fps)
 
-| Beat           | Frames  | What happens                                                                                                           | Camera                                                   |
-| -------------- | ------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 1. The table   | 0–4     | The empty marble table in a kafeneio, a Greek coffee, a komboloi and loukoumi on the far side.                        | Seated: about 50 cm up and back from the table edge.     |
-| 2. The drop    | 4–16    | The closed box falls in from above the frame, a little turned, with motion blur. It lands flat with a knock (sound). | Seated, still.                                           |
-| 3. The settle  | 16–30   | A small bounce and a rock that dies out. The coffee shivers in its cup.                                                | Seated, a slow lean in starts.                           |
-| 4. The lid     | 30–62   | The lid lifts slowly, faster over the top, lands flat with a small bounce and a click (sound).                        | Leaning in.                                              |
-| 5. The rise    | 52–92   | Over the board.                                                                                                        | Rises and tilts to straight down; the blur fades out.   |
-| 6. The pieces  | 97–107  | The checkers for the game fade in (in the app: they are placed by the game).                                           | Above, still: the game screen's board, to the pixel.     |
+| Beat          | Frames | What happens                                                                                                         | Camera                                                |
+| ------------- | ------ | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1. The table  | 0–4    | The empty marble table in a kafeneio, a Greek coffee, a komboloi and loukoumi on the far side.                       | Seated: about 50 cm up and back from the table edge.  |
+| 2. The drop   | 4–16   | The closed box falls in from above the frame, a little turned, with motion blur. It lands flat with a knock (sound). | Seated, still.                                        |
+| 3. The settle | 16–30  | A small bounce and a rock that dies out. The coffee shivers in its cup.                                              | Seated, a slow lean in starts.                        |
+| 4. The lid    | 30–62  | The lid lifts slowly, faster over the top, lands flat with a small bounce and a click (sound).                       | Leaning in.                                           |
+| 5. The rise   | 52–92  | Over the board.                                                                                                      | Rises and tilts to straight down; the blur fades out. |
+| 6. The pieces | 97–107 | The checkers for the game fade in (in the app: they are placed by the game).                                         | Above, still: the game screen's board, to the pixel.  |
 
 ## Light
 
@@ -108,11 +108,100 @@ Open:
 - The 3D board and the game board differ a little in light, so the cut from
   the intro to the game screen needs a short cross-fade in the app.
 
+## Live in the app (3D board)
+
+On the 3D board the intro is not a video: the engine plays it with the game's
+own box (`apps/mobile/src/features/board3d/intro3d.ts` for the timeline and
+the camera, `introScene3d.ts` for the kafeneio, `Board3D.playIntro`). The
+timeline and the camera path are this plan's, at the same frames.
+
+- The box: the model's far half is the lid, turned about the bar's middle.
+  The model's undersides (`outside` parts, from `export_3d.py`) carry the
+  box's inlaid outside while the intro plays: the theme's veneer, a border
+  and a compass rose of its inlay woods (Carved Walnut: walnut, ebony and
+  bone; `<theme>/intro/box-outside.jpg`, picked by `introPictures`). The
+  plain outside, seen while the box turns, is the veneer's mean color
+  (`BoardModel.outside`). The outer
+  corners of each half are rounded (`SEAM_R`).
+- The tray strip is its own piece (`trayCut` in the model). While the box is
+  closed it waits off to the chair's side, so the two closed halves are the
+  same length; once the lid is open it slides in and joins the board
+  (`INTRO_TIMES.slideFrom` to `slideTo`, frames 60–78, `TRAY_SLIDE`).
+- The kafeneio: our table (the marble from above, `intro-marble.jpg`), the
+  coffee, the loukoumi and the komboloi are 3D. The cup and saucer are turned
+  profiles with a gold line, the coffee is dark under a brown kaimaki (a
+  small texture made in code), and the komboloi has 21 barrel amber beads on
+  a red cord, a priest bead, a shield and a fanned tassel (owner review,
+  2026-12-03: the cup was too plain, the coffee too light, the komboloi not
+  well made). The beads take the theme board's color (`board.field`,
+  `Board3D.setIntroBeadColor`).
+- No dice on the table while it plays: the engine hides its dice layer, and
+  the opening card shows only when it ends (owner, 2026-12-03). The stack
+  counts and frozen marks (`BoardMarks3D`, an overlay over the GL view) wait
+  for the end too. The game
+  screen's safety timer counts from the board's `onStart` (the pictures are
+  in), so a slow phone never ends it early; before the start it waits
+  `INTRO_3D_LOAD_MS` more. The room is one picture,
+  `intro-room.jpg`, rendered from the chair with the box, our table and the
+  props left out, standing far away square to the chair's view. From the
+  chair it is the render to the pixel; it is out of sight before the view
+  has risen far.
+- The view ends far above the board with a narrow field, which draws as the
+  game's flat top view, so the hand-over has no jump. The kafeneio fades out
+  once the view is over the board, then the checkers come in.
+- A tap skips it. Reduce motion and a rematch play none, as before.
+- The screen does not turn while it plays (owner, 2026-12-03): the game
+  screen says it shows (`setIntroShowing`, `features/game/introLock.ts`)
+  and the game route locks its `orientation` option to the interface
+  orientation it started in; it turns with the phone again at the end.
+  On iOS the option alone does not hold: react-native-screens tells iOS
+  only when it must turn the screen, so the lock follows it with
+  expo-screen-orientation's lock (and its unlock at the end), which makes
+  iOS read the allowed orientations again.
+- A fold of the iPhone Duo mid-way keeps the layout and the board it
+  started with (owner, 2026-12-03): the same scene on the bigger screen.
+  The layout follows the window once it ends.
+- If something else builds a new board (a new shape) mid-way, it goes on
+  with the intro from where the old board was (`Board3D.introAt`,
+  `playIntro`'s `from`), so it is never cut short.
+- The landscape boards (wide and deep) play the same intro (owner,
+  2026-12-03). Their bar stands upright, so the lid is the left half and
+  turns about the bar (`Hinge` in `board3d.ts`). The tray strip on the right
+  slides in along the board from past the screen's right edge
+  (`SIDE_TRAY_SLIDE`) and stays hidden until it moves, so it never waits in
+  view (owner, 2026-12-03). The chair faces the shut half and sits
+  back (`SIDE_SEAT_BACK`), the lens keeps its 32 mm across the wide screen,
+  and the room picture grows until it covers the screen's width. Each shape
+  has its own inlaid outside (`box-outside-landscape-wide.jpg`,
+  `-deep.jpg`, from `export_3d.py`).
+- The classic board (Board layout → Landscape: the tall model turned a
+  quarter under the top camera) plays the tall board's intro turned with it
+  (owner, 2026-12-03): the kafeneio is built in the chair's frame and turned
+  a quarter, the chair sits at the board's long side (`turnedIntro`,
+  `chairToModel`, a little farther back: `TURNED_SEAT_BACK`), and the view
+  ends on the turned top view. The tray strip comes in from past the
+  screen's right edge, hidden until it moves.
+- The game's own parts (the seats, the score, the move list, the buttons
+  and the hint notes) wait while it plays and fade in when it ends
+  (`INTRO_UI_FADE_MS`); only the menu button stays (owner, 2026-12-03).
+- The game menu holds the intro on its frame (`BoardIntro.held`,
+  `Board3D.holdIntro`), and closing the menu lets it go on from there, so
+  opening the menu never costs the intro (owner, 2026-12-03). The screen's
+  safety timer waits while it is held too.
+- To look at one frame in a dev build: `__board3dIntro.at = 1500` in the
+  console (ms from the start); `null` lets it run on.
+
 ## Build
 
 ```bash
 cd apps/mobile && npx vitest run --config tools/screenshots/vitest.config.mts introEnd
 /Applications/Blender.app/Contents/MacOS/Blender -b -P packages/themes/tools/carved-walnut/intro_scene.py -- --samples 48
+```
+
+The pictures for the live intro:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b -P packages/themes/tools/carved-walnut/intro_scene.py -- --samples 48 --room packages/themes/carved-walnut/intro
 ```
 
 Then ffmpeg joins `.render/intro/f*.png`, fades `.render/intro-end.png` in,
