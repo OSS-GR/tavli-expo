@@ -46,6 +46,7 @@ import {
   View,
   useWindowDimensions,
   type ModalProps,
+  type ViewStyle,
 } from 'react-native';
 import {
   GestureDetector,
@@ -201,11 +202,12 @@ export function Sheet({
     },
   });
   const dragged = useAnimatedStyle(() => ({ transform: [{ translateY: dragY.get() }] }));
-  // The sheet is a Reanimated view, and Unistyles does not repaint one on a
-  // theme change: its fill and edge colors come from `useUnistyles()`,
-  // which renders the sheet again with the new theme.
-  const { theme } = useUnistyles();
-  const paint = sheetPaint(theme.colors, shown);
+  // The sheet is a Reanimated view. Unistyles does not restyle one (a theme
+  // change kept the old colors), so its whole box is a plain style from
+  // `useUnistyles()`, which renders the sheet again on a theme, size or
+  // inset change.
+  const { theme, rt } = useUnistyles();
+  const box = sheetBox(theme, rt.insets, shown, docked);
 
   return (
     <Modal
@@ -240,8 +242,7 @@ export function Sheet({
           <Animated.View
             testID={testID}
             style={[
-              styles.sheet(shown, docked),
-              paint,
+              box,
               maxHeight === undefined || docked || keyboardUp
                 ? null
                 : { maxHeight: `${Math.round(maxHeight * 100)}%` },
@@ -300,37 +301,16 @@ const TURNS: ModalProps['supportedOrientations'] = ['portrait', 'landscape'];
 /** The widest a sheet gets (a phone on its side is about 950 pt wide). */
 export const MAX_SHEET_WIDTH = 560;
 
-type SheetColors = ReturnType<typeof useUnistyles>['theme']['colors'];
+type SheetTheme = ReturnType<typeof useUnistyles>['theme'];
+type Insets = ReturnType<typeof useUnistyles>['rt']['insets'];
 
-/** The colors of a sheet's look (see `styles.sheet` for its shape). */
-function sheetPaint(colors: SheetColors, look: SheetLook) {
-  if (look === 'bare') return null;
-  return look === 'raised'
-    ? {
-        backgroundColor: colors.surfaceRaised,
-        borderColor: colors.accentLine,
-        boxShadow: `inset 0px 1px 0px ${colors.border}`,
-      }
-    : { backgroundColor: colors.surface, borderColor: colors.border };
-}
-
-const styles = StyleSheet.create((theme, rt) => ({
-  root: (look: SheetLook, docked: boolean) => ({
-    flex: 1,
-    justifyContent: 'flex-end',
-    // A side panel sits at the right edge and pads the right inset itself.
-    alignItems: docked ? 'flex-end' : 'center',
-    // Clear of a camera at the side (an iPhone Duo's camera column).
-    paddingLeft: rt.insets.left + (atBottom(look) ? 0 : theme.space.lg),
-    paddingRight: docked ? 0 : rt.insets.right + (atBottom(look) ? 0 : theme.space.lg),
-  }),
-  // A side panel has the board beside it: dimmed, so it does not look playable (#719).
-  scrim: (docked: boolean) => ({
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: theme.colors.backgroundDeep,
-    opacity: docked ? 0.55 : 0.7,
-  }),
-  sheet: (look: SheetLook, docked: boolean) => ({
+/**
+ * The sheet's box: a plain style, not a Unistyles one. The sheet is a
+ * Reanimated view, and Unistyles does not restyle one, so a Unistyles style
+ * there kept old colors after a theme change and may lose its size.
+ */
+function sheetBox(theme: SheetTheme, insets: Insets, look: SheetLook, docked: boolean): ViewStyle {
+  return {
     // Never taller than the screen: the content scrolls instead.
     flexShrink: 1,
     maxHeight: '100%',
@@ -338,8 +318,8 @@ const styles = StyleSheet.create((theme, rt) => ({
     maxWidth: MAX_SHEET_WIDTH,
     // `bare` clips nothing: the content's own border and corners show whole.
     overflow: look === 'bare' ? 'visible' : 'hidden',
-    marginTop: rt.insets.top,
-    marginBottom: atBottom(look) ? 0 : rt.insets.bottom + theme.space.lg,
+    marginTop: insets.top,
+    marginBottom: atBottom(look) ? 0 : insets.bottom + theme.space.lg,
     // `bare` has no box: no fill, no border, and no corners that would cut
     // the content's own.
     ...(look === 'bare'
@@ -367,11 +347,11 @@ const styles = StyleSheet.create((theme, rt) => ({
     ...(docked
       ? {
           height: '100%',
-          width: SIDE_PANEL_WIDTH + rt.insets.right,
+          width: SIDE_PANEL_WIDTH + insets.right,
           maxWidth: '60%',
           marginTop: 0,
-          paddingTop: rt.insets.top + theme.space.md,
-          paddingRight: rt.insets.right,
+          paddingTop: insets.top + theme.space.md,
+          paddingRight: insets.right,
           borderTopRightRadius: 0,
           borderBottomLeftRadius: 0,
           borderTopLeftRadius: 0,
@@ -381,6 +361,24 @@ const styles = StyleSheet.create((theme, rt) => ({
           borderLeftWidth: 1,
         }
       : {}),
+  };
+}
+
+const styles = StyleSheet.create((theme, rt) => ({
+  root: (look: SheetLook, docked: boolean) => ({
+    flex: 1,
+    justifyContent: 'flex-end',
+    // A side panel sits at the right edge and pads the right inset itself.
+    alignItems: docked ? 'flex-end' : 'center',
+    // Clear of a camera at the side (an iPhone Duo's camera column).
+    paddingLeft: rt.insets.left + (atBottom(look) ? 0 : theme.space.lg),
+    paddingRight: docked ? 0 : rt.insets.right + (atBottom(look) ? 0 : theme.space.lg),
+  }),
+  // A side panel has the board beside it: dimmed, so it does not look playable (#719).
+  scrim: (docked: boolean) => ({
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: theme.colors.backgroundDeep,
+    opacity: docked ? 0.55 : 0.7,
   }),
   // The line in the dimmed part beside a side panel, at the bottom.
   sideHint: {

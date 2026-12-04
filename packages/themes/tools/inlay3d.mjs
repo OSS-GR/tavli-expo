@@ -17,9 +17,14 @@ import { launch, renderPng, svgPage } from './lib/render.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCALE = 3;
-/** The layouts with a 3D model, and their file names (`LAYOUT_FILES` in build_board.py). */
+/**
+ * The layouts and their file names (`LAYOUT_FILES` in build_board.py): the
+ * three with a 3D model, and the classic `landscape`, which only the flat
+ * board images need (`build_board.py`).
+ */
 const FILES = {
   'portrait-rotated': 'portrait',
+  landscape: 'landscape',
   'landscape-wide': 'landscape-wide',
   'landscape-deep': 'landscape-deep',
 };

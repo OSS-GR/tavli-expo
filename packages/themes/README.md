@@ -160,6 +160,15 @@ Both tools need Node 22.18 or newer and Playwright with Chromium on the machine 
 
 `build:assets` writes only the `images` and `layouts` keys of `theme.json`. Edit every other key by hand.
 
+**Olive Inlay and Kafeneio Night board pictures come from Blender** (owner feedback, 2026-12-04: the old flat art did not match the 3D board). `build:assets` still writes their other layers, but it skips their `board-*` and `shade-*` images (`BLENDER_ART` in `tools/build-assets.mjs`). These are what the Settings tiles, the Home hero, the welcome board step and the Skia board show. To make them again (leave out `--only` for all four layouts; its keys are `portrait-rotated`, `landscape`, `landscape-wide` and `landscape-deep`):
+
+```sh
+node packages/themes/tools/inlay3d.mjs <id>        # the flat inlay, one PNG per layout
+blender -b -P packages/themes/tools/carved-walnut/build_board.py -- --theme <id> [--only <layout key>]
+```
+
+`build_board.py` renders the theme's 3D style (its `STYLES` entry) from the top and lays the inlay over the board pass. Then check the pictures in the app: the Skia board draws its own points and checkers over them.
+
 To change a wood grade, run `tools/walnut-kafeneio/prepare_textures.py` or `tools/kafeneio-night/prepare_textures.py` (Python, numpy, Pillow). The header says how.
 
 ### Sounds

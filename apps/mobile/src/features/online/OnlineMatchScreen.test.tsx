@@ -7,7 +7,7 @@ import {
   type Safety,
 } from '@tavli/contracts';
 import { applyMatchAction, createSeededRng, type MatchFlow } from '@tavli/engine';
-import { createMemoryGameServer, type MemoryGameServer } from '@tavli/online';
+import { advance, createMemoryGameServer, type MemoryGameServer } from '@tavli/online';
 import { closedOut, guestNumberOf, lastBearOff, markNamed } from '@tavli/online/testing';
 import { getLayout, getTheme } from '@tavli/themes';
 import { themes } from '@tavli/ui';
@@ -182,10 +182,11 @@ async function untilYourTurn(game: Game, { roll = true }: { roll?: boolean } = {
       const button = screen.queryByTestId('roll-button');
       if (button !== null) {
         if (!roll) return;
+        // Roll waits while the other player's moves still fly: the clock
+        // moves on after the press too.
         await act(async () => {
           fireEvent.press(button);
         });
-        continue;
       }
     }
     await act(async () => {
@@ -1380,5 +1381,102 @@ describe('<OnlineMatchScreen /> (#255)', () => {
       await user.press(screen.getByRole('button', { name: 'Game menu' }));
       expect(screen.queryByTestId('menu-opponent-card')).toBeNull();
     });
+  });
+});
+
+describe('a player who cannot move with any roll (#728)', () => {
+  // Long games on the board (the 3D board's throws take real time in Jest).
+  jest.setTimeout(120_000);
+  /** You (White) are on the bar against the bot's six doors, and the bot rolls next. */
+  const sixDoors = (server: MemoryGameServer, id: string) => {
+    const closed = closedOut(viewFlow(server.getGame(id)!), 'white');
+    server.setFlowForTest(id, {
+      ...closed,
+      game: {
+        ...closed.game,
+        opening: null,
+        starter: 'black',
+        state: { ...closed.game.state, toMove: 'black' },
+      },
+    });
+  };
+
+  it('keeps the screen up while the server skips you and the bot rolls again', async () => {
+    const game = await openGame('portes', 1, 5, BOT_THINK_MS, undefined, sixDoors);
+    let skips = 0;
+    let lastVersion = -1;
+    for (let i = 0; i < 200 && view(game).waitingFor !== 'white'; i++) {
+      await wait(500);
+      const now = view(game);
+      if (now.version !== lastVersion && now.game.skipped === 'white') skips += 1;
+      lastVersion = now.version;
+    }
+    expect(skips).toBeGreaterThan(0);
+    await untilYourTurn(game);
+    await playTurnByTaps(game);
+    await wait(BOT_THINK_MS * 3);
+    expect(screen.queryByText(/something went wrong/i)).toBeNull();
+    expect(screen.queryByTestId('game-board', { includeHiddenElements: true })).not.toBeNull();
+  });
+
+  it('opens a game where the server skipped you', async () => {
+    const errors = jest.spyOn(console, 'error');
+    const skipped = (server: MemoryGameServer, id: string) => {
+      const closed = closedOut(viewFlow(server.getGame(id)!), 'white');
+      const stepped = advance(
+        { ...closed, game: { ...closed.game, opening: null } },
+        createSeededRng(4),
+      );
+      server.setFlowForTest(id, { ...stepped, log: [] });
+    };
+    const game = await openGame('portes', 1, 5, BOT_THINK_MS, undefined, skipped, false);
+    expect(view(game).game.skipped).toBe('white');
+    for (let i = 0; i < 40; i++) await wait(500);
+    expect(errors.mock.calls.map((c) => String(c[0]))).toEqual([]);
+    expect(screen.queryByText(/something went wrong/i)).toBeNull();
+  });
+
+  it('lets you roll again after your turn skipped the other player', async () => {
+    const doors = (server: MemoryGameServer, id: string) => {
+      const closed = closedOut(viewFlow(server.getGame(id)!), 'black');
+      server.setFlowForTest(id, {
+        ...closed,
+        game: {
+          ...closed.game,
+          opening: null,
+          starter: 'white',
+          state: { ...closed.game.state, toMove: 'white' },
+        },
+      });
+    };
+    const game = await openGame('portes', 1, 5, BOT_THINK_MS, undefined, doors, false);
+    let skips = 0;
+    for (let turn = 0; turn < 6; turn++) {
+      await untilYourTurn(game);
+      expect(screen.queryByText(/did not reach the server/i)).toBeNull();
+      // Play from the back stack first, so the six doors stay closed.
+      let flow: MatchFlow = viewFlow(view(game));
+      while (flow.game.phase === 'moving') {
+        const now = turnView(flow);
+        const boardView = {
+          viewer: 'white' as const,
+          direction: now.game.state.rules.movement.direction,
+        };
+        const sources = buildSources(geo, now.board, boardView, 'white', now.legal);
+        const source =
+          sources.find((s) => s.targets.some((t) => t.move.from === 13)) ?? sources[0]!;
+        const target = source.targets[0]!;
+        await touch(PAN, [{ x: source.checker.x, y: source.checker.y }]);
+        await touch(PAN, [center(target.rect)]);
+        flow = applyMatchAction(flow, { type: 'move', player: 'white', move: target.move });
+      }
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('confirm-button'));
+      });
+      await wait(1000);
+      if (view(game).game.skipped === 'black') skips += 1;
+      expect(screen.queryByText(/did not reach the server|not accepted/i)).toBeNull();
+    }
+    expect(skips).toBeGreaterThan(0);
   });
 });
