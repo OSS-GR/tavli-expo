@@ -167,6 +167,20 @@ describe('<InteractiveBoard3D />', () => {
     expect(swipe.dy).toBeLessThan(0);
   });
 
+  it('throws a swipe at its fastest moment, not the speed as the finger lifts', async () => {
+    const onBoardSwipe = jest.fn();
+    await renderBoard(newGame(), { onBoardSwipe });
+    await act(async () => {
+      touch('board-pan', [
+        { x: 200, y: 500, velocityX: 0, velocityY: -400 },
+        { x: 200, y: 420, velocityX: 0, velocityY: -2400 },
+        { x: 200, y: 300, velocityX: 0, velocityY: -300 },
+      ]);
+    });
+    const swipe = onBoardSwipe.mock.calls[0][0] as { vy: number };
+    expect(swipe.vy).toBe(-2400);
+  });
+
   it('reports a tap on the board when no checker can move', async () => {
     const onBoardTap = jest.fn();
     await renderBoard(newGame(), { onBoardTap });

@@ -25,13 +25,13 @@ import {
   useSimultaneousGestures,
   useTapGesture,
 } from 'react-native-gesture-handler';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 
 import { layoutBoard, toneOf, type BoardView } from '@/features/board/boardModel';
 import type { BoardIntro } from '@/features/board/boardRenderer';
-import { BOARD_GESTURES, type SwipeEnd } from '@/features/board/interaction';
+import { BOARD_GESTURES, keepPeak, type SwipeEnd } from '@/features/board/interaction';
 import { swipeToThrow, tapThrow, type ThrowStart } from '@/features/dice-throw/throwPath';
 import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
 import type { DieView } from '@/features/game/gameStore';
@@ -642,6 +642,10 @@ export function Board3DView({
   });
   const twoFingers = useSimultaneousGestures(orbitPan, pinch);
 
+  // A swipe throws at its fastest moment, not the speed as the finger
+  // lifts: a flick often slows just before (#625, parity T6).
+  const peakVX = useSharedValue(0);
+  const peakVY = useSharedValue(0);
   // No spread in the config: the Worklets Babel plugin does not allow one (#174).
   const pan = usePanGesture({
     minDistance: BOARD_GESTURES.pan.minDistance,
@@ -650,17 +654,24 @@ export function Board3DView({
     onActivate: (e) => {
       'worklet';
       // A pan activates after the finger moved: pick up where the touch began.
+      peakVX.set(0);
+      peakVY.set(0);
+      keepPeak(peakVX, peakVY, e);
       scheduleOnRN(down, e.x - e.translationX, e.y - e.translationY);
       scheduleOnRN(move, e.x, e.y);
     },
     onUpdate: (e) => {
       'worklet';
+      keepPeak(peakVX, peakVY, e);
       scheduleOnRN(move, e.x, e.y);
     },
     onDeactivate: (e) => {
       'worklet';
       if (e.canceled) scheduleOnRN(cancel);
-      else scheduleOnRN(up, e.x, e.y, e.translationX, e.translationY, e.velocityX, e.velocityY);
+      else {
+        keepPeak(peakVX, peakVY, e);
+        scheduleOnRN(up, e.x, e.y, e.translationX, e.translationY, peakVX.get(), peakVY.get());
+      }
     },
   });
 
