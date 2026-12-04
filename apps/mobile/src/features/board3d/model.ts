@@ -5,8 +5,10 @@
  * table, z toward the player: z = layout y). The models per theme are in
  * `themes3d.ts`. Pure: no engine code here.
  */
+import type { LayoutId } from '@tavli/themes';
 
-export type PartKind = 'wood' | 'brass' | 'brassDark';
+/** `outside`: the box's bottom faces, which the top-down color map does not cover. */
+export type PartKind = 'wood' | 'brass' | 'brassDark' | 'outside';
 
 export interface ModelPart {
   readonly name: string;
@@ -25,6 +27,8 @@ export interface ModelPart {
 }
 
 export interface BoardModel {
+  /** The theme layout it is built on (`portrait-rotated` when missing). */
+  readonly layout?: LayoutId;
   /** The layout's reference size (pt): the board spans x 0..width, z 0..height. */
   readonly width: number;
   readonly height: number;
@@ -34,6 +38,16 @@ export interface BoardModel {
   readonly fieldDepth: number;
   readonly trayDepth: number;
   readonly colorSize: readonly number[];
+  /**
+   * The tall board: where the near tray strip is cut off (model z). Parts
+   * past it are the strip, which the intro slides in once the lid is open.
+   */
+  readonly trayCut?: number;
+  /**
+   * The box's plain outside (sRGB hex): its veneer's mean color, seen while
+   * the intro turns the box. Carved Walnut's walnut when missing.
+   */
+  readonly outside?: string;
   readonly parts: readonly ModelPart[];
 }
 

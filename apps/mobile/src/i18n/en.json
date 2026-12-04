@@ -589,6 +589,11 @@
       "fullView": "Full view",
       "exitFull": "Exit",
       "freeHint": "Two fingers: drag to turn and tilt, pinch to zoom.",
+      "renderer": "Board in games",
+      "renderers": {
+        "skia": "2D (Skia)",
+        "3d": "3D"
+      },
       "mode": "Mode",
       "modes": {
         "play": "Play",
@@ -643,7 +648,8 @@
       "title": "Race (dev)",
       "busy": "Setting up a race…",
       "failed": "No race this time. Open this page again."
-    }
+    },
+    "replayIntro": "Replay the intro (dev)"
   },
   "online": {
     "opponent": "Opponent",
@@ -1393,6 +1399,11 @@
         "title": "Pick a friend, then send",
         "body": "On Play a friend, a tap on a name only picks who gets the invite. Nothing goes out until you press the button. You can cancel an invite you sent.",
         "where": "Home › Play a friend"
+      },
+      "boards3d": {
+        "title": "Boards in 3D",
+        "body": "Every board is now a real wooden box in 3D, with depth and shadows. Carved Walnut takes the place of Walnut Kafeneio, and the big picture on top shows your board in 3D.",
+        "where": "Settings › Board & look"
       }
     }
   },

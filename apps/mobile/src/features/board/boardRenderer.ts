@@ -3,7 +3,7 @@
  * point 8, ADR-0012 point 2). Both renderers take the same props, so a screen
  * does not change when the renderer does:
  * - `skia`: `InteractiveBoard`, with the dice in `DiceRow` and `BoardThrow`
- *   that the screen mounts itself today;
+ *   that the screen mounts itself (the web build, and a failed 3D board);
  * - `3d`: the three.js board (`features/board3d`), with the dice in its scene.
  *
  * The dice props are part of the boundary (`BoardDiceProps`), so the game
@@ -20,6 +20,9 @@ import type { InteractiveBoardProps } from './InteractiveBoard';
 export type BoardRendererId = 'skia' | '3d';
 
 export const BOARD_RENDERERS: readonly BoardRendererId[] = ['skia', '3d'];
+
+/** The board a new install draws (ADR-0012, phase 8). */
+export const DEFAULT_BOARD_RENDERER: BoardRendererId = '3d';
 
 /** A throw in flight: what `BoardThrow` takes from the screen today. */
 export interface BoardThrowRequest {
@@ -48,6 +51,12 @@ export interface BoardDiceProps {
   readonly lostReason?: string;
   /** The throw in flight, or `null`. */
   readonly throwing: BoardThrowRequest | null;
+  /**
+   * Names what the dice do now (a roll, a double's split). The 3D board calls
+   * `onStill` with it once its dice stop moving; the Skia board never does.
+   */
+  readonly motion?: string;
+  readonly onStill?: (motion: string | undefined) => void;
 }
 
 /** The props every renderer takes. */
@@ -65,12 +74,43 @@ export interface BoardRendererProps extends InteractiveBoardProps {
    * screen shows the Skia dice too. The Skia board never calls it.
    */
   onRendererFailed?: () => void;
+  /**
+   * The game-start intro, while set (`board3d/intro3d.ts`): the box drops on
+   * the kafeneio table, opens, and the view rises to the board. `onDone(true)`
+   * when it ends; `onDone(false)` at once when this board cannot play it (the
+   * Skia board, or a 3D board turned for the classic layout).
+   */
+  intro?: BoardIntro | null;
+  /**
+   * How far the 3D board's GL view reaches past its space on each side (pt):
+   * the game screen passes the distance to the window's edges, so the table
+   * and the intro fill the screen under its rows and buttons. The board
+   * itself stays on the space. The Skia board ignores it.
+   */
+  bleed?: BoardBleed | null;
+}
+
+export interface BoardBleed {
+  readonly top: number;
+  readonly left: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+export interface BoardIntro {
+  /** The board starts playing it: its pictures are in and the first frame comes. */
+  readonly onStart?: () => void;
+  readonly onDone: (played: boolean) => void;
+  /** Hold it on its frame (the game menu is open); it goes on when this turns off. */
+  readonly held?: boolean;
 }
 
 /**
- * The renderer that draws: the setting in a dev build, Skia everywhere else
- * until the switch (owner, 2026-12-02: no hidden setting in store builds).
+ * The renderer that draws (ADR-0012, phase 8): the 3D board. A dev build
+ * may pick Skia (`/dev/board3d` → Board in games) to compare; a store build
+ * has no switch (owner, 2026-12-02), and a 3D board that fails still draws
+ * as Skia (parity R4).
  */
 export function boardRendererInUse(choice: BoardRendererId, devBuild: boolean): BoardRendererId {
-  return devBuild ? choice : 'skia';
+  return devBuild ? choice : '3d';
 }

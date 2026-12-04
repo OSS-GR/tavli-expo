@@ -28,6 +28,7 @@ import type { ThemeManifest } from '@tavli/themes';
 import type { ReactNode } from 'react';
 
 import { toneOf, type BoardPicture } from '../boardModel';
+import { badgeText } from './badgeText';
 import { checkerRadius, pointPath, type BoardGeometry } from '../geometry';
 import { COMBINED_MARK, FROZEN_MARK, PIN_RING_WIDTH, type BoardHighlights } from '../marks';
 import { linearProps, radialProps, rgba } from '../paint';
@@ -42,7 +43,10 @@ export interface BoardSceneProps {
   geo: BoardGeometry;
   images: BoardImages;
   picture: BoardPicture;
-  /** Font for the count badges. `null` draws the badge without the number. */
+  /**
+   * Font for the count badges, at any size: the number is scaled to the
+   * badge (`badgeText`). `null` draws the badge without the number.
+   */
   font: SkFont | null;
   /** Checkers not to draw (keys from `layoutBoard`), e.g. one that is in the air. */
   hidden?: ReadonlySet<string>;
@@ -231,7 +235,9 @@ export function BoardScene({
       {picture.badges.map((b) => {
         const br = badge.radius * b.r;
         const text = String(b.count);
-        const width = font ? font.measureText(text).width : 0;
+        const place = font
+          ? badgeText(font.measureText(text), font.getSize(), badge.fontSize * b.r, b.x, b.y)
+          : null;
         return (
           <Group key={`badge:${b.key}`}>
             <Circle cx={b.x} cy={b.y} r={br} color={badge.fill} />
@@ -243,14 +249,10 @@ export function BoardScene({
               strokeWidth={badge.borderWidth * b.r}
               color={badge.border}
             />
-            {font ? (
-              <Text
-                x={b.x - width / 2}
-                y={b.y + font.getSize() * 0.36}
-                text={text}
-                font={font}
-                color={badge.text}
-              />
+            {font && place ? (
+              <Group transform={[{ scale: place.scale }]}>
+                <Text x={place.x} y={place.y} text={text} font={font} color={badge.text} />
+              </Group>
             ) : null}
           </Group>
         );

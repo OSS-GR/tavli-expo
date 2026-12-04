@@ -14,6 +14,9 @@ Open it in a development build: `tavlaki://dev/board3d`.
   126 KB of base64 arrays in `packages/themes/carved-walnut/3d/portrait.json`. Its color comes from one top-down map with no
   light in it (`packages/themes/carved-walnut/3d/color-portrait.jpg`, 311 KB): bake_maps.py's albedo with the
   game's points and the field wear laid in. The engine lights it; the frame shades the fields live.
+  The wide and deep boards have their own models and maps (`landscape-wide.json`,
+  `landscape-deep.json`, `export_3d.py -- --only <layout id>`); the classic board is the tall
+  model turned a quarter under the top camera, and the home on the left flips the GL view.
 - **Checkers:** turned in the engine from the same profile as the Blender checkers
   (`checkerProfile.ts`), bone and ebony. Borne-off checkers stand on their edge in the trays.
 - **Play** (the default mode): a real Portes game, both sides on one phone (`useGame3D.ts`). The

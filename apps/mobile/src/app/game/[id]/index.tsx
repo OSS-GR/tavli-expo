@@ -16,11 +16,12 @@
  * When the match is over, the match-end screen replaces this one
  * (`router.replace`), so "back" does not return to a finished board.
  */
-import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 
+import { useIntroOrientationLock, type OrientationOptions } from '@/features/game/introLock';
 import { matchSessions } from '@/features/match/appSessions';
 import { MatchScreen } from '@/features/match/MatchScreen';
 import { MissingGame } from '@/features/match/MissingGame';
@@ -49,6 +50,8 @@ export default function GameRoute() {
   const params = useLocalSearchParams<{ id?: string }>();
   const id = parseIdParam(params.id);
   const focused = useIsFocused();
+  // The game-start intro holds the screen's orientation while it plays.
+  useIntroOrientationLock(useNavigation() as unknown as OrientationOptions);
   // The turn notifications offer (#285) may show over an online game.
   const offering = useTurnPushOffering();
   const online = id !== null && !isLocalGameId(id);

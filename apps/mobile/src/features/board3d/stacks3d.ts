@@ -2,8 +2,10 @@
  * Stacks and flights of the 3D board try-out, as pure helpers.
  *
  * - Towers: the flat board shows at most 5 checkers on a point and a count
- *   badge (`layoutBoard`). The 3D board has no badge: the checkers past the
- *   fifth stand on the fifth, one layer each, so every checker shows.
+ *   badge (`layoutBoard`). On the 3D board the checkers past the fifth stand
+ *   on the fifth, one layer each, and the game board shows the same badge
+ *   over the top one (`BoardMarks3D`): seen from above, a tower's height
+ *   does not show.
  * - Arcs: a checker that travels flies in an arc high enough to clear the
  *   stacks on its way, and the frame and hinges when it changes halves.
  */

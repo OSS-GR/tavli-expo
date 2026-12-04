@@ -1,6 +1,6 @@
 /**
  * The renderer the game board uses now (ADR-0012): the `boardRenderer`
- * setting in a dev build, Skia in a store build.
+ * setting in a dev build, the 3D board in a store build.
  */
 import { useSettings } from '@/features/settings/store';
 

@@ -178,7 +178,8 @@ describe('first launch', () => {
     expect(screen).toHavePathname('/welcome/board');
     expect(screen.getByLabelText('Step 3 of 3')).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Set up your board' })).toBeOnTheScreen();
-    expect(screen.getByRole('radio', { name: 'Walnut Kafeneio' })).toBeChecked();
+    // Jest's default board is Walnut Kafeneio (jest.setup.ts), no choice any more.
+    expect(screen.queryByRole('radio', { name: 'Walnut Kafeneio' })).toBeNull();
     expect(screen.getByRole('radio', { name: 'Bottom right' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Portrait' })).toBeChecked();
     await user.press(screen.getByRole('button', { name: 'Continue' }));

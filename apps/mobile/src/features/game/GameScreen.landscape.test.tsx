@@ -20,12 +20,7 @@ import { StyleSheet } from 'react-native';
 
 import { boardLayout } from '@/features/board/boardTheme';
 import { boardDiceBox, type BoardDiceBox } from '@/features/board/boardDice';
-import {
-  fitBoardWithShadow,
-  slotRect,
-  stackPosition,
-  type BoardGeometry,
-} from '@/features/board/geometry';
+import { slotRect, stackPosition, type BoardGeometry } from '@/features/board/geometry';
 import { EN_LEFT_RAIL, EN_RIGHT_RAIL, railWidths } from '@/features/board/screenLayout';
 import { DEFAULT_SETTINGS, type HomeBoardSide } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
@@ -39,7 +34,10 @@ import { touch } from '../../../test/gestureHandlerMock';
 import { nativePath } from '../../../test/nativeParent';
 import { renderWithRoot } from '../../../test/render';
 import { DUO_OPEN, LANDSCAPE_SE, PORTRAIT_SE, resetWindow, setWindow } from '../../../test/window';
-import { skiaOnly } from '../../../test/boardRenderer';
+import { fitScreenBoard, ON_3D_BOARD, skiaOnly } from '../../../test/boardRenderer';
+
+/** The view over the dice area: the Skia dice row's box, or the 3D board's label box. */
+const DICE_BOX = ON_3D_BOARD ? 'game-board-dice' : 'board-dice';
 
 const theme = getTheme('walnut-kafeneio');
 /** The board's space in landscape on an iPhone SE: between the two rails (and their 2 pt gaps). */
@@ -50,8 +48,8 @@ const PAN = 'game-board-pan';
 const hidden = { includeHiddenElements: true };
 
 const landscapeGeo = (side: HomeBoardSide = 'right') =>
-  fitBoardWithShadow(boardLayout(theme, 'wide', side), LANDSCAPE_SPACE);
-const tallGeo = () => fitBoardWithShadow(boardLayout(theme, 'tall'), TALL_SPACE);
+  fitScreenBoard(boardLayout(theme, 'wide', side), LANDSCAPE_SPACE);
+const tallGeo = () => fitScreenBoard(boardLayout(theme, 'tall'), TALL_SPACE);
 
 async function setSettings(settings: Partial<typeof DEFAULT_SETTINGS>) {
   await act(async () => {
@@ -126,7 +124,7 @@ afterEach(async () => {
 describe('<GameScreen /> in an almost square window (#649, #659)', () => {
   /** The board's space on the open iPhone Duo, under the seats, left of the rail. */
   const ROWS_SPACE = { width: 857, height: 570 };
-  const rowsGeo = () => fitBoardWithShadow(boardLayout(theme, 'deep', 'right'), ROWS_SPACE);
+  const rowsGeo = () => fitScreenBoard(boardLayout(theme, 'deep', 'right'), ROWS_SPACE);
 
   it.each(['tall', 'classic'] as const)(
     'keeps the seats on top and the buttons on a rail beside the deep board (setting %s)',
@@ -180,24 +178,21 @@ describe('<GameScreen /> in landscape (#185)', () => {
     },
   );
 
-  skiaOnly('P2')(
-    'shows Roll in the right column, and the bottom player strip with the turn',
-    async () => {
-      const store = await whiteToMove61();
-      await tapMove(landscapeGeo(), 8, 3, 7);
-      await tapMove(landscapeGeo(), 13, 5, 7);
-      await press('confirm-button');
-      expect(store.getState().flow.game.phase).toBe('awaiting-roll');
-      expect(within(screen.getByTestId('game-right')).getByTestId('roll-button')).toBeOnTheScreen();
-      expect(screen.queryByTestId('undo-button')).toBeNull();
-      // Each strip keeps all its parts, one per line. The board flipped: Bob's turn, at the bottom.
-      expect(screen.getByTestId('strip-bottom')).toBeSelected();
-      expect(screen.getByTestId('strip-bottom').props.accessibilityLabel).toMatch(
-        /^Bob, .*Your turn$/,
-      );
-      expect(screen.getByTestId('strip-top')).not.toBeSelected();
-    },
-  );
+  it('shows Roll in the right column, and the bottom player strip with the turn', async () => {
+    const store = await whiteToMove61();
+    await tapMove(landscapeGeo(), 8, 3, 7);
+    await tapMove(landscapeGeo(), 13, 5, 7);
+    await press('confirm-button');
+    expect(store.getState().flow.game.phase).toBe('awaiting-roll');
+    expect(within(screen.getByTestId('game-right')).getByTestId('roll-button')).toBeOnTheScreen();
+    expect(screen.queryByTestId('undo-button')).toBeNull();
+    // Each strip keeps all its parts, one per line. The board flipped: Bob's turn, at the bottom.
+    expect(screen.getByTestId('strip-bottom')).toBeSelected();
+    expect(screen.getByTestId('strip-bottom').props.accessibilityLabel).toMatch(
+      /^Bob, .*Your turn$/,
+    );
+    expect(screen.getByTestId('strip-top')).not.toBeSelected();
+  });
 
   it.each([
     ['portes', 'flip', 'right', 3],
@@ -217,7 +212,7 @@ describe('<GameScreen /> in landscape (#185)', () => {
     120_000,
   );
 
-  skiaOnly('P2').each([1, 2])(
+  it.each([1, 2])(
     'lays out the rails: seats and score left, Undo and Confirm right (font scale %s)',
     async (fontScale) => {
       await setWindow({ ...LANDSCAPE_SE, fontScale });
@@ -232,18 +227,21 @@ describe('<GameScreen /> in landscape (#185)', () => {
       await renderWithRoot(<GameScreen store={store} onOpenMenu={() => {}} />);
       await layoutBoard(space);
       await press('opening-overlay');
-      const geo = fitBoardWithShadow(boardLayout(theme, 'wide'), space);
+      const geo = fitScreenBoard(boardLayout(theme, 'wide'), space);
       const flat = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
 
       // The rails are as wide as the font asks; both scroll with a large font.
       expect(flat('game-left')).toMatchObject({ width: rails.left });
-      expect(flat('game-right')).toMatchObject({ width: rails.right });
+      // The right rail scrolls inside the view that fades in after the intro.
+      expect(
+        StyleSheet.flatten(screen.getByTestId('game-right').parent?.props.style),
+      ).toMatchObject({ width: rails.right });
       expect(screen.getByTestId('game-left').type).toBe('RCTScrollView');
       expect(screen.getByTestId('game-right').type).toBe('RCTScrollView');
       // The dice lie on the board, inside it.
       const box = boardDiceBox(geo, 2);
       expect(box.left + box.width).toBeLessThanOrEqual(space.width);
-      expect(flat('board-dice')).toMatchObject({ left: box.left, top: box.top });
+      expect(flat(DICE_BOX)).toMatchObject({ left: box.left, top: box.top });
       expect(flat('game-board-layer').paddingRight).toBeUndefined();
 
       // Top to bottom on the left: the menu, then the other seat, the score
@@ -255,12 +253,11 @@ describe('<GameScreen /> in landscape (#185)', () => {
           typeof c === 'string' ? c : (c.props.testID as unknown),
         );
       const leftContent = screen.getByTestId('game-left').children[0] as Node;
-      expect(ids(leftContent)).toEqual(['menu-button', undefined]);
-      expect(ids(leftContent.children[1] as Node)).toEqual([
-        'strip-top',
-        'game-score',
-        'strip-bottom',
-      ]);
+      // The seats and the score fade in after the intro, under the menu.
+      expect(ids(leftContent)).toEqual(['menu-button', 'game-intro-fade-lead']);
+      const fade = leftContent.children[1] as Node;
+      expect(ids(fade)).toEqual([undefined]);
+      expect(ids(fade.children[0] as Node)).toEqual(['strip-top', 'game-score', 'strip-bottom']);
       expect(ids(right.children[0] as Node)).toEqual(['undo-button', 'rail-main', undefined]);
       expect(within(screen.getByTestId('rail-main')).getByTestId('confirm-button')).toBeTruthy();
       // Roll takes Confirm's place after the turn; Undo is gone before the roll.
@@ -280,24 +277,25 @@ describe('<GameScreen /> in landscape (#185)', () => {
     },
   );
 
-  skiaOnly('P2')('puts the dice on the board, in its dice area, as in portrait', async () => {
+  it('puts the dice on the board, in its dice area, as in portrait', async () => {
     const store = await whiteToMove61();
-    const box = screen.getByTestId('board-dice');
+    const box = screen.getByTestId(DICE_BOX);
     const want = boardDiceBox(landscapeGeo(), 2);
-    expect(box.props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ left: want.left, top: want.top })]),
-    );
+    expect(StyleSheet.flatten(box.props.style)).toMatchObject({ left: want.left, top: want.top });
     expect(want.left + want.width).toBeLessThanOrEqual(LANDSCAPE_SPACE.width);
     expect(box.props.pointerEvents).toBe('none');
     const layer = screen.getByTestId('game-board-layer');
     expect(within(layer).getByLabelText('Dice 6-1, 2 left to play')).toBeOnTheScreen();
-    // A move fades a die; the canvas stays in its native views.
-    const dice = screen.getByTestId('dice-row');
-    const path = nativePath(dice);
+    // A move fades a die; the Skia dice canvas stays in its native views (#173).
+    const dice = ON_3D_BOARD ? null : screen.getByTestId('dice-row');
+    const path = dice && nativePath(dice);
     await tapMove(landscapeGeo(), 8, 3, 7);
     expect(played(store)).toEqual(['8/7']);
-    expect(screen.getByTestId('dice-row') === dice).toBe(true);
-    expect(nativePath(screen.getByTestId('dice-row'))).toBe(path);
+    expect(screen.getByLabelText('Dice 6-1, 1 left to play')).toBeOnTheScreen();
+    if (dice) {
+      expect(screen.getByTestId('dice-row') === dice).toBe(true);
+      expect(nativePath(screen.getByTestId('dice-row'))).toBe(path);
+    }
   });
 });
 
@@ -306,15 +304,16 @@ describe('<GameScreen /> turning the phone mid-turn (#185)', () => {
     await setWindow(PORTRAIT_SE);
   });
 
-  skiaOnly('P2')('keeps the game, the picked-up checker and the dice', async () => {
+  it('keeps the game, the picked-up checker and the dice', async () => {
     const store = await whiteToMove61(TALL_SPACE);
     expect(screen.queryByTestId('game-left')).toBeNull();
     // 13/7 is played, and the checker on 8 is picked up (tap), in portrait.
     await tapMove(tallGeo(), 13, 5, 7);
     await touch(PAN, [stackPosition(tallGeo(), { kind: 'point', index: 8 }, 2, 3)]);
     const board = screen.getByTestId('game-board', hidden);
-    const dice = screen.getByTestId('dice-row');
-    const dicePath = nativePath(dice);
+    // The Skia dice row is a view of its own; the 3D dice are in the board's scene.
+    const dice = ON_3D_BOARD ? null : screen.getByTestId('dice-row');
+    const dicePath = dice && nativePath(dice);
     const boardPath = nativePath(screen.getByTestId('game-board-canvas', hidden));
 
     // The phone turns: the landscape layout, the same board and dice views.
@@ -322,8 +321,10 @@ describe('<GameScreen /> turning the phone mid-turn (#185)', () => {
     expect(screen.getByTestId('game-left')).toBeOnTheScreen();
     await layoutBoard(LANDSCAPE_SPACE);
     expect(screen.getByTestId('game-board', hidden)).toBe(board);
-    expect(screen.getByTestId('dice-row')).toBe(dice);
-    expect(nativePath(screen.getByTestId('dice-row'))).toBe(dicePath);
+    if (dice) {
+      expect(screen.getByTestId('dice-row')).toBe(dice);
+      expect(nativePath(screen.getByTestId('dice-row'))).toBe(dicePath);
+    }
     expect(nativePath(screen.getByTestId('game-board-canvas', hidden))).toBe(boardPath);
     expect(screen.getByLabelText('Dice 6-1, 1 left to play')).toBeOnTheScreen();
     expect(played(store)).toEqual(['13/7']);
@@ -337,12 +338,13 @@ describe('<GameScreen /> turning the phone mid-turn (#185)', () => {
     await setWindow(PORTRAIT_SE);
     await layoutBoard(TALL_SPACE);
     expect(screen.queryByTestId('game-left')).toBeNull();
-    expect(screen.getByTestId('dice-row')).toBe(dice);
+    if (dice) expect(screen.getByTestId('dice-row')).toBe(dice);
     await press('undo-button');
     expect(played(store)).toEqual(['13/7']);
   });
 
-  skiaOnly('P2')(
+  // The Skia dice row's own box; the 3D dice wait inside the engine (parity L7).
+  skiaOnly('Q5')(
     'hides the dice until the board has its new place, then puts them there (#185)',
     async () => {
       await whiteToMove61(TALL_SPACE);
@@ -367,7 +369,7 @@ describe('<GameScreen /> turning the phone mid-turn (#185)', () => {
       await setWindow({ width: LANDSCAPE_SE.width - 40, height: LANDSCAPE_SE.height - 20 });
       expect(styleOf().opacity).toBe(0);
       await layoutBoard(narrow);
-      const geo = fitBoardWithShadow(boardLayout(theme, 'wide'), narrow);
+      const geo = fitScreenBoard(boardLayout(theme, 'wide'), narrow);
       expect(styleOf()).toMatchObject(boardDiceBoxAt(geo));
       expect(styleOf().opacity).toBeUndefined();
 

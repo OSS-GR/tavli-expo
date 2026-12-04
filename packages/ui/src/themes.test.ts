@@ -21,6 +21,8 @@ describe('themes', () => {
   it('has the default theme', () => {
     expect(THEME_IDS).toContain(DEFAULT_THEME_ID);
     expect(isThemeId(DEFAULT_THEME_ID)).toBe(true);
+    // The app colors of the default board (ADR-0012, phase 8).
+    expect(DEFAULT_THEME_ID).toBe('carved-walnut');
     expect(isThemeId('toString')).toBe(false);
     expect(isThemeId(42)).toBe(false);
   });
@@ -155,8 +157,9 @@ describe('themes', () => {
 });
 
 describe('app colors choice (#528)', () => {
-  it('lists Match the board first, then every theme', () => {
-    expect(THEME_CHOICES).toEqual([MATCH_BOARD, ...THEME_IDS]);
+  it('lists Match the board first, then every theme but the retired Walnut Kafeneio', () => {
+    expect(THEME_CHOICES).toEqual([MATCH_BOARD, 'carved-walnut', 'olive-inlay', 'kafeneio-night']);
+    expect([...THEME_CHOICES.slice(1), 'walnut-kafeneio'].sort()).toEqual([...THEME_IDS].sort());
     expect(isThemeChoice(MATCH_BOARD)).toBe(true);
     expect(isThemeChoice('olive-inlay')).toBe(true);
     expect(isThemeChoice('neon')).toBe(false);
