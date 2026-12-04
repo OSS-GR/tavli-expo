@@ -214,6 +214,26 @@ describe('remoteTurn after a skipped turn (#728)', () => {
     expect(rolled.game.lastTurn?.moves).toEqual(skipped.game.lastTurn?.moves);
     expect(remoteTurn(skipped, rolled, 'white')).toBeNull();
     expect(remoteSteps(skipped, rolled, 'white')).toBeNull();
+    // While you wait, you still see each of their new moves live (#374),
+    // and the end of their turn flies what the draft did not show.
+    const rolledView = server.getGame(gameId)!;
+    const next = pickTurn(rolledView.game, createSeededRng(3));
+    expect(next.length).toBeGreaterThan(1);
+    await bot.setDraft({ gameId, expectedVersion: rolledView.version, moves: next.slice(0, 1) });
+    const drafted = draftFlow(server.getGame(gameId)!, 'white');
+    expect(remoteSteps(rolled, drafted, 'white')).toMatchObject({
+      player: 'black',
+      moves: next.slice(0, 1),
+      undo: false,
+    });
+    await bot.sendTurn({ gameId, expectedVersion: rolledView.version, moves: next });
+    const ended = viewFlow(server.getGame(gameId)!);
+    expect(ended.game.state.turnNumber).toBeGreaterThan(rolled.game.state.turnNumber);
+    expect(remoteSteps(drafted, ended, 'white')).toMatchObject({
+      player: 'black',
+      moves: next.slice(1),
+      undo: false,
+    });
   });
 
   it('gives null, never an engine error, for moves that do not fit the board', async () => {
