@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 
-import { portraitLayout, useBoardTheme, useHomeBoardSide } from '@/features/board/BoardCanvas';
+import { portraitLayout, useBoardTheme, useHomeBoardSide } from '@/features/board/boardTheme';
 import { StaticBoard } from '@/features/board/StaticBoard';
 
 import { rulesDirection, startBoard, type RulesGame } from './content';

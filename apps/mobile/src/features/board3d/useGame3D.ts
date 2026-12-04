@@ -35,7 +35,7 @@ import {
   type PlayerId,
   type Rng,
 } from '@tavli/engine';
-import { getTheme } from '@tavli/themes';
+import { getTheme, type ThemeManifest } from '@tavli/themes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { BoardView } from '@/features/board/boardModel';
@@ -125,8 +125,9 @@ const touchable = (flow: GameFlow) => flow.phase === 'moving' || flow.phase === 
 const landingOf = (move: Move): Landing =>
   move.capture === 'hit' ? 'hit' : move.to === 'off' ? 'off' : 'place';
 
-export function useGame3D(rng: Rng): Game3D {
-  const feedback = useMemo(() => createGameFeedback({ theme: getTheme('carved-walnut') }), []);
+/** `theme`: the board theme, for its sounds and haptics. */
+export function useGame3D(rng: Rng, theme: ThemeManifest = getTheme('carved-walnut')): Game3D {
+  const feedback = useMemo(() => createGameFeedback({ theme }), [theme]);
   const [flow, setFlow] = useState<GameFlow>(newGame);
   const [groups, setGroups] = useState<readonly MoveGroup[]>([]);
   /** The selected checker's source (its slot key), by tap or by drag. */

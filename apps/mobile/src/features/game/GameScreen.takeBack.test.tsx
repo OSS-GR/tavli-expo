@@ -1,3 +1,4 @@
+import { fitScreenBoard } from '../../../test/boardRenderer';
 /**
  * #626: take a move back on the board. The checker moved last goes back
  * where it came from, by drag or by tap-tap: the same as Undo. Only the
@@ -19,8 +20,8 @@ import {
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
-import { portraitLayout } from '@/features/board/BoardCanvas';
-import { fitBoardWithShadow, slotRect, stackPosition } from '@/features/board/geometry';
+import { portraitLayout } from '@/features/board/boardTheme';
+import { slotRect, stackPosition } from '@/features/board/geometry';
 import { DEFAULT_SETTINGS, type Settings } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
 
@@ -34,7 +35,7 @@ import { renderWithRoot } from '../../../test/render';
 const theme = getTheme('walnut-kafeneio');
 const SIZE = { width: 375, height: 500 };
 const PAN = 'game-board-pan';
-const geo = fitBoardWithShadow(portraitLayout(theme, 'right'), SIZE);
+const geo = fitScreenBoard(portraitLayout(theme, 'right'), SIZE);
 
 const point = (index: number) => {
   const r = slotRect(geo, { kind: 'point', index });

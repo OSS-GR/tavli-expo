@@ -1,3 +1,4 @@
+import { diceShown } from '../../../test/boardRenderer';
 /**
  * The "choose a double" card (#205). In the Acey-Deucey presets of Asodio a
  * played 1-2 lets the player choose a double (`chooseDouble`). A person
@@ -164,7 +165,7 @@ describe('<GameScreen /> the "choose a double" card (#205)', () => {
     for (const source of view.legal) {
       for (const move of source.moves) expect(move.die).toBe(value);
     }
-    expect(screen.getByTestId('dice-row', hidden)).toBeTruthy();
+    expect(diceShown(screen)).toBeGreaterThan(0);
   });
 
   it('screen readers: the card hides the board, takes focus and reads itself', async () => {

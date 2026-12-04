@@ -11,11 +11,20 @@
  *    and add a step in `migrateSettings`.
  */
 import type { Storage } from '@tavli/contracts';
-import { DEFAULT_THEME_ID as DEFAULT_BOARD_THEME_ID, hasTheme } from '@tavli/themes';
+import {
+  DEFAULT_THEME_ID as DEFAULT_BOARD_THEME_ID,
+  hasTheme,
+  RETIRED_THEMES,
+} from '@tavli/themes';
 import { isThemeChoice, MATCH_BOARD, type ThemeChoice } from '@tavli/ui';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { createStore } from 'zustand/vanilla';
 
+import {
+  BOARD_RENDERERS,
+  DEFAULT_BOARD_RENDERER,
+  type BoardRendererId,
+} from '@/features/board/boardRenderer';
 import { BOT_SPEEDS, type BotSpeed } from '@/features/bot/botSpeed';
 import { LANGUAGE_PREFERENCES, type LanguagePreference } from '@/i18n/languages';
 
@@ -90,6 +99,12 @@ export interface Settings {
   theme: ThemeChoice;
   /** The board theme (`@tavli/themes`): the game, the tutorial and the rules pictures use it. */
   boardTheme: string;
+  /**
+   * Which renderer draws the game board (ADR-0012): the `3d` board (the
+   * default) or `skia`. Only dev builds read it (`boardRendererInUse`); the
+   * dev 3D board screen switches it.
+   */
+  boardRenderer: BoardRendererId;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -106,10 +121,11 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   botSpeed: 'normal',
   theme: MATCH_BOARD,
   boardTheme: DEFAULT_BOARD_THEME_ID,
+  boardRenderer: DEFAULT_BOARD_RENDERER,
 };
 
 /** Raise this when the saved shape changes, and add a step to `migrateSettings`. */
-export const SETTINGS_VERSION = 2;
+export const SETTINGS_VERSION = 3;
 
 /** Storage key. The saved value is `{ state, version }` JSON (Zustand persist). */
 export const SETTINGS_STORAGE_KEY = 'settings';
@@ -163,6 +179,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       typeof input['boardTheme'] === 'string' && hasTheme(input['boardTheme'])
         ? input['boardTheme']
         : d.boardTheme,
+    boardRenderer: oneOf(BOARD_RENDERERS, input['boardRenderer'], d.boardRenderer),
   };
 }
 
@@ -182,6 +199,13 @@ export function migrateSettings(persisted: unknown, version: number): Settings {
     // Version 2 (#528): Walnut was the only app theme, so nobody picked it.
     // It now reads as Match the board; a Walnut board looks the same.
     state = { ...state, theme: MATCH_BOARD };
+  }
+  if (version < 3 && isRecord(state)) {
+    // Version 3: Carved Walnut replaced Walnut Kafeneio (owner, 2026-12-04),
+    // as the board and as app colors.
+    const next = (id: unknown) =>
+      typeof id === 'string' && id in RETIRED_THEMES ? RETIRED_THEMES[id] : id;
+    state = { ...state, boardTheme: next(state['boardTheme']), theme: next(state['theme']) };
   }
   return sanitizeSettings(state);
 }
@@ -209,6 +233,7 @@ function pickSettings(state: SettingsState): Settings {
     botSpeed: state.botSpeed,
     theme: state.theme,
     boardTheme: state.boardTheme,
+    boardRenderer: state.boardRenderer,
   };
 }
 

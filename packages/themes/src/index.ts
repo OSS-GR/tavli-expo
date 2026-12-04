@@ -24,7 +24,15 @@ export {
   trayRects,
   type StackPlacement,
 } from './geometry';
-export { DEFAULT_THEME_ID, getLayout, getTheme, hasTheme, listThemeIds } from './registry';
+export {
+  BOARD_CHOICES,
+  DEFAULT_THEME_ID,
+  getLayout,
+  getTheme,
+  hasTheme,
+  listThemeIds,
+  RETIRED_THEMES,
+} from './registry';
 export {
   assertTheme,
   FEEDBACK_EVENTS,

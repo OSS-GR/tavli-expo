@@ -1,9 +1,11 @@
-/* global document, Image, Buffer */
+/* global document, Image, Buffer, process */
 // Headless Chromium helpers (Playwright). Chromium draws the SVG art and
 // encodes WebP, so the tools need no native image library.
 //
 // Playwright with Chromium must be installed on the machine (it is not a
-// dependency of this package): `require('playwright')` must work.
+// dependency of this package): `require('playwright')` must work (the app's
+// copy works with NODE_PATH=apps/mobile/node_modules). CHROMIUM_PATH names
+// a Chromium of another Playwright version already on the machine.
 
 import { createRequire } from 'node:module';
 
@@ -18,7 +20,8 @@ export async function launch() {
       'Playwright is not installed. Install it with Chromium (npx playwright install chromium) and try again.',
     );
   }
-  return playwright.chromium.launch();
+  const executablePath = process.env.CHROMIUM_PATH || undefined;
+  return playwright.chromium.launch({ executablePath });
 }
 
 /**

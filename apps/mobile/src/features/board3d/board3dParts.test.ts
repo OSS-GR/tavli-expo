@@ -11,7 +11,8 @@ import { buttonThrow, planThrow } from '@/features/dice-throw/throwPath';
 
 import { CHECKER_THICKNESS, checkerProfile } from './checkerProfile';
 import { flightHeight, glideTurn, lowestReach, planVector, sceneTurn } from './diceMath';
-import { CARVED_WALNUT_MODEL, decodePart, restHeight } from './model';
+import { decodePart, restHeight } from './model';
+import { theme3D } from './themes3d';
 import {
   dragOrbit,
   MAX_DISTANCE,
@@ -30,7 +31,7 @@ const point = (absolute: number) =>
   ({ kind: 'point', index: layoutIndexOf(absolute, view) }) as const;
 
 describe('the 3D board model', () => {
-  const model = CARVED_WALNUT_MODEL;
+  const model = theme3D('carved-walnut').model;
 
   it('decodes every part into whole triangles inside the board', () => {
     expect(model.parts.length).toBeGreaterThan(10);
@@ -58,7 +59,52 @@ describe('the 3D board model', () => {
     expect(restHeight(model, 'bar')).toBe(36);
     expect(restHeight(model, 'tray')).toBe(15);
     const kinds = new Set(model.parts.map((p) => p.kind));
-    expect(kinds).toEqual(new Set(['wood', 'brass', 'brassDark']));
+    expect(kinds).toEqual(new Set(['wood', 'brass', 'brassDark', 'outside']));
+  });
+
+  it("has the box's bottoms facing down, and the tall board's tray strip cut off", () => {
+    for (const part of model.parts.filter((p) => p.kind === 'outside')) {
+      const { normals } = decodePart(part);
+      for (let i = 1; i < normals.length; i += 3) expect(normals[i]).toBeCloseTo(-1);
+    }
+    expect(model.trayCut).toBeGreaterThan(model.height * 0.85);
+    expect(model.parts.some((p) => p.name === 'drawer')).toBe(true);
+  });
+
+  it('leaves every field open: nothing covers the checkers above the floor', () => {
+    // A failed cut once left the near half's top closed over its field: the
+    // board looked whole from above (the color map), but hid the checkers.
+    const floor = restHeight(model, 'point');
+    const { fields } = getLayout(getTheme('carved-walnut'), 'portrait-rotated');
+    const samples = fields.flatMap((f) =>
+      Array.from({ length: 36 }, (_, k) => [
+        (f.x + (f.w * ((k % 6) + 0.5)) / 6) * model.width,
+        (f.y + (f.h * (Math.floor(k / 6) + 0.5)) / 6) * model.height,
+      ]),
+    );
+    const covered: string[] = [];
+    for (const part of model.parts) {
+      const { positions: p, indices } = decodePart(part);
+      for (let t = 0; t < indices.length; t += 3) {
+        const a = 3 * indices[t]!;
+        const b = 3 * indices[t + 1]!;
+        const c = 3 * indices[t + 2]!;
+        for (const [x, z] of samples) {
+          // Barycentric weights of (x, z) in the triangle seen from above.
+          const d =
+            (p[b + 2]! - p[c + 2]!) * (p[a]! - p[c]!) + (p[c]! - p[b]!) * (p[a + 2]! - p[c + 2]!);
+          if (Math.abs(d) < 1e-6) continue;
+          const u =
+            ((p[b + 2]! - p[c + 2]!) * (x! - p[c]!) + (p[c]! - p[b]!) * (z! - p[c + 2]!)) / d;
+          const v =
+            ((p[c + 2]! - p[a + 2]!) * (x! - p[c]!) + (p[a]! - p[c]!) * (z! - p[c + 2]!)) / d;
+          if (u < 0 || v < 0 || u + v > 1) continue;
+          const y = u * p[a + 1]! + v * p[b + 1]! + (1 - u - v) * p[c + 1]!;
+          if (y > floor + 0.5) covered.push(`${part.name} at ${Math.round(x!)}, ${Math.round(z!)}`);
+        }
+      }
+    }
+    expect(covered).toEqual([]);
   });
 });
 
@@ -138,8 +184,8 @@ describe('the 3D dice', () => {
 
   it("lands each value on top through the game's throw plan", () => {
     const geo = fitBoard(getLayout(getTheme('carved-walnut'), 'portrait-rotated'), {
-      width: CARVED_WALNUT_MODEL.width,
-      height: CARVED_WALNUT_MODEL.height,
+      width: theme3D('carved-walnut').model.width,
+      height: theme3D('carved-walnut').model.height,
     });
     const box = boardThrowBox(geo);
     const dieSize = throwDieSize(geo);

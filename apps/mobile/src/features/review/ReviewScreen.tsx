@@ -32,7 +32,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { asodioMarks } from '@/features/board/asodio';
-import { boardLayout, useBoardTheme, useHomeBoardSide } from '@/features/board/BoardCanvas';
+import { boardLayout, useBoardTheme, useHomeBoardSide } from '@/features/board/boardTheme';
 import type { BoardView } from '@/features/board/boardModel';
 import { DiceRow } from '@/features/board/DiceRow';
 import { StaticBoard } from '@/features/board/StaticBoard';

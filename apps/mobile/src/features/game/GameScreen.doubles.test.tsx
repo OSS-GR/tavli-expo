@@ -20,10 +20,10 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 
-import { boardLayout } from '@/features/board/BoardCanvas';
+import { boardLayout } from '@/features/board/boardTheme';
 import { boardDiceBox } from '@/features/board/boardDice';
 import { DOUBLE_SPLIT_AT_MS, USED_OPACITY, doublePlaces } from '@/features/board/diceMotion';
-import { boxRatioWithShadow, fitBoardWithShadow } from '@/features/board/geometry';
+import { boxRatioWithShadow } from '@/features/board/geometry';
 import { EN_LEFT_RAIL, EN_RIGHT_RAIL } from '@/features/board/screenLayout';
 import { DOUBLE_LABEL_MS } from '@/features/board/useDoubleReveal';
 import { BOT_TIMING } from '@/features/bot/botSpeed';
@@ -40,6 +40,14 @@ import { nativeParent, nativePath } from '../../../test/nativeParent';
 import { renderWithRoot } from '../../../test/render';
 import { findAllNodes, type JsonNode } from '../../../test/tree';
 import { LANDSCAPE_SE, resetWindow, setWindow } from '../../../test/window';
+import {
+  diceOpacityOf,
+  diceShown,
+  fitScreenBoard,
+  ON_3D_BOARD,
+  skiaOnly,
+  throwLanded3D,
+} from '../../../test/boardRenderer';
 
 const theme = getTheme('walnut-kafeneio');
 /** The space each layout gives the board on an iPhone SE (375 pt wide). */
@@ -84,23 +92,18 @@ const tick = async (ms: number) => {
   });
 };
 
-/** The dice the dice row draws now. Each is a Group that moves (`transform`). */
-function diceGroups(): JsonNode[] {
-  const tree = screen.toJSON() as JsonNode | JsonNode[] | null;
-  const [canvas] = findAllNodes(tree, (n) => n.type === 'Canvas' && n.props.testID === 'dice-row');
-  if (canvas === undefined) return [];
-  return findAllNodes(canvas, (n) => n.type === 'Group' && n.props.transform !== undefined);
-}
-const diceDrawn = () => diceGroups().length;
+const diceDrawn = () => diceShown(screen);
+const diceOpacity = () => diceOpacityOf(screen);
+
 /**
- * The opacity of each die, in grid order: its first inner group holds the
- * body and the faces (the slash of a lost die sits beside it, #579).
+ * Waits for the 3D board's dice to land and settle (its throw lasts longer
+ * than the Skia one, and a double's copies come out only then). The Skia
+ * dice show at once: nothing to wait for.
  */
-const diceOpacity = () =>
-  diceGroups().map((g) => {
-    const fade = (g.children ?? []).find((c): c is JsonNode => typeof c !== 'string');
-    return (fade?.props.opacity as { value: number }).value;
-  });
+const landed = async () => {
+  for (let ms = 0; ms < 5000 && !throwLanded3D(); ms += 100) await tick(100);
+  expect(throwLanded3D()).toBe(true);
+};
 
 const doublesHint = () => screen.queryByText('Doubles!');
 
@@ -172,22 +175,26 @@ describe('<GameScreen /> doubles (#177)', () => {
     expect(said.filter((t) => /double/i.test(t))).toHaveLength(1);
   });
 
-  it('keeps one dice canvas in the same native view through the split (#173)', async () => {
-    const store = newStore();
-    toRoll(store, 'white');
-    await show(store);
-    await act(async () => {
-      store.getState().dispatch({ type: 'roll', player: 'white', dice: [5, 5] });
-    });
-    const canvas = screen.getByTestId('dice-row');
-    const parent = nativeParent(canvas);
-    expect(parent?.props.collapsable).toBe(false);
-    await tick(DOUBLE_SPLIT_AT_MS);
-    expect(diceDrawn()).toBe(4);
-    const after = screen.getByTestId('dice-row');
-    expect(after === canvas).toBe(true);
-    expect(nativeParent(after) === parent).toBe(true);
-  });
+  // The Skia dice row's own canvas: it goes with the Skia board.
+  skiaOnly('Q5')(
+    'keeps one dice canvas in the same native view through the split (#173)',
+    async () => {
+      const store = newStore();
+      toRoll(store, 'white');
+      await show(store);
+      await act(async () => {
+        store.getState().dispatch({ type: 'roll', player: 'white', dice: [5, 5] });
+      });
+      const canvas = screen.getByTestId('dice-row');
+      const parent = nativeParent(canvas);
+      expect(parent?.props.collapsable).toBe(false);
+      await tick(DOUBLE_SPLIT_AT_MS);
+      expect(diceDrawn()).toBe(4);
+      const after = screen.getByTestId('dice-row');
+      expect(after === canvas).toBe(true);
+      expect(nativeParent(after) === parent).toBe(true);
+    },
+  );
 
   it('used dice grey out one by one, and a quick move shows the four dice at once', async () => {
     const store = newStore();
@@ -205,6 +212,7 @@ describe('<GameScreen /> doubles (#177)', () => {
     };
     // A move before the split: the used die is one of four.
     await play();
+    await landed();
     expect(diceDrawn()).toBe(4);
     expect(screen.getByLabelText('Dice 3-3-3-3, 3 left to play')).toBeOnTheScreen();
     // An undo does not take the four dice back to two.
@@ -285,15 +293,25 @@ describe('<GameScreen /> doubles (#177)', () => {
     expect(diceDrawn()).toBe(2);
     expect(announce).toHaveBeenCalledWith('Bot rolled double 4: four moves of 4.');
 
+    // The 3D throw lasts longer than the Skia one: the split counts from its landing.
+    await landed();
+    expect(store.getState().flow.game.played).toHaveLength(0);
     await tick(DOUBLE_SPLIT_AT_MS);
     expect(diceDrawn()).toBe(4);
     expect(doublesHint()).toBeOnTheScreen();
     expect(store.getState().flow.game.played).toHaveLength(0);
 
     // The first move comes after the four dice show and a pause.
-    await tick(afterRollMs + doubleMs - DOUBLE_SPLIT_AT_MS - 1);
-    expect(store.getState().flow.game.played).toHaveLength(0);
-    await tick(1);
+    if (ON_3D_BOARD) {
+      // On the 3D board the bot waits for the board to be still (parity R1).
+      for (let ms = 0; ms < 5000 && store.getState().flow.game.played.length === 0; ms += 100) {
+        await tick(100);
+      }
+    } else {
+      await tick(afterRollMs + doubleMs - DOUBLE_SPLIT_AT_MS - 1);
+      expect(store.getState().flow.game.played).toHaveLength(0);
+      await tick(1);
+    }
     expect(store.getState().flow.game.played).toHaveLength(1);
     expect(screen.getByLabelText('Dice 4-4-4-4, 3 left to play')).toBeOnTheScreen();
   });
@@ -327,21 +345,25 @@ describe('<GameScreen /> doubles (#177)', () => {
       dispatch({ type: 'answer', player: 'white', choice: '4' });
     });
     expect(store.getState().flow.game.state.dice).toEqual([4, 4]);
+    await landed();
     // No roll: the four dice show at once, not a pair first.
     expect(diceDrawn()).toBe(4);
     expect(diceOpacity()).toEqual([1, 1, 1, 1]);
     expect(screen.getByLabelText('Dice 4-4-4-4, 4 left to play')).toBeOnTheScreen();
-    const canvas = screen.getByTestId('dice-row');
-    const parent = nativeParent(canvas);
-    expect(parent?.props.collapsable).toBe(false);
+    // The Skia dice row keeps its canvas (#173); the 3D dice are in the scene.
+    const canvas = ON_3D_BOARD ? null : screen.getByTestId('dice-row');
+    const parent = canvas && nativeParent(canvas);
+    if (canvas) expect(parent?.props.collapsable).toBe(false);
     // No split and no late "Doubles!" label.
     for (let ms = 0; ms <= DOUBLE_SPLIT_AT_MS + DOUBLE_LABEL_MS; ms += 100) {
       expect(screen.queryByTestId('doubles-hint')).toBeNull();
       expect(diceDrawn()).toBe(4);
       await tick(100);
     }
-    expect(screen.getByTestId('dice-row') === canvas).toBe(true);
-    expect(nativeParent(screen.getByTestId('dice-row')) === parent).toBe(true);
+    if (canvas) {
+      expect(screen.getByTestId('dice-row') === canvas).toBe(true);
+      expect(nativeParent(screen.getByTestId('dice-row')) === parent).toBe(true);
+    }
   });
 
   // Greek names each double by its value (the owner's words), in the label
@@ -373,38 +395,41 @@ describe('<GameScreen /> doubles (#177)', () => {
   });
 
   describe.each(['tall', 'classic'] as const)('on the %s board (#184)', (layout) => {
-    it('splits on the board, in a box that does not move, with the canvas in place', async () => {
-      await act(async () => {
-        settingsStore.setState({ ...DEFAULT_SETTINGS, boardLayout: layout });
-      });
-      const store = newStore();
-      toRoll(store, 'white');
-      await show(store, {}, SPACE[layout]);
-      await act(async () => {
-        store.getState().dispatch({ type: 'roll', player: 'white', dice: [6, 6] });
-      });
-      const geo = fitBoardWithShadow(boardLayout(theme, layout, 'right'), SPACE[layout]);
-      const want = boardDiceBox(geo, 4);
-      const box = () => screen.getByTestId('board-dice');
-      const at = { left: want.left, top: want.top };
-      expect(box().props.style).toEqual(expect.arrayContaining([expect.objectContaining(at)]));
-      // The two rolled dice lie on the board, at the size of any roll.
-      const layer = screen.getByTestId('game-board-layer');
-      expect(within(layer).getByLabelText('Dice 6-6-6-6, 4 left to play')).toBeOnTheScreen();
-      expect(diceDrawn()).toBe(2);
-      expect(want.pairSize).toBe(boardDiceBox(geo, 2).size);
-      expect(doublePlaces(want.size, want.pairSize).width).toBe(want.width);
-      const canvas = screen.getByTestId('dice-row');
-      const path = nativePath(canvas);
+    skiaOnly('Q5')(
+      'splits on the board, in a box that does not move, with the canvas in place',
+      async () => {
+        await act(async () => {
+          settingsStore.setState({ ...DEFAULT_SETTINGS, boardLayout: layout });
+        });
+        const store = newStore();
+        toRoll(store, 'white');
+        await show(store, {}, SPACE[layout]);
+        await act(async () => {
+          store.getState().dispatch({ type: 'roll', player: 'white', dice: [6, 6] });
+        });
+        const geo = fitScreenBoard(boardLayout(theme, layout, 'right'), SPACE[layout]);
+        const want = boardDiceBox(geo, 4);
+        const box = () => screen.getByTestId('board-dice');
+        const at = { left: want.left, top: want.top };
+        expect(box().props.style).toEqual(expect.arrayContaining([expect.objectContaining(at)]));
+        // The two rolled dice lie on the board, at the size of any roll.
+        const layer = screen.getByTestId('game-board-layer');
+        expect(within(layer).getByLabelText('Dice 6-6-6-6, 4 left to play')).toBeOnTheScreen();
+        expect(diceDrawn()).toBe(2);
+        expect(want.pairSize).toBe(boardDiceBox(geo, 2).size);
+        expect(doublePlaces(want.size, want.pairSize).width).toBe(want.width);
+        const canvas = screen.getByTestId('dice-row');
+        const path = nativePath(canvas);
 
-      await tick(DOUBLE_SPLIT_AT_MS);
-      expect(diceDrawn()).toBe(4);
-      expect(doublesHint()).toBeOnTheScreen();
-      // The box stays where it was; the canvas keeps its native views (#173).
-      expect(box().props.style).toEqual(expect.arrayContaining([expect.objectContaining(at)]));
-      expect(screen.getByTestId('dice-row') === canvas).toBe(true);
-      expect(nativePath(screen.getByTestId('dice-row'))).toBe(path);
-    });
+        await tick(DOUBLE_SPLIT_AT_MS);
+        expect(diceDrawn()).toBe(4);
+        expect(doublesHint()).toBeOnTheScreen();
+        // The box stays where it was; the canvas keeps its native views (#173).
+        expect(box().props.style).toEqual(expect.arrayContaining([expect.objectContaining(at)]));
+        expect(screen.getByTestId('dice-row') === canvas).toBe(true);
+        expect(nativePath(screen.getByTestId('dice-row'))).toBe(path);
+      },
+    );
   });
   describe('in landscape (#185)', () => {
     beforeEach(async () => {
@@ -414,11 +439,12 @@ describe('<GameScreen /> doubles (#177)', () => {
       await resetWindow();
     });
 
-    it('splits on the board: the box does not move, the canvas stays', async () => {
+    // The Skia dice row's box and canvas: they go with the Skia board.
+    skiaOnly('Q5')('splits on the board: the box does not move, the canvas stays', async () => {
       const store = newStore();
       toRoll(store, 'white');
       await show(store, {}, LANDSCAPE_SPACE);
-      const geo = fitBoardWithShadow(boardLayout(theme, 'wide', 'right'), LANDSCAPE_SPACE);
+      const geo = fitScreenBoard(boardLayout(theme, 'wide', 'right'), LANDSCAPE_SPACE);
       const flat = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
       await act(async () => {
         store.getState().dispatch({ type: 'roll', player: 'white', dice: [5, 5] });

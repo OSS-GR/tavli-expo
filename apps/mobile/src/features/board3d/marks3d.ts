@@ -13,7 +13,7 @@
 import type { HighlightStyles } from '@tavli/themes';
 import * as THREE from 'three';
 
-import { COMBINED_MARK } from '@/features/board/skia/BoardScene';
+import { COMBINED_MARK } from '@/features/board/marks';
 
 /** The layers of one mark, lowest first, a little apart so they never fight. */
 const LAYER = 0.04;

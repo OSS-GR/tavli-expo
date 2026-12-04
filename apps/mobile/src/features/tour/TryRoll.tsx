@@ -15,11 +15,12 @@ import { StyleSheet } from 'react-native-unistyles';
 
 import { ActionButton } from '@/components/ActionButton';
 import { useScreenReaderEnabled } from '@/features/accessibility/screenReader';
-import { useBoardTheme } from '@/features/board/BoardCanvas';
+import { useBoardTheme } from '@/features/board/boardTheme';
 import { boardDiceBox, settleTargets } from '@/features/board/boardDice';
 import { DiceRow } from '@/features/board/DiceRow';
 import type { BoardGeometry } from '@/features/board/geometry';
 import { InteractiveBoard } from '@/features/board/InteractiveBoard';
+import { useBoard3D } from '@/features/board3d/useBoard3D';
 import { spaceKeyFor } from '@/features/board/screenLayout';
 import { BoardThrow, type ThrowSwipe } from '@/features/dice-throw/BoardThrow';
 import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
@@ -45,6 +46,7 @@ function shownDice(values: readonly [DieValue, DieValue]) {
 export function TryRoll({ onDone }: TryRollProps) {
   const { t } = useTranslation();
   const theme = useBoardTheme();
+  const { Board3D, onRendererFailed } = useBoard3D();
   const reduceMotion = useReducedMotion();
   const screenReader = useScreenReaderEnabled();
   const feedback = useMemo(() => createGameFeedback({ theme }), [theme]);
@@ -83,7 +85,8 @@ export function TryRoll({ onDone }: TryRollProps) {
     if (way === 'tap') setTapped(true);
     else setSwiped(true);
     setShowing(0);
-    if (!reduceMotion && geo !== null) setThrowing({ key: String(rolls), values, swipe });
+    // The throw's key is the dice's roll key, so the landed dice do not roll in again.
+    if (!reduceMotion && geo !== null) setThrowing({ key: String(rolls + 1), values, swipe });
   };
 
   // "Show me": the mark goes away by itself.
@@ -120,40 +123,77 @@ export function TryRoll({ onDone }: TryRollProps) {
       <View style={styles.boardArea} collapsable={false}>
         {/* The board canvas keeps its native parent (#173). */}
         <View style={styles.boardLayer} collapsable={false}>
-          <InteractiveBoard
-            testID="tour-roll-board"
-            accessibilityLabel={t('tour.roll.board')}
-            theme={theme}
-            layout="tall"
-            spaceKey={spaceKey}
-            board={board}
-            view={TOUR_VIEW}
-            mover="white"
-            legal={[]}
-            positionKey="tour-roll"
-            flights={[]}
-            onFlightDone={() => {}}
-            onMove={() => false}
-            onGeometry={onGeometry}
-            onBoardTap={(at) => roll('tap', { x: at.x, y: at.y })}
-            onBoardSwipe={(swipe) => roll('swipe', swipe)}
-            overlay={
-              throwing !== null && geo !== null ? (
-                <BoardThrow
-                  key={throwing.key}
-                  theme={theme}
-                  values={throwing.values}
-                  swipe={throwing.swipe}
-                  nearEnd="bottom"
-                  settle={settle}
-                  geo={geo}
-                  feedback={feedback}
-                  onDone={() => setThrowing(null)}
-                />
-              ) : null
-            }
-          />
-          {diceBox ? (
+          {Board3D !== null ? (
+            <Board3D
+              testID="tour-roll-board"
+              accessibilityLabel={t('tour.roll.board')}
+              theme={theme}
+              layout="tall"
+              spaceKey={spaceKey}
+              board={board}
+              view={TOUR_VIEW}
+              mover="white"
+              legal={[]}
+              positionKey="tour-roll"
+              flights={[]}
+              onFlightDone={() => {}}
+              onMove={() => false}
+              onGeometry={onGeometry}
+              onBoardTap={(at) => roll('tap', { x: at.x, y: at.y })}
+              onBoardSwipe={(swipe) => roll('swipe', swipe)}
+              onRendererFailed={onRendererFailed}
+              dice={{
+                dice,
+                rollKey: last ? String(rolls) : null,
+                onLanded: () => feedback.event('diceLand'),
+                throwing:
+                  throwing === null
+                    ? null
+                    : {
+                        key: throwing.key,
+                        values: throwing.values,
+                        swipe: throwing.swipe,
+                        nearEnd: 'bottom',
+                        onDone: () => setThrowing(null),
+                      },
+              }}
+            />
+          ) : (
+            <InteractiveBoard
+              testID="tour-roll-board"
+              accessibilityLabel={t('tour.roll.board')}
+              theme={theme}
+              layout="tall"
+              spaceKey={spaceKey}
+              board={board}
+              view={TOUR_VIEW}
+              mover="white"
+              legal={[]}
+              positionKey="tour-roll"
+              flights={[]}
+              onFlightDone={() => {}}
+              onMove={() => false}
+              onGeometry={onGeometry}
+              onBoardTap={(at) => roll('tap', { x: at.x, y: at.y })}
+              onBoardSwipe={(swipe) => roll('swipe', swipe)}
+              overlay={
+                throwing !== null && geo !== null ? (
+                  <BoardThrow
+                    key={throwing.key}
+                    theme={theme}
+                    values={throwing.values}
+                    swipe={throwing.swipe}
+                    nearEnd="bottom"
+                    settle={settle}
+                    geo={geo}
+                    feedback={feedback}
+                    onDone={() => setThrowing(null)}
+                  />
+                ) : null
+              }
+            />
+          )}
+          {Board3D === null && diceBox ? (
             <View
               testID="tour-dice"
               pointerEvents="none"

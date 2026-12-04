@@ -6,7 +6,10 @@
  * Writes `packages/themes/tools/carved-walnut/.render/intro-end.png` (not shipped).
  *
  * Also `intro-points.png`: only the points, on a transparent board at 3x, for
- * the intro's 3D fields (the board art and the shadows are left out).
+ * the intro's 3D fields and the 3D board's portrait color map (the board art
+ * and the shadows are left out), and `points-landscape-wide.png` and
+ * `points-landscape-deep.png` the same for those layouts (`export_3d.py`).
+ * Olive Inlay and Kafeneio Night get theirs in `.render/<id>/points-<layout>.png`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +19,7 @@ import {
   drawOffscreen,
   makeOffscreenSurface,
 } from '@shopify/react-native-skia/lib/commonjs/headless';
-import { getLayout, getTheme } from '@tavli/themes';
+import { getLayout, getTheme, type LayoutId } from '@tavli/themes';
 import { expect, it } from 'vitest';
 
 import { layoutBoard } from '@/features/board/boardModel';
@@ -58,13 +61,30 @@ it('renders the last frame of the intro', async () => {
   expect(bytes.length).toBeGreaterThan(0);
 });
 
-it('renders the points for the intro fields', async () => {
+const POINT_FILES: [string, LayoutId, string][] = [
+  ['carved-walnut', 'portrait-rotated', 'intro-points.png'],
+  ['carved-walnut', 'landscape-wide', 'points-landscape-wide.png'],
+  ['carved-walnut', 'landscape-deep', 'points-landscape-deep.png'],
+  // The themes with a 3D board of their own beside Carved Walnut's
+  // (`export_3d.py -- --theme <id>`): into `.render/<id>/`.
+  ...['olive-inlay', 'kafeneio-night'].flatMap((t) =>
+    (
+      [
+        ['portrait-rotated', 'portrait'],
+        ['landscape-wide', 'landscape-wide'],
+        ['landscape-deep', 'landscape-deep'],
+      ] as [LayoutId, string][]
+    ).map(([id, file]): [string, LayoutId, string] => [t, id, `${t}/points-${file}.png`]),
+  ),
+];
+
+it.each(POINT_FILES)('renders the points of %s, %s', async (themeId, id, file) => {
   await loadSkia();
-  const theme = getTheme('carved-walnut');
-  const base = getLayout(theme, 'portrait-rotated');
+  const theme = getTheme(themeId);
+  const base = getLayout(theme, id);
   // No board shadow, no lamp: only the points.
   const layout = { ...base, shadow: { ...base.shadow, opacity: 0 }, overlay: undefined };
-  const W = 377 * 3;
+  const W = base.referenceSize.width * 3;
   const geo = fitBoard(layout, { width: W, height: W / layout.aspectRatio });
   const clear = await drawOffscreen(makeOffscreenSurface(1, 1), <Group />);
   const images = { ...loadThemeImages(theme, 3) };
@@ -74,8 +94,8 @@ it('renders the points for the intro fields', async () => {
     makeOffscreenSurface(Math.round(geo.width), Math.round(geo.height)),
     <BoardScene theme={theme} geo={geo} images={images} picture={empty} font={null} />,
   );
-  fs.mkdirSync(OUT, { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(OUT, file)), { recursive: true });
   const bytes = Buffer.from(image.encodeToBase64(), 'base64');
-  fs.writeFileSync(path.join(OUT, 'intro-points.png'), bytes);
+  fs.writeFileSync(path.join(OUT, file), bytes);
   expect(bytes.length).toBeGreaterThan(0);
 });

@@ -7,7 +7,7 @@
 import { createBoard, portes, type Move } from '@tavli/engine';
 import { getTheme } from '@tavli/themes';
 
-import { portraitLayout } from './BoardCanvas';
+import { portraitLayout } from './boardTheme';
 import { slotOfDestination, slotOfOrigin, type BoardView } from './boardModel';
 import { fitBoardWithShadow, stackPosition } from './geometry';
 import { checkerRuns, hintHighlights } from './hintMarks';

@@ -4,7 +4,7 @@
  * once (`boardTheme`). The game, the tutorial and the rules pictures read it
  * through `useBoardTheme`. `PicturePicker` draws it in a card or alone.
  */
-import { getTheme, listThemeIds } from '@tavli/themes';
+import { BOARD_CHOICES, getTheme } from '@tavli/themes';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -24,7 +24,7 @@ export function BoardThemePicker({ testID }: { testID: string }) {
   const setSetting = useSettings((s) => s.setSetting);
   const lang = i18n.language === 'el' ? 'el' : 'en';
 
-  const options = listThemeIds().map((id) => {
+  const options = BOARD_CHOICES.map((id) => {
     const theme = getTheme(id);
     return {
       value: id,

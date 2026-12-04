@@ -14,7 +14,7 @@ import {
 } from '@tavli/engine';
 import { getLayout, getTheme } from '@tavli/themes';
 
-import { boardLayout, portraitLayout } from './BoardCanvas';
+import { boardLayout, portraitLayout } from './boardTheme';
 import { layoutBoard, slotOfDestination, slotOfOrigin, type BoardView } from './boardModel';
 import { flowPaths } from './combined';
 import {

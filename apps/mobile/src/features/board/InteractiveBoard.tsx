@@ -50,7 +50,8 @@ import { useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { StyleSheet } from 'react-native-unistyles';
 
-import { BoardCanvas, boardLayout, useHomeBoardSide, type Size } from './BoardCanvas';
+import { BoardCanvas } from './BoardCanvas';
+import { boardLayout, useHomeBoardSide, type Size } from './boardTheme';
 import { layoutBoard, type BoardMarks, type BoardView } from './boardModel';
 import type { MovePath } from './combined';
 import type { BoardShape } from './screenLayout';
@@ -71,7 +72,7 @@ import {
   type MovableSource,
   type SwipeEnd,
 } from './interaction';
-import type { BoardHighlights, Mark } from './skia/BoardScene';
+import type { BoardHighlights, Mark } from './marks';
 import { DragChecker, FlightChecker } from './skia/MovingCheckers';
 
 /** Time for a dropped checker to fly back to where it came from. */
