@@ -1,3 +1,4 @@
+import { fitScreenBoard } from '../../../test/boardRenderer';
 import { applyGameAction, currentBoard, legalNextMoves, type GameFlow } from '@tavli/engine';
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
@@ -5,7 +6,6 @@ import { AccessibilityInfo } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import { boardLayout } from '@/features/board/boardTheme';
-import { fitBoardWithShadow } from '@/features/board/geometry';
 import { buildSources } from '@/features/board/interaction';
 import { settingsStore } from '@/features/settings/store';
 
@@ -31,7 +31,7 @@ const ALL: TourOffers = { friend: true, ranked: true, friends: true, ratings: tr
 const SIZE = { width: 375, height: 420 };
 
 const geo = () =>
-  fitBoardWithShadow(
+  fitScreenBoard(
     boardLayout(getTheme('walnut-kafeneio'), 'tall', settingsStore.getState().homeBoardSide),
     SIZE,
   );
@@ -69,12 +69,20 @@ async function layoutBoard(testID: string) {
       nativeEvent: { layout: { x: 0, y: 0, ...SIZE } },
     });
   });
+  // The 3D board starts after its color map loads (`test:board3d`).
+  for (let i = 0; i < 5; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
 }
 
 /** Plays the roll page: Roll, then a swipe up the board. */
 async function passRoll() {
   await layoutBoard('tour-roll-board');
   await press('tour-roll-button');
+  // A swipe waits for the throw to land (the 3D throw takes over 2 s).
+  await wait(3000);
   await touch('tour-roll-board-pan', [
     { x: 180, y: 380 },
     { x: 185, y: 120 },
@@ -120,6 +128,8 @@ describe('TourScreen (#573)', () => {
     expect(screen.getByTestId('tour-step-swipe')).toBeTruthy();
     expect(nextEnabled()).toBe(false);
 
+    // A swipe waits for the throw to land (the 3D throw takes over 2 s).
+    await wait(3000);
     await touch('tour-roll-board-pan', [
       { x: 180, y: 380 },
       { x: 185, y: 120 },

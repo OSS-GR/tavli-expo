@@ -93,6 +93,12 @@ function lookKey(style: CheckerStyle, shadow: Shadow): string {
 /** Draws the image once, keeps it, and tells every checker that waits for it. */
 function makeSprite(key: string, look: string, spec: SpriteSpec, art: ReactElement): void {
   sprites.set(key, 'pending');
+  // Not during the render that asked: `drawAsImage` renders the art with
+  // Skia's own reconciler, and React refuses a nested render from a render.
+  setTimeout(() => drawSprite(key, look, spec, art), 0);
+}
+
+function drawSprite(key: string, look: string, spec: SpriteSpec, art: ReactElement): void {
   drawAsImage(art, { width: spec.side, height: spec.side })
     .then((image) => {
       if (!image) return;

@@ -33,6 +33,7 @@ import { DiceRow } from '@/features/board/DiceRow';
 import { moveFlights, type Flight } from '@/features/board/flights';
 import { stackPosition, type BoardGeometry, type ScreenPoint } from '@/features/board/geometry';
 import { InteractiveBoard } from '@/features/board/InteractiveBoard';
+import { useBoard3D } from '@/features/board3d/useBoard3D';
 import { spaceKeyFor } from '@/features/board/screenLayout';
 import { createGameFeedback, loadThemeSounds } from '@/features/feedback/feedback';
 import { diceView } from '@/features/game/gameStore';
@@ -78,6 +79,7 @@ function movePoints(
 export function TryMove({ onDone }: TryMoveProps) {
   const { t } = useTranslation();
   const theme = useBoardTheme();
+  const { Board3D, onRendererFailed } = useBoard3D();
   const reduceMotion = useReducedMotion();
   const showMoveList = useMoveListShown();
   const feedback = useMemo(() => createGameFeedback({ theme }), [theme]);
@@ -200,25 +202,48 @@ export function TryMove({ onDone }: TryMoveProps) {
       <View style={styles.boardArea} collapsable={false}>
         {/* The board canvas keeps its native parent (#173). */}
         <View style={styles.boardLayer} collapsable={false}>
-          <InteractiveBoard
-            testID="tour-move-board"
-            accessibilityLabel={t('tour.move.board')}
-            theme={theme}
-            layout="tall"
-            spaceKey={spaceKey}
-            board={board}
-            view={TOUR_VIEW}
-            mover="white"
-            legal={legal}
-            positionKey={`tour-move:${flow.played.length}:${String(confirmed)}`}
-            flights={flights}
-            onFlightDone={onFlightDone}
-            onMove={(move, at, from) => onMove(move, at, from)}
-            onGeometry={onGeometry}
-            onIllegalDrop={() => feedback.event('invalidMove')}
-            onPickUp={() => feedback.event('checkerPickUp')}
-            cue
-          />
+          {Board3D !== null ? (
+            <Board3D
+              testID="tour-move-board"
+              accessibilityLabel={t('tour.move.board')}
+              theme={theme}
+              layout="tall"
+              spaceKey={spaceKey}
+              board={board}
+              view={TOUR_VIEW}
+              mover="white"
+              legal={legal}
+              positionKey={`tour-move:${flow.played.length}:${String(confirmed)}`}
+              flights={flights}
+              onFlightDone={onFlightDone}
+              onMove={(move, at, from) => onMove(move, at, from)}
+              onGeometry={onGeometry}
+              onIllegalDrop={() => feedback.event('invalidMove')}
+              onPickUp={() => feedback.event('checkerPickUp')}
+              cue
+              onRendererFailed={onRendererFailed}
+            />
+          ) : (
+            <InteractiveBoard
+              testID="tour-move-board"
+              accessibilityLabel={t('tour.move.board')}
+              theme={theme}
+              layout="tall"
+              spaceKey={spaceKey}
+              board={board}
+              view={TOUR_VIEW}
+              mover="white"
+              legal={legal}
+              positionKey={`tour-move:${flow.played.length}:${String(confirmed)}`}
+              flights={flights}
+              onFlightDone={onFlightDone}
+              onMove={(move, at, from) => onMove(move, at, from)}
+              onGeometry={onGeometry}
+              onIllegalDrop={() => feedback.event('invalidMove')}
+              onPickUp={() => feedback.event('checkerPickUp')}
+              cue
+            />
+          )}
           {showing > 0 && demo !== null && nextWay !== null ? (
             <Finger key={showing} kind={nextWay} from={demo.from} to={demo.to} />
           ) : null}

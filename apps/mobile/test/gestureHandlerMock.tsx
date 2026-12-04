@@ -152,6 +152,9 @@ export function GestureHandlerRootView(props: ViewProps) {
 export interface Point {
   x: number;
   y: number;
+  /** Pan only: the finger speed (pt/s) at this point, when a test needs one. */
+  velocityX?: number;
+  velocityY?: number;
 }
 
 type State = 'began' | 'active' | 'done';

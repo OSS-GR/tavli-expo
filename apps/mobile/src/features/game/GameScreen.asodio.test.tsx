@@ -1,3 +1,4 @@
+import { fitScreenBoard } from '../../../test/boardRenderer';
 /**
  * Asodio on the board screen (#124): whole games with taps only (a draw by
  * deadlock and a game borne off), the loading lock, entering by tap, the
@@ -17,7 +18,6 @@ import { getLayout, getTheme } from '@tavli/themes';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
 import { loadingGate } from '@/features/board/asodio';
-import { fitBoardWithShadow } from '@/features/board/geometry';
 import { buildSources } from '@/features/board/interaction';
 import { SAMPLE_POSITIONS } from '@/features/board/positions';
 import { DEFAULT_SETTINGS } from '@/features/settings/settings';
@@ -29,13 +29,14 @@ import { openingStatus } from './opening';
 import type { Seat } from './seats';
 import { passNotice } from './turnNotices';
 
+import { pressRoll } from '../../../test/boardPlay';
 import { runOnFakeTimers } from '../../../test/clock';
 import { touch } from '../../../test/gestureHandlerMock';
 import { pressOpeningRoll } from '../../../test/openingRoll';
 import { renderWithRoot } from '../../../test/render';
 
 const SIZE = { width: 375, height: 520 };
-const geo = fitBoardWithShadow(getLayout(getTheme('walnut-kafeneio'), 'portrait-rotated'), SIZE);
+const geo = fitScreenBoard(getLayout(getTheme('walnut-kafeneio'), 'portrait-rotated'), SIZE);
 const PAN = 'game-board-pan';
 
 const center = (r: { x: number; y: number; width: number; height: number }) => ({
@@ -138,7 +139,7 @@ async function playToTheEnd(store: GameStore) {
       const locked = loadingGate(view.board, view.toMove, rules) !== null;
       expect(card('loading-lock-hint')).toBe(locked);
       if (locked) seen.lockHints++;
-      await press('roll-button');
+      await pressRoll(store);
     } else if (view.phase === 'awaiting-confirm') await press('confirm-button');
     else {
       const sources = sourcesNow(store);
