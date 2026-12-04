@@ -78,6 +78,11 @@ describe('friend page parts (#644)', () => {
       turnTimeMinutes: 60,
     });
     expect(rematchSetup([ranked])).toBeNull();
+    // A Tavli match of 1 point (before #754) gets a rematch of 3; a single game keeps 1.
+    const oneTavli = summary('t1', { choice: 'tavli', targetPoints: 1 });
+    expect(rematchSetup([oneTavli])?.targetPoints).toBe(3);
+    const onePortes = summary('p1', { targetPoints: 1 });
+    expect(rematchSetup([onePortes])?.targetPoints).toBe(1);
     expect(lastMatchAt([old, newest])).toBe(NOW - HOUR);
     expect(lastMatchAt([])).toBeNull();
   });

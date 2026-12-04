@@ -17,6 +17,7 @@ import {
   InviteError,
   MAX_CODE_TRIES,
   MAX_OPEN_INVITES,
+  TAVLI_MIN_TARGET_POINTS,
   checkAnswer,
   checkCancel,
   checkInviteCap,
@@ -24,6 +25,7 @@ import {
   inviteExpiresAt,
   inviteStatus,
   isInviteExpired,
+  minTargetPoints,
   newInvite,
   newInviteCode,
   pickInviteCode,
@@ -169,6 +171,27 @@ describe('newInvite', () => {
       rejects(() => newInvite({ ...OPTIONS, targetPoints }, 'ABCD2345', NOW), 'BAD_REQUEST');
     }
     rejects(() => newInvite({ ...OPTIONS, from: '' }, 'ABCD2345', NOW), 'BAD_REQUEST');
+  });
+
+  it('rejects a Tavli match under 3 points, and keeps 1 point for a single game', () => {
+    expect(TAVLI_MIN_TARGET_POINTS).toBe(3);
+    for (const targetPoints of [1, 2]) {
+      rejects(
+        () => newInvite({ ...OPTIONS, choice: 'tavli', targetPoints }, 'ABCD2345', NOW),
+        'BAD_REQUEST',
+      );
+    }
+    for (const targetPoints of [3, 5, 7]) {
+      expect(
+        newInvite({ ...OPTIONS, choice: 'tavli', targetPoints }, 'ABCD2345', NOW).targetPoints,
+      ).toBe(targetPoints);
+    }
+    for (const choice of ['portes', 'plakoto', 'fevga', 'asodio'] as const) {
+      expect(minTargetPoints(choice)).toBe(1);
+      expect(newInvite({ ...OPTIONS, choice, targetPoints: 1 }, 'ABCD2345', NOW).choice).toBe(
+        choice,
+      );
+    }
   });
 
   it('rejects a turn time that is not null or a whole number of minutes from 1', () => {

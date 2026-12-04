@@ -52,15 +52,16 @@ import { Toast, useToast } from '@/components/Toast';
 import { BoardViewPicker } from '@/features/settings/BoardViewPicker';
 import {
   GAME_CHOICES,
-  MATCH_LENGTHS,
   MAX_NAME_LENGTH,
   OPENING_ROLL_RULES,
   RULES_VERSIONS,
   VERSION_KEYS,
   cleanName,
+  fitMatchLength,
   gamePreset,
   gameScoring,
   isGameOpen,
+  matchLengthsFor,
   versionedGameOf,
   type GameChoice,
   type GameLevels,
@@ -102,7 +103,14 @@ export function NewGameScreen({
   const { theme } = useUnistyles();
   const [toast, showToast] = useToast();
   const [game, setGame] = useState<GameChoice>(initial.game);
-  const [targetPoints, setTargetPoints] = useState<MatchLength>(initial.targetPoints);
+  const [targetPoints, setTargetPoints] = useState<MatchLength>(() =>
+    fitMatchLength(initial.game, initial.targetPoints),
+  );
+  // Tavli has no 1-point match (owner, 2026-12-03): a switch to it moves 1 to 3.
+  const chooseGame = (choice: GameChoice) => {
+    setGame(choice);
+    setTargetPoints((old) => fitMatchLength(choice, old));
+  };
   const [chosenLevel, setBotLevel] = useState<Difficulty>(initial.botLevel);
   const [names, setNames] = useState(initial.names);
   const [openingRoll, setOpeningRoll] = useState<OpeningRollRule>(initial.openingRoll);
@@ -114,7 +122,7 @@ export function NewGameScreen({
   // A level the new game cannot play falls back to the easiest one it can.
   const botLevel = botLevels.includes(chosenLevel) ? chosenLevel : (botLevels[0] ?? chosenLevel);
 
-  const lengthOptions: SegmentOption<`${MatchLength}`>[] = MATCH_LENGTHS.map((n) => ({
+  const lengthOptions: SegmentOption<`${MatchLength}`>[] = matchLengthsFor(game).map((n) => ({
     value: `${n}`,
     label: String(n),
   }));
@@ -197,7 +205,7 @@ export function NewGameScreen({
         <Pressable
           testID={`new-game-${choice}`}
           style={({ pressed }) => [styles.gameChoice, pressed && !selected && styles.pressed]}
-          onPress={() => setGame(choice)}
+          onPress={() => chooseGame(choice)}
           accessibilityRole="radio"
           accessibilityState={{ checked: selected }}
           accessibilityLabel={`${t(`games.${choice}`)}, ${t(`games.${choice}Subtitle`)}`}>

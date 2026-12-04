@@ -97,7 +97,7 @@ import { SegmentedControl, type SegmentOption } from '@/components/settings/Segm
 import { useFocusOnShow } from '@/features/accessibility/focus';
 import { friendsProblem, type FriendsProblem } from '@/features/friends/friendsData';
 import { pickFriends } from '@/features/friends/pickFriends';
-import { MATCH_LENGTHS, type MatchLength } from '@/features/match/setup';
+import { fitMatchLength, matchLengthsFor, type MatchLength } from '@/features/match/setup';
 import { onlineAccountReady } from '@/features/online/account';
 import { hasOnlineAccount } from '@/features/online/accountHint';
 import { SignInSheet } from '@/features/online/SignInSheet';
@@ -184,9 +184,14 @@ export function FriendSetupScreen({
   // A friend invite starts from the last one's setup (#488).
   const [initial] = useState(() => (friend === undefined ? null : loadFriendInviteSetup()));
   const [choice, setChoice] = useState<OnlineGameChoice>(initial?.choice ?? 'portes');
-  const [targetPoints, setTargetPoints] = useState<MatchLength>(
-    (initial?.targetPoints ?? 1) as MatchLength,
+  const [targetPoints, setTargetPoints] = useState<MatchLength>(() =>
+    fitMatchLength(initial?.choice ?? 'portes', (initial?.targetPoints ?? 1) as MatchLength),
   );
+  // Tavli has no 1-point match (owner, 2026-12-03): a switch to it moves 1 to 3.
+  const chooseGame = (next: OnlineGameChoice) => {
+    setChoice(next);
+    setTargetPoints((old) => fitMatchLength(next, old));
+  };
   const [turnTimeMinutes, setTurnTimeMinutes] = useState<number | null>(
     initial?.turnTimeMinutes ?? null,
   );
@@ -422,7 +427,7 @@ export function FriendSetupScreen({
     );
   };
 
-  const lengthOptions: SegmentOption<`${MatchLength}`>[] = MATCH_LENGTHS.map((n) => ({
+  const lengthOptions: SegmentOption<`${MatchLength}`>[] = matchLengthsFor(choice).map((n) => ({
     value: `${n}`,
     label: String(n),
   }));
@@ -530,7 +535,7 @@ export function FriendSetupScreen({
             label={t('friend.game')}
             options={ONLINE_GAME_CHOICES}
             value={choice}
-            onChange={setChoice}
+            onChange={chooseGame}
           />
         </View>
         <SettingLine label={t('friend.length')}>

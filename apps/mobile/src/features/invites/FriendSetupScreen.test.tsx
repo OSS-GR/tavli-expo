@@ -149,6 +149,22 @@ describe('FriendSetupScreen', () => {
     expect(screen.getByRole('button', { name: 'Make an invite link' })).toBeDisabled();
   });
 
+  it('offers Tavli 3, 5 and 7 only, and moves 1 to 3 (owner, 2026-12-03, #754)', async () => {
+    const user = setupUser();
+    const parts = setup();
+    const { onCreated } = await open(parts);
+    expect(screen.getByRole('radio', { name: '1' })).toBeChecked();
+    await user.press(screen.getByRole('radio', { name: /^Tavli/ }));
+    expect(screen.queryByRole('radio', { name: '1' })).toBeNull();
+    expect(screen.getByRole('radio', { name: '3' })).toBeChecked();
+    expect(screen.getByTestId('friend-summary')).toHaveTextContent(/^First to 3 points/);
+
+    await user.press(screen.getByRole('button', { name: 'Make an invite link' }));
+    await user.press(await screen.findByRole('button', { name: 'Continue as a guest' }));
+    const code = onCreated.mock.calls[0]![0];
+    expect(parts.server.getInvite(code)).toMatchObject({ choice: 'tavli', targetPoints: 3 });
+  });
+
   it('makes the guest once: the next invite uses the saved session', async () => {
     const user = setupUser();
     const parts = setup();

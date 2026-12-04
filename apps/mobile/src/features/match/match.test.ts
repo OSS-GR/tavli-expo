@@ -20,6 +20,7 @@ import { gameHref, newGameHref, parseIdParam, parseModeParam, rulesHref } from '
 import { seatsFor } from './seats';
 import { createSessionRegistry, newMatchId } from './sessions';
 import {
+  ALL_GAME_LEVELS,
   DEFAULT_RULES_VERSIONS,
   GAME_CHOICES,
   OPENING_ROLL_RULES,
@@ -28,6 +29,7 @@ import {
   defaultSetup,
   enginePlayers,
   firstGameSetup,
+  fitMatchLength,
   gameLevels,
   gamePreset,
   gameRotation,
@@ -35,6 +37,7 @@ import {
   isGameBuilt,
   isGameOpen,
   legacyPresets,
+  matchLengthsFor,
   otherVersion,
   sanitizeSetup,
   versionedGameOf,
@@ -257,6 +260,27 @@ describe('match setup', () => {
     expect(
       sanitizeSetup({ botLevel: 'medium' }, 'bot', gameLevels(['easy', 'medium'])).botLevel,
     ).toBe('medium');
+  });
+
+  it('offers Tavli 3, 5 and 7 only; the single games keep 1 (owner, 2026-12-03, #754)', () => {
+    expect(matchLengthsFor('tavli')).toEqual([3, 5, 7]);
+    for (const game of ['portes', 'plakoto', 'fevga', 'asodio'] as const) {
+      expect(matchLengthsFor(game)).toEqual([1, 3, 5, 7]);
+      expect(fitMatchLength(game, 1)).toBe(1);
+    }
+    expect(fitMatchLength('tavli', 1)).toBe(3);
+    expect(fitMatchLength('tavli', 5)).toBe(5);
+  });
+
+  it('loads a saved Tavli + 1 choice as Tavli + 3, but keeps a saved match in progress', () => {
+    const saved = { game: 'tavli', targetPoints: 1 };
+    expect(sanitizeSetup(saved, 'local')).toMatchObject({ game: 'tavli', targetPoints: 3 });
+    expect(sanitizeSetup({ ...saved, targetPoints: 7 }, 'local').targetPoints).toBe(7);
+    expect(sanitizeSetup({ game: 'portes', targetPoints: 1 }, 'local').targetPoints).toBe(1);
+    expect(sanitizeSetup(saved, 'local', ALL_GAME_LEVELS, { keepBuiltGame: true })).toMatchObject({
+      game: 'tavli',
+      targetPoints: 1,
+    });
   });
 
   it('gives the engine non-empty player labels', () => {

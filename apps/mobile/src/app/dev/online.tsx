@@ -15,7 +15,7 @@
  * says so instead of a code.
  */
 import { ONLINE_GAME_CHOICES, type Difficulty, type OnlineGameChoice } from '@tavli/contracts';
-import { InviteError } from '@tavli/online';
+import { InviteError, minTargetPoints } from '@tavli/online';
 import { Redirect, Stack, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -62,7 +62,8 @@ export default function DevOnlineRoute() {
     server: onlineServer(),
     choice,
     turnTimeMinutes,
-    targetPoints: Number(length),
+    // A Tavli match has 3 points or more (owner, 2026-12-03).
+    targetPoints: Math.max(Number(length), minTargetPoints(choice)),
     difficulty: games.find((g) => g.choice === choice)?.level ?? 'easy',
     runner: botRunner,
     rng,

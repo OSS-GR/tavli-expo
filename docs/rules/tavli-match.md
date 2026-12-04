@@ -414,7 +414,7 @@ Then that player does not roll (owner, 2026-11-28, #728):
 
 | Flag | Values | Default | Notes |
 |---|---|---|---|
-| `targetPoints` | 1, 3, 5, 7, 9, 11 | **3** (owner, 2026-10-26) | Any positive integer is fine. The federation rules set no match length. The app's New game and Play a friend start at 1 (owner, 2026-11-10, #479); they always send the length the player picked. |
+| `targetPoints` | 1, 3, 5, 7, 9, 11 | **3** (owner, 2026-10-26) | Any positive integer is fine. The federation rules set no match length. The app's New game and Play a friend start at 1 (owner, 2026-11-10, #479); they always send the length the player picked. A full Tavli match (the `tavli` rotation) allows only 3, 5 and 7, and defaults to 3 (owner, 2026-12-03, #754): with 1 point it ends after the first Portes game. A switch to Tavli moves 1 to 3, and a saved Tavli + 1 choice loads as 3. Both servers refuse a Tavli invite under 3 points (`TAVLI_MIN_TARGET_POINTS` in `@tavli/online`). The single games keep 1, 3, 5 and 7. |
 | `rotation` | `["portes","plakoto","fevga"]`, `["fevga","plakoto","portes"]`, single game | P→Pl→F | Reverse order is played in some Greek regions (Greek Wikipedia). Single-game mode is useful for practice. `portes` preset = single-game match; `tavli` preset = rotation (PM, 2026-10-26). |
 | `openingRoll` | `useOpeningDice`, `rerollBoth`, `chosenStarterRolls` | `useOpeningDice` | See above. Greek Wikipedia says the reverse rotation region requires `useOpeningDice`. |
 | `nextGameStarter` | `previousWinner`, `alternate`, `openingRoll` | `previousWinner` | `alternate` is used by some official events for the first roll (Greek Wikipedia). |

@@ -142,6 +142,18 @@ export interface NewInviteOptions {
   readonly to?: string;
 }
 
+/**
+ * The smallest match length of a full Tavli match (owner, 2026-12-03): a
+ * 1-point match would end after its first Portes game, before the
+ * rotation. Single games keep 1.
+ */
+export const TAVLI_MIN_TARGET_POINTS = 3;
+
+/** The smallest match length an invite for `choice` may have. */
+export function minTargetPoints(choice: OnlineGameChoice): number {
+  return choice === 'tavli' ? TAVLI_MIN_TARGET_POINTS : 1;
+}
+
 /** When an invite made at `now` expires. */
 export function inviteExpiresAt(now: number): number {
   return now + INVITE_TIME_MS;
@@ -149,13 +161,17 @@ export function inviteExpiresAt(now: number): number {
 
 /**
  * A new open invite with `code`, made at `now`. Rejects a bad match
- * length here, as the engine would, so a friend's accept does not fail on it.
+ * length here, as the engine would, so a friend's accept does not fail on it,
+ * and a Tavli match under `TAVLI_MIN_TARGET_POINTS`.
  */
 export function newInvite(options: NewInviteOptions, code: string, now: number): InviteRecord {
   const { from, choice, targetPoints, turnTimeMinutes, to } = options;
   if (from === '') fail('BAD_REQUEST', 'the player id is empty');
   if (!Number.isSafeInteger(targetPoints) || targetPoints < 1) {
     fail('BAD_REQUEST', 'target points must be an integer of 1 or more');
+  }
+  if (targetPoints < minTargetPoints(choice)) {
+    fail('BAD_REQUEST', `a ${choice} match needs ${minTargetPoints(choice)} points or more`);
   }
   if (!isTurnTimeMinutes(turnTimeMinutes)) {
     fail('BAD_REQUEST', 'turn time minutes must be an integer of 1 or more');
