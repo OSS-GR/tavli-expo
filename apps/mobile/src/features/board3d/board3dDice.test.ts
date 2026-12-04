@@ -155,6 +155,36 @@ describe('the 3D dice at rest', () => {
   });
 });
 
+describe('the 3D dice report when they are still', () => {
+  it('after a throw, and again after a double splits', () => {
+    const b = new Board3D(
+      gl as never,
+      theme3D('carved-walnut').model,
+      BOARD3D_GEO,
+      new THREE.Texture(),
+      '#000',
+      getTheme('carved-walnut').dice,
+    );
+    const still = jest.fn();
+    b.onDiceStill = still;
+    b.rollDice([5, 5], null);
+    let t = 1;
+    b.frame(t);
+    b.frame((t += 16));
+    // In the air: not yet.
+    expect(still).not.toHaveBeenCalled();
+    t = settle(b, t, 4000);
+    expect(still).toHaveBeenCalledTimes(1);
+    const views = [0, 1, 2, 3].map(() => ({ value: 5 as const, used: false }));
+    b.setDice(views, true);
+    b.frame((t += 16));
+    // The four slide out: still moving.
+    expect(still).toHaveBeenCalledTimes(1);
+    settle(b, t);
+    expect(still).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('the 3D checkers', () => {
   it('draw as one instanced mesh per color, one instance per checker shown', () => {
     const b = new Board3D(
@@ -166,7 +196,10 @@ describe('the 3D checkers', () => {
       getTheme('carved-walnut').dice,
     );
     const meshes = () =>
-      b.scene.children.filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh);
+      b.scene.children.filter(
+        (c): c is THREE.InstancedMesh =>
+          c instanceof THREE.InstancedMesh && c.geometry instanceof THREE.LatheGeometry,
+      );
     expect(meshes()).toHaveLength(2);
     b.setPicture(
       layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.start, {
@@ -193,7 +226,10 @@ describe('Reduce Motion on the 3D board (parity R8)', () => {
   /** Every checker's place. */
   const places = (b: Board3D) =>
     b.scene.children
-      .filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh)
+      .filter(
+        (c): c is THREE.InstancedMesh =>
+          c instanceof THREE.InstancedMesh && c.geometry instanceof THREE.LatheGeometry,
+      )
       .flatMap((m) =>
         Array.from({ length: m.count }, (_, i) => {
           const at = new THREE.Matrix4();
@@ -255,5 +291,130 @@ describe('the top camera on every board pose (phase 3)', () => {
       expect(got.x).toBeCloseTo(want.x, 1);
       expect(got.y).toBeCloseTo(want.y, 1);
     }
+  });
+});
+
+describe('Plakoto pins on the 3D board (parity M7)', () => {
+  it('lays the pinned checker on the wood and rests the pinner on it', () => {
+    const b = new Board3D(
+      gl as never,
+      theme3D('carved-walnut').model,
+      BOARD3D_GEO,
+      new THREE.Texture(),
+      '#000',
+      getTheme('carved-walnut').dice,
+    );
+    const view = { viewer: 'white' as const, direction: SAMPLE_DIRECTIONS.plakotoPins };
+    const picture = layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.plakotoPins, view);
+    expect(picture.pins).toHaveLength(2);
+    b.setPicture(picture);
+    settle(b, 1);
+    const all = b.scene.children
+      .filter(
+        (c): c is THREE.InstancedMesh =>
+          c instanceof THREE.InstancedMesh && c.geometry instanceof THREE.LatheGeometry,
+      )
+      .flatMap((m) =>
+        Array.from({ length: m.count }, (_, i) => {
+          const at = new THREE.Matrix4();
+          m.getMatrixAt(i, at);
+          return new THREE.Vector3().setFromMatrixPosition(at);
+        }),
+      );
+    expect(all).toHaveLength(30);
+    const at = (x: number, z: number) =>
+      all.filter((p) => Math.hypot(p.x - x, p.z - z) < 0.5).map((p) => p.y);
+    for (const pin of picture.pins) {
+      const under = at(pin.x, pin.y);
+      expect(under).toHaveLength(1);
+      const first = picture.checkers.find((c) => c.key === pin.key.replace(':pinned', ':0'))!;
+      const over = at(first.x, first.y);
+      expect(over).toHaveLength(1);
+      // One checker's thickness higher: it rests on the pinned one.
+      expect(over[0]! - under[0]!).toBeGreaterThan(1);
+    }
+    // Each pinned checker wears a brass ring, as on the Skia board.
+    const rings = b.scene.children.filter(
+      (c): c is THREE.InstancedMesh =>
+        c instanceof THREE.InstancedMesh && c.geometry instanceof THREE.RingGeometry,
+    );
+    expect(rings).toHaveLength(1);
+    expect(rings[0]!.count).toBe(2);
+  });
+});
+
+describe('timed flights on the 3D board (parity C4, C7)', () => {
+  it('waits, flies the checker that lands on the chain, then sets it down', () => {
+    const b = new Board3D(
+      gl as never,
+      theme3D('carved-walnut').model,
+      BOARD3D_GEO,
+      new THREE.Texture(),
+      '#000',
+      getTheme('carved-walnut').dice,
+    );
+    const view = { viewer: 'white' as const, direction: SAMPLE_DIRECTIONS.start };
+    const before = layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.start, view);
+    const after = layoutBoard(BOARD3D_GEO, SAMPLE_POSITIONS.midgame, view);
+    b.setPicture(before);
+    let t = settle(b, 1);
+    // A white checker that rests where none rested before, and a white
+    // place it may have left.
+    const near = (a: { x: number; y: number }, c: { x: number; y: number }) =>
+      Math.hypot(a.x - c.x, a.y - c.y) < 0.5;
+    const landed = after.checkers.find(
+      (c) => c.owner === 'white' && !before.checkers.some((o) => near(o, c)),
+    )!;
+    const left = before.checkers.find(
+      (c) => c.owner === 'white' && !after.checkers.some((o) => near(o, c)),
+    )!;
+    b.setPicture(after);
+    b.fly([
+      {
+        owner: 'white',
+        ids: ['f1'],
+        legs: [{ start: 300, ms: 200, from: left, to: landed }],
+        to: landed,
+      },
+    ]);
+    const pieces = () =>
+      b.scene.children
+        .filter(
+          (c): c is THREE.InstancedMesh =>
+            c instanceof THREE.InstancedMesh && c.geometry instanceof THREE.LatheGeometry,
+        )
+        .flatMap((m) =>
+          Array.from({ length: m.count }, (_, i) => {
+            const at = new THREE.Matrix4();
+            m.getMatrixAt(i, at);
+            return new THREE.Vector3().setFromMatrixPosition(at);
+          }),
+        );
+    const at = (p: { x: number; y: number }) =>
+      pieces().filter((q) => Math.hypot(q.x - p.x, q.z - p.y) < 0.5);
+    b.frame((t += 16));
+    const start = t;
+    // Waiting: still where it left, nothing on the landing yet.
+    while (t < start + 250) b.frame((t += 16));
+    expect(at(left)).toHaveLength(1);
+    expect(at(landed)).toHaveLength(0);
+    // Half way, it is in the air between the two.
+    while (t < start + 400) b.frame((t += 16));
+    expect(at(left)).toHaveLength(0);
+    expect(at(landed)).toHaveLength(0);
+    // Landed on time.
+    while (t < start + 520) b.frame((t += 16));
+    expect(at(landed)).toHaveLength(1);
+    // A chain comes once: the same ids again do nothing.
+    b.fly([
+      {
+        owner: 'white',
+        ids: ['f1'],
+        legs: [{ start: 0, ms: 200, from: left, to: landed }],
+        to: landed,
+      },
+    ]);
+    b.frame((t += 16));
+    expect(at(landed)).toHaveLength(1);
   });
 });

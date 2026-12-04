@@ -30,12 +30,13 @@ const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_THEME_BYTES = 2.5 * 1024 * 1024;
 /**
  * The 3D board's files of one theme (`3d/`: a model and a color map per
- * layout, ADR-0012). The owner raised the cap for 3D themes (2026-12-02):
+ * layout, ADR-0012; `intro/`: the pictures of its game-start intro). The owner raised the cap for 3D themes (2026-12-02):
  * they count apart from the 2D files until the Skia board is removed.
  */
 const MAX_3D_BYTES = 2 * 1024 * 1024;
-/** The 3D board's folder in a theme. */
-const DIR_3D = '3d/';
+/** The 3D board's folders in a theme. */
+const DIRS_3D = ['3d/', 'intro/'];
+const is3D = (f: string) => DIRS_3D.some((d) => f.startsWith(d));
 /** All sounds of one theme together (issue #39). */
 const MAX_SOUND_BYTES = 500 * 1024;
 /** One sound file. Short effects only; nothing streams. */
@@ -101,6 +102,8 @@ describe('theme registry', () => {
     expect(listThemeIds()).toContain('olive-inlay');
     expect(listThemeIds()).toContain('kafeneio-night');
     expect(listThemeIds()).toContain(DEFAULT_THEME_ID);
+    // A new install gets the 3D board's own theme (ADR-0012, phase 8).
+    expect(DEFAULT_THEME_ID).toBe('carved-walnut');
   });
 
   it('gives every theme the geometry contract of the default theme', () => {
@@ -199,20 +202,18 @@ for (const id of listThemeIds()) {
       for (const asset of Object.values(theme.images)) {
         for (const f of imageFileNames(asset)) used.add(f);
       }
-      expect(listFiles(dir).filter((f) => !used.has(f) && !f.startsWith(DIR_3D))).toEqual([]);
+      expect(listFiles(dir).filter((f) => !used.has(f) && !is3D(f))).toEqual([]);
     });
 
     const bytes = (files: string[]) =>
       files.reduce((sum, f) => sum + fs.statSync(path.join(dir, f)).size, 0);
 
     it(`stays under ${MAX_THEME_BYTES / 1024 / 1024} MB`, () => {
-      expect(bytes(listFiles(dir).filter((f) => !f.startsWith(DIR_3D)))).toBeLessThan(
-        MAX_THEME_BYTES,
-      );
+      expect(bytes(listFiles(dir).filter((f) => !is3D(f)))).toBeLessThan(MAX_THEME_BYTES);
     });
 
     it(`keeps its 3D board under ${MAX_3D_BYTES / 1024 / 1024} MB`, () => {
-      expect(bytes(listFiles(dir).filter((f) => f.startsWith(DIR_3D)))).toBeLessThan(MAX_3D_BYTES);
+      expect(bytes(listFiles(dir).filter(is3D))).toBeLessThan(MAX_3D_BYTES);
     });
 
     it('uses every image it lists', () => {

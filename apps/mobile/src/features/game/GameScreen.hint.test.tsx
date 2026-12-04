@@ -5,6 +5,7 @@
  * takes it away. Settings → Show hints turns it off. Screen readers get the
  * same button in the move list, and hear the hint.
  */
+import { targetRingsOf } from '../../../test/boardRenderer';
 import { InlineBotRunner, createAnalyzer, createBot } from '@tavli/bot';
 import {
   applyGameAction,
@@ -52,7 +53,6 @@ import type { Seat } from './seats';
 
 import { runOnFakeTimers, setupUser } from '../../../test/clock';
 import { renderWithRoot } from '../../../test/render';
-import { countNodes, type JsonNode } from '../../../test/tree';
 import { PORTRAIT_SE, resetWindow, setWindow } from '../../../test/window';
 
 const SIZE = { width: 375, height: 500 };
@@ -147,7 +147,7 @@ function best(store: GameStore) {
 }
 
 /** The target rings on the board (the hint's, or a selected checker's). */
-const rings = () => countNodes(screen.toJSON() as JsonNode, 'DashPathEffect');
+const rings = () => targetRingsOf(screen);
 
 const hintButton = () => screen.queryByTestId('hint-button');
 /** The hint's dim circle when it cannot be used (hidden from screen readers). */
