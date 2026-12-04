@@ -218,3 +218,74 @@ export function applyMoveToBoard(
   }
   return { points, bar, outside, off };
 }
+
+/**
+ * The board before `move`: the reverse of `applyMoveToBoard` (#764). The
+ * app uses it to show the other player's last turn to a player who comes
+ * back to an online game.
+ *
+ * Take the moves of a turn back last first. Like `applyMoveToBoard` it
+ * checks only the board, and throws `OUT_OF_RANGE` when `board` cannot be
+ * the board after `move`:
+ *
+ * - The checker leaves `to` (or the `off` count).
+ * - `capture: 'hit'`: the opponent checker comes back from the bar to `to`.
+ * - `capture: 'pin'`: the pin on `to` ends.
+ * - The checker comes back to `from`, the bar or `outside`. A point there
+ *   that holds one free opponent checker and none of the player's: the
+ *   move took the last checker off a pin, so the pin comes back.
+ */
+export function takeBackMove(
+  board: BoardState,
+  player: PlayerId,
+  move: Move,
+  direction: Direction,
+): BoardState {
+  const other = opponent(player);
+  const points = board.points.map((p) => ({ ...p }));
+  const bar = { ...board.bar };
+  const outside = { ...board.outside };
+  const off = { ...board.off };
+  const at = (own: PointNumber) => {
+    const point = points[ownToAbsolute(own, player, direction) - 1];
+    if (point === undefined) boardError(`bad point ${own}`);
+    return point;
+  };
+
+  if (move.to === 'off') {
+    if (off[player] < 1) boardError(`no ${player} checker off`);
+    off[player] -= 1;
+  } else {
+    const point = at(move.to);
+    if (point[player] < 1) boardError(`no ${player} checker on point ${move.to}`);
+    if (point.pinned === player) boardError(`the ${player} checker on ${move.to} is pinned`);
+    point[player] -= 1;
+    if (move.capture !== 'none' && point[player] !== 0) {
+      boardError(`a ${move.capture} on ${move.to} leaves no other ${player} checker there`);
+    }
+    if (move.capture === 'hit') {
+      if (point[other] !== 0 || bar[other] < 1) boardError(`no hit ${other} checker to put back`);
+      bar[other] -= 1;
+      point[other] = 1;
+    } else if (move.capture === 'pin') {
+      if (point.pinned !== other || point[other] !== 1) boardError(`no pin on ${move.to}`);
+      point.pinned = null;
+    }
+  }
+
+  if (move.from === 'bar' || move.from === 'outside') {
+    const from = move.from === 'bar' ? bar : outside;
+    from[player] += 1;
+  } else {
+    const point = at(move.from);
+    if (point[other] > 0 && point.pinned !== other) {
+      // Only a pin lets both players share a point.
+      if (point[player] !== 0 || point[other] !== 1 || point.pinned !== null) {
+        boardError(`point ${move.from} has ${other} checkers`);
+      }
+      point.pinned = other;
+    }
+    point[player] += 1;
+  }
+  return { points, bar, outside, off };
+}

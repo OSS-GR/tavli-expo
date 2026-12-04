@@ -11,6 +11,7 @@ import { resetAnnouncements } from '../src/features/game/useAnnouncement';
 import { resetTurnPushesForTest } from '../src/features/notifications/appTurnPushes';
 import { forgetPushTapsForTest } from '../src/features/notifications/pushTaps';
 import { forgetOnlineAccount } from '../src/features/online/accountHint';
+import { resetSeenTurnsForTest } from '../src/features/online/seenTurns';
 import { resetShownCacheForTest } from '../src/features/online/shownCache';
 import { forgetDevGamesForTest } from '../src/features/online/devGameIds';
 import { forgetRankedRulesForTest } from '../src/features/ranked/rankedRules';
@@ -24,6 +25,7 @@ import { markWhatsNewSeenForTest } from '../src/features/whats-new/seen';
 import { DEFAULT_SETTINGS } from '@/features/settings/settings';
 import { settingsStore } from '../src/features/settings/store';
 
+import { resetAppStateForTest } from './appState';
 import { ON_3D_BOARD, recordBoard3D } from './boardRenderer';
 import { resetOnlineFake } from './onlineFake';
 import { Orientation, setOrientation } from './screenOrientationMock';
@@ -42,6 +44,8 @@ beforeEach(() => {
   // plays no intro (a test of it turns it on), so tests tap the opening card.
   resetIntrosForTest();
   resetShownCacheForTest();
+  resetSeenTurnsForTest();
+  resetAppStateForTest();
   // The phone starts upright (#611, the island side).
   setOrientation(Orientation.PORTRAIT_UP);
 });

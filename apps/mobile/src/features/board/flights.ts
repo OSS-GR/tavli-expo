@@ -324,3 +324,15 @@ function landsAt(earlier: readonly Flight[], flight: Flight): number | null {
   }
   return down;
 }
+
+/**
+ * `flights` starting `ms` later. Until then each checker waits at its
+ * start, so the board shows the turn's start first (the catch-up, #764).
+ */
+export function delayFlights(flights: readonly Flight[], ms: number): Flight[] {
+  return flights.map((f) => ({
+    ...f,
+    delay: f.delay + ms,
+    ...(f.hiddenMs !== undefined ? { hiddenMs: f.hiddenMs + ms } : {}),
+  }));
+}

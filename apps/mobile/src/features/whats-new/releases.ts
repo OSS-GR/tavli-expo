@@ -56,7 +56,8 @@ export type WhatsNewEntryId =
   | 'chat'
   | 'blockedTurns'
   | 'pickFriend'
-  | 'boards3d';
+  | 'boards3d'
+  | 'catchUpTurn';
 
 export interface WhatsNewEntry {
   readonly id: WhatsNewEntryId;
@@ -72,6 +73,10 @@ export interface WhatsNewRelease {
 
 /** Every release, newest first. */
 export const RELEASES: readonly WhatsNewRelease[] = [
+  {
+    date: '2026-12-05',
+    entries: [{ id: 'catchUpTurn', icon: 'history' }],
+  },
   {
     date: '2026-12-04',
     entries: [{ id: 'boards3d', icon: 'layers' }],
