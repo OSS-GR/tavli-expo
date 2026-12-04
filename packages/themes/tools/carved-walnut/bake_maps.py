@@ -22,10 +22,11 @@ Maps (PNG, 8 bit, at 3x = 1131 x 1890 for the portrait layout):
 Run (about half a minute with a GPU):
 
   /Applications/Blender.app/Contents/MacOS/Blender -b -P \
-    packages/themes/tools/carved-walnut/bake_maps.py -- [--only portrait-rotated] [--samples 64]
+    packages/themes/tools/carved-walnut/bake_maps.py -- [--only portrait-rotated] [--samples 64] \
+    [--theme olive-inlay]
 
 It writes into packages/themes/tools/carved-walnut/.render/maps/<layout>/
-(ignored by git).
+(another theme: .render/<theme>/maps/<layout>/; ignored by git).
 """
 
 import json
@@ -42,7 +43,7 @@ import build_board as bb  # noqa: E402
 
 import OpenImageIO as oiio  # noqa: E402  (Blender ships it)
 
-MAPS = os.path.join(HERE, '.render', 'maps')
+MAPS = os.path.join(bb.RENDER, 'maps')
 SCALE = 3
 # The tallest part is a hinge knuckle: TOP + PLATE + KNUCKLE_R = 15.2 pt.
 HEIGHT_MAX = 16.0
@@ -146,7 +147,7 @@ def main():
     scene = bb.reset()
     scene.cycles.samples = opts['samples']
     scene.cycles.use_denoising = False
-    bb.build(layout, W, H)
+    bb.build(layout, W, H, key=key)
     bb.light_and_camera(W, H)
     scene.world.light_settings.distance = AO_DISTANCE
     add_aovs(scene)

@@ -27,7 +27,7 @@ import {
 } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { StyleSheet } from 'react-native-unistyles';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 
 import { layoutBoard, toneOf, type BoardView } from '@/features/board/boardModel';
 import type { BoardIntro } from '@/features/board/boardRenderer';
@@ -52,8 +52,6 @@ import { introPictures } from './introPictures';
 import { KOMBOLOI_AMBER, type IntroPictures } from './introScene3d';
 import { board3DFor, FALLBACK_3D_THEME, theme3D, type ModelShape } from './themes3d';
 import { dragOrbit, pinchOrbit } from './orbit';
-
-const BACKGROUND = '#2A1D14';
 
 export interface Board3DViewProps {
   /**
@@ -263,6 +261,14 @@ export function Board3DView({
   useEffect(() => {
     if (flights) engine.current?.fly(flights);
   }, [flights, picture]);
+  // Around the board the GL view shows the app theme's background, so a
+  // light theme gets a light screen (the view reaches to the window edges).
+  const background = useUnistyles().theme.colors.background;
+  const latestBackground = useRef(background);
+  useEffect(() => {
+    latestBackground.current = background;
+    engine.current?.setBackground(background);
+  }, [background]);
   const latestMarks = useRef(marks);
   useEffect(() => {
     latestMarks.current = marks;
@@ -344,7 +350,7 @@ export function Board3DView({
     if (!b) return;
     if (introAsked && !introStarted.current) {
       introStarted.current = true;
-      void introPictures(shape).then((pictures) => {
+      void introPictures(theme.id, shape).then((pictures) => {
         if (engine.current === b && latestIntro.current) startIntro(b, pictures);
         else introStarted.current = false;
       });
@@ -352,7 +358,7 @@ export function Board3DView({
       if (b.introPlaying) b.skipIntro();
       introStarted.current = false;
     }
-  }, [introAsked, shape]);
+  }, [introAsked, shape, theme.id]);
 
   const statsOn = useRef(false);
   useEffect(() => {
@@ -428,7 +434,7 @@ export function Board3DView({
     const introNeeded =
       latestIntro.current !== null &&
       (!introStarted.current || engine.current?.introPlaying === true);
-    const pictures = introNeeded ? await introPictures(shape) : null;
+    const pictures = introNeeded ? await introPictures(theme.id, shape) : null;
     // The view changed size while the texture loaded: this surface is gone.
     if (!alive.current || mine !== currentSurface.current) return;
     const b = new Board3D(
@@ -436,7 +442,7 @@ export function Board3DView({
       model,
       geo,
       texture,
-      BACKGROUND,
+      latestBackground.current,
       theme.dice,
       lowPower,
     );

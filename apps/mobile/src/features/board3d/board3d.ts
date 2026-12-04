@@ -95,6 +95,9 @@ export const BOARD_SUN = { azimuth: Math.atan2(-0.6, -0.55), elevation: 0.73 };
 export const SUN_TURN = (Math.PI * 2) / 300;
 
 /** How high a picked-up checker floats above the board's top (pt). */
+/** The box's plain outside for a model with none (Carved Walnut's walnut). */
+const PLAIN_OUTSIDE = '#4A2D1A';
+
 const LIFT = 34;
 /** How far above the frame's top a flight that crosses it passes (pt). */
 const FRAME_CLEAR = 10;
@@ -123,6 +126,11 @@ interface Piece {
   readonly base: THREE.Vector3;
   /** Standing on its edge (borne off, in a tray). */
   standing: boolean;
+  /**
+   * Standing across the board's depth (`z`), not its width: in a tray that
+   * runs down the board (the trays at the side of a board on its side).
+   */
+  across: boolean;
   /** The flight now under way: the target it set off for, its length and its peak. */
   readonly aim: THREE.Vector3;
   trip: number;
@@ -155,6 +163,12 @@ const TURNED_SEAT_BACK = 1.3;
 /** A quarter turn about y (the classic board's turn), and back. */
 const QUARTER = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
 const QUARTER_BACK = QUARTER.clone().invert();
+
+/** A checker in a tray stands on its edge, thin along its tray's length. */
+function standUp(p: Piece): void {
+  p.pose.rotation.z = p.standing && !p.across ? Math.PI / 2 : 0;
+  p.pose.rotation.x = p.standing && p.across ? Math.PI / 2 : 0;
+}
 
 /** How much farther the tray strip slides on a board on its side (from past the screen's edge). */
 const SIDE_TRAY_SLIDE = 2;
@@ -247,6 +261,8 @@ export class Board3D {
    * veneer while the intro shows the closed lid (`IntroPictures.outside`).
    */
   private readonly outside: THREE.MeshStandardMaterial;
+  /** The outside's plain color (`BoardModel.outside`). */
+  private readonly outsideColor: string;
   /** The tray strip (`BoardModel.trayCut`): the intro slides it in. */
   private readonly drawer = new THREE.Group();
   private introBeads = KOMBOLOI_AMBER;
@@ -337,7 +353,8 @@ export class Board3D {
       roughness: FINISH.matte.brass,
       metalness: 0.45,
     });
-    this.outside = new THREE.MeshStandardMaterial({ color: '#4A2D1A', roughness: 0.45 });
+    this.outsideColor = model.outside ?? PLAIN_OUTSIDE;
+    this.outside = new THREE.MeshStandardMaterial({ color: this.outsideColor, roughness: 0.45 });
     const materials: Record<PartKind, THREE.Material> = {
       wood: this.wood,
       outside: this.outside,
@@ -393,10 +410,11 @@ export class Board3D {
         this.box.add(mesh);
       }
     }
-    // The table under it, so the box casts its shadow somewhere.
+    // The table under it only catches the box's shadow: around the board the
+    // screen shows the app theme's background (`setBackground`).
     const table = new THREE.Mesh(
       new THREE.PlaneGeometry(W * 6, H * 6),
-      new THREE.MeshStandardMaterial({ color: '#2A1D14', roughness: 0.9 }),
+      new THREE.ShadowMaterial({ color: '#000000', opacity: 0.35 }),
     );
     table.rotation.x = -Math.PI / 2;
     table.position.set(W / 2, 0, H / 2);
@@ -469,6 +487,7 @@ export class Board3D {
           target: new THREE.Vector3(),
           base: new THREE.Vector3(),
           standing: false,
+          across: false,
           aim: new THREE.Vector3(),
           trip: 0,
           peak: 0,
@@ -701,6 +720,12 @@ export class Board3D {
     this.selectRing = selectMark(style, this.radius);
     this.selectRing.visible = false;
     this.scene.add(this.selectRing);
+    this.dirty = true;
+  }
+
+  /** The color around the board: the app theme's background. */
+  setBackground(color: string) {
+    this.renderer.setClearColor(color);
     this.dirty = true;
   }
 
@@ -1014,7 +1039,7 @@ export class Board3D {
     // The veneer is the intro's (cached for the next one): the box's bottom
     // never shows in play.
     this.outside.map = null;
-    this.outside.color.set('#4A2D1A');
+    this.outside.color.set(this.outsideColor);
     this.outside.needsUpdate = true;
     this.drawer.position.set(0, 0, 0);
     this.drawer.visible = true;
@@ -1185,7 +1210,14 @@ export class Board3D {
     this.dirty = true;
     const wanted = new Map<
       string,
-      { x: number; y: number; standing: boolean; owner: PlayerId; layer: number }
+      {
+        x: number;
+        y: number;
+        standing: boolean;
+        across?: boolean;
+        owner: PlayerId;
+        layer: number;
+      }
     >();
     // A pinned checker (Plakoto) lies on the wood, peeking out on the base
     // side; the pinner's first checker rests on it.
@@ -1208,6 +1240,9 @@ export class Board3D {
           x: rect.x + rect.width / 2,
           y: rect.y + rect.height / 2,
           standing: true,
+          // Each slice is thin along the tray's length: across the depth
+          // when the tray runs down the board.
+          across: rect.height < rect.width,
           owner: tray.owner,
           layer: 0,
         });
@@ -1237,6 +1272,7 @@ export class Board3D {
       const wasHidden = !p.pose.visible;
       p.pose.visible = true;
       p.standing = place.standing;
+      p.across = place.across ?? false;
       const y =
         restHeight(this.model, slotKindOf(p.key!)) +
         (place.standing ? this.radius : 0) +
@@ -1422,7 +1458,7 @@ export class Board3D {
       if (p.path !== null && p !== this.dragged) {
         if (this.flyAlong(p, time)) {
           p.pose.scale.setScalar(1);
-          p.pose.rotation.z = p.standing ? Math.PI / 2 : 0;
+          standUp(p);
           moving = true;
           continue;
         }
@@ -1444,7 +1480,7 @@ export class Board3D {
       const lifted = p === this.dragged ? 1.08 : 1;
       const s = p.pose.scale.x + (lifted - p.pose.scale.x) * k;
       p.pose.scale.setScalar(s);
-      p.pose.rotation.z = p.standing ? Math.PI / 2 : 0;
+      standUp(p);
       if (this.selectRing && p.key !== null && p.key === top) {
         this.selectRing.position.set(
           p.pose.position.x,

@@ -16,8 +16,8 @@ in it. The app's 3D engine lights it and casts the shadows itself.
 
 The box is the flat art's, with what the 3D board needs on top: each half
 has round corners at the seam too, the halves' bottoms are parts of their
-own (kind `outside`: the color map is the top's, so they take
-`intro/box-outside.jpg`, or `intro/box-outside-<layout file>.jpg` on the
+own (kind `outside`: the color map is the top's, so they take the theme's
+`<theme>/intro/box-outside.jpg`, or `box-outside-<layout file>.jpg` on the
 landscape boards, the veneer the intro shows on the closed lid), and the
 tray strip is its own part (`drawer`, cut at `trayCut`: a height on the tall
 board, a width on the landscape ones), which the intro slides in once the
@@ -37,6 +37,7 @@ import os
 import sys
 
 import bpy
+from mathutils import Vector
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -44,8 +45,8 @@ sys.path.insert(0, HERE)
 import build_board as bb  # noqa: E402
 
 REPO = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..'))
-OUT = os.path.join(REPO, 'packages', 'themes', 'carved-walnut', '3d')
-RENDER = os.path.join(HERE, '.render')
+OUT = os.path.join(REPO, 'packages', 'themes', bb.THEME, '3d')
+RENDER = bb.RENDER
 
 
 def layout_key():
@@ -60,14 +61,17 @@ KEY = layout_key()
 FILE = bb.LAYOUT_FILES[KEY]
 MODEL = os.path.join(OUT, f'{FILE}.json')
 COLOR = os.path.join(OUT, f'color-{FILE}.jpg')
-POINTS = 'intro-points.png' if FILE == 'portrait' else f'points-{FILE}.png'
+POINTS = 'intro-points.png' if FILE == 'portrait' and bb.THEME == 'carved-walnut' else f'points-{FILE}.png'
+# Over the albedo, in this order: the points, the theme's inlay (inlay3d.mjs:
+# Olive Inlay's point cores go over its points) and Carved Walnut's field wear.
+LAYERS = [POINTS] + ([f'wear-{FILE}.png'] if bb.STYLE['wear'] else [f'inlay-{FILE}.png'])
 
 
 def kind_of(name):
     """The material kind of a part, by its name in build_board.py."""
     if name.startswith(('screw', 'slot', 'claspscrew')):
         return 'brassDark'
-    if name.startswith(('hinge', 'knuckle', 'clasp', 'corner')):
+    if name.startswith(('hinge', 'knuckle', 'clasp', 'corner', 'nail')):
         return 'brass'
     return 'wood'
 
@@ -141,7 +145,7 @@ def color_map():
     """bake_maps.py's albedo with the points and the field wear over it."""
     base = read_png(os.path.join(RENDER, 'maps', FILE, 'albedo.png'))
     out = base[..., :3].copy()
-    for layer in (POINTS, f'wear-{FILE}.png'):
+    for layer in LAYERS:
         top = read_png(os.path.join(RENDER, layer))
         if top.shape != base.shape:
             raise SystemExit(f'{layer} is {top.shape[:2]}, the albedo {base.shape[:2]}')
@@ -161,7 +165,7 @@ def color_map():
     return w, h
 
 
-INTRO = os.path.join(REPO, 'packages', 'themes', 'carved-walnut', 'intro')
+INTRO = os.path.join(REPO, 'packages', 'themes', bb.THEME, 'intro')
 # The tall board keeps the plain name; the others add their layout's file name.
 OUTSIDE = os.path.join(INTRO, 'box-outside.jpg' if FILE == 'portrait' else f'box-outside-{FILE}.jpg')
 OUTSIDE_SCALE = 1.5  # px per pt: the shut lid shows it only a moment, and the 3D files have a 2 MB cap
@@ -228,22 +232,27 @@ def star(px, py, cx, cy, long_r, short_r, inner_r, points=16):
 
 
 def outside_map(layout, W, H, cut):
-    """The box's outside: walnut veneer along the box, a bone and ebony line
-    round each half, and a compass rose of bone and ebony in its middle, as
-    the inlaid backs of old Greek tavli boxes. Only the lid's shows (the
-    intro's closed box); the other half has the same, under the box."""
+    """The box's outside: the theme's veneer along the box, a light and dark
+    line round each half, and a compass rose of the same woods in its middle,
+    as the inlaid backs of old Greek tavli boxes (`STYLES[...]['outside']`:
+    bone and ebony on Carved Walnut's walnut). Only the lid's shows (the
+    intro's closed box); the other half has the same, under the box.
+    Returns the veneer's mean color (sRGB hex): the box's plain outside."""
     s = OUTSIDE_SCALE
     w, h = round(W * s), round(H * s)
     bar = layout['bar']['rect']
     upright = bar['h'] > bar['w']
     mid = (bar['x'] + bar['w'] / 2) * W if upright else (bar['y'] + bar['h'] / 2) * H
     py, px = (np.mgrid[0:h, 0:w] + 0.5) / s
-    out = tiled('frame-worn-walnut.jpg', w, h, 230 * s, turn=True, tint=(0.92, 0.72, 0.22))
-    bone = tiled('point-bone.jpg', w, h, 120 * s)
-    ebony = tiled('point-ebony.jpg', w, h, 120 * s)
-    # The rose's shaded halves: a honey wood (the bone's grain, warmed), so
-    # each kite has a light and a warm side on the dark walnut.
-    rose = tiled('point-bone.jpg', w, h, 120 * s, tint=(0.62, 0.36, 0.14))
+    style = bb.STYLE['outside']
+    veneer, tile, tint = style['veneer']
+    out = tiled(veneer, w, h, tile * s, turn=True, tint=tint)
+    plain = '#' + ''.join(f'{round(float(c) * 255):02X}' for c in to_srgb8(out.reshape(-1, 3).mean(axis=0)))
+    bone = tiled(style['light'], w, h, 120 * s)
+    ebony = tiled(style['dark'], w, h, 120 * s)
+    # The rose's shaded halves: a warmer or darker wood (Carved Walnut: the
+    # bone's grain, warmed), so each kite has a light and a shaded side.
+    rose = tiled(style['rose'][0], w, h, 120 * s, tint=style['rose'][1])
     halves = ((0, 0, mid, H), (mid, 0, cut, H)) if upright else ((0, 0, W, mid), (0, mid, W, cut))
     for rect in halves:
         x0, y0, x1, y1 = rect
@@ -271,8 +280,9 @@ def outside_map(layout, W, H, cut):
     settings = scene.render.image_settings
     settings.file_format = 'JPEG'
     settings.color_mode = 'RGB'
-    settings.quality = 82
+    settings.quality = style['quality']
     img.save_render(OUTSIDE, scene=scene)
+    return plain
 
 
 SEAM_R = 4  # each half's corners at the seam (pt)
@@ -290,20 +300,47 @@ def tray_cut(layout, W, H):
     return ((f1['y'] + f1['h']) * H + tr['y'] * H) / 2
 
 
+def piece_of(layout, W, H, cut):
+    """Which piece the intro moves an object with, as the engine sorts the
+    parts (`Board3D`): the lid (the half before the bar), the tray strip
+    (past `cut`) or the box. Along the engine's axes: x, and z = layout y."""
+    bar = layout['bar']['rect']
+    if bar['w'] > bar['h']:
+        hinge_axis, hinge = 'z', (bar['y'] + bar['h'] / 2) * H
+    else:
+        hinge_axis, hinge = 'x', (bar['x'] + bar['w'] / 2) * W
+    cut_axis = 'x' if hinge_axis == 'x' else 'z'
+
+    def middle(obj, axis):
+        corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+        values = [c.x if axis == 'x' else -c.y for c in corners]
+        return (min(values) + max(values)) / 2
+
+    def piece(obj):
+        if middle(obj, hinge_axis) < hinge - 2:
+            return 'lid'
+        if middle(obj, cut_axis) > cut:
+            return 'drawer'
+        return 'box'
+
+    return piece
+
+
 def main():
     theme = json.load(open(os.path.join(bb.THEMES, 'walnut-kafeneio', 'theme.json')))
     layout = theme['layouts'][KEY]
     W, H = layout['referenceSize']['width'], layout['referenceSize']['height']
     bb.reset()
     cut = tray_cut(layout, W, H)
-    halves, floors, metal, seam = bb.build(layout, W, H, seam_r=SEAM_R, tray_cut=cut)
+    halves, floors, metal, seam = bb.build(layout, W, H, seam_r=SEAM_R, tray_cut=cut, key=KEY)
+    metal = bb.join_plated(metal, piece_of(layout, W, H, cut))
     parts = []
     for o in halves:
         parts.append(part(o, W, H, faces='rest'))
         parts.append(part(o, W, H, faces='bottom', name=f'{o.name}-outside', kind='outside'))
     parts += [part(o, W, H) for o in floors + [seam] + metal]
     cw, ch = color_map()
-    outside_map(layout, W, H, cut)
+    plain = outside_map(layout, W, H, cut)
     model = {
         'layout': KEY,
         'width': W,
@@ -315,6 +352,7 @@ def main():
         'parts': parts,
     }
     model['trayCut'] = cut
+    model['outside'] = plain
     os.makedirs(os.path.dirname(MODEL), exist_ok=True)
     with open(MODEL, 'w') as f:
         json.dump(model, f, separators=(',', ':'))

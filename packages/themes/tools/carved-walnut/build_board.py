@@ -35,7 +35,80 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 THEMES = os.path.normpath(os.path.join(HERE, '..', '..'))
 OUT = os.path.join(THEMES, 'carved-walnut')
-TEX = os.path.join(THEMES, 'tools', 'walnut-kafeneio', 'textures')
+
+
+def theme_arg():
+    """The theme whose 3D board to build (`--theme`, Carved Walnut by
+    default). Only Carved Walnut has flat art from this script; the others
+    get their 3D board only (bake_maps.py, export_3d.py)."""
+    argv = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
+    return argv[argv.index('--theme') + 1] if '--theme' in argv else 'carved-walnut'
+
+
+THEME = theme_arg()
+# Each theme's woods (texture, pt a repeat, tint, and the finish), from its
+# flat art (`tools/<id>/design.mjs`), and its raised metal: `carved` (Walnut
+# Kafeneio's hinges, clasps and corner caps), `night` (the hinges and clasps,
+# with Kafeneio Night's corner plates and nails) or none (Olive Inlay: an
+# inlaid box shows no brass). `wear`: Walnut Kafeneio's worn frame.
+STYLES = {
+    'carved-walnut': {
+        'textures': 'walnut-kafeneio',
+        # Tints match the colors of Walnut Kafeneio's board (measured on its images).
+        'frame': ('frame-worn-walnut.jpg', 230, (0.92, 0.72, 0.22), dict(coat=0.12, spec=0.15)),
+        'field': ('field-walnut.jpg', 330, (1.0, 1.0, 0.85), dict(rough=0.42, coat=0.35, bump=0.06)),
+        'tray': ('frame-worn-walnut.jpg', 200, (0.82, 0.48, 0.09), dict(rough=0.7, coat=0.05, spec=0.15)),
+        'metal': 'carved',
+        'wear': True,
+        # The box's outside (export_3d.py): veneer (texture, tile, tint), the
+        # light and dark inlay woods, the rose's shaded side (texture, tint), and
+        # the JPEG quality (the 3D files of a theme have a 2 MB cap).
+        'outside': dict(
+            veneer=('frame-worn-walnut.jpg', 230, (0.92, 0.72, 0.22)),
+            light='point-bone.jpg',
+            dark='point-ebony.jpg',
+            rose=('point-bone.jpg', (0.62, 0.36, 0.14)),
+            quality=82,
+        ),
+    },
+    'olive-inlay': {
+        'textures': 'olive-inlay',
+        'frame': ('frame-olive-streak.jpg', 260, (1, 1, 1), dict(rough=0.5, coat=0.2, spec=0.35)),
+        'field': ('field-olive.jpg', 230, (1, 1, 1), dict(rough=0.45, coat=0.3, bump=0.06)),
+        'tray': ('frame-olive-streak.jpg', 220, (0.8, 0.72, 0.62), dict(rough=0.6, coat=0.1, spec=0.25)),
+        'metal': None,
+        'wear': False,
+        # Light olive veneer with mahogany and wenge lines, as the board's points.
+        'outside': dict(
+            veneer=('frame-olive-streak.jpg', 260, (1, 1, 1)),
+            light='point-mahogany.jpg',
+            dark='point-wenge.jpg',
+            rose=('point-mahogany.jpg', (0.55, 0.5, 0.45)),
+            quality=78,
+        ),
+    },
+    'kafeneio-night': {
+        'textures': 'kafeneio-night',
+        'frame': ('frame-black-walnut.jpg', 260, (1, 1, 1), dict(rough=0.4, coat=0.3, spec=0.3)),
+        'field': ('field-mahogany.jpg', 260, (1, 1, 1), dict(rough=0.4, coat=0.35, bump=0.06)),
+        'tray': ('frame-black-walnut.jpg', 220, (0.85, 0.85, 0.85), dict(rough=0.55, coat=0.1, spec=0.2)),
+        'metal': 'night',
+        'wear': False,
+        # Black walnut with ash and rosewood lines, the rose's shade a brass honey.
+        'outside': dict(
+            veneer=('frame-black-walnut.jpg', 260, (1, 1, 1)),
+            light='point-ash.jpg',
+            dark='point-rosewood.jpg',
+            rose=('point-ash.jpg', (0.78, 0.58, 0.26)),
+            quality=70,
+        ),
+    },
+}
+STYLE = STYLES[THEME]
+TEX = os.path.join(THEMES, 'tools', STYLE['textures'], 'textures')
+# What the tools make for the theme and keep (ignored by git): Carved
+# Walnut's own at the top, another theme's in a folder of its own.
+RENDER = os.path.join(HERE, '.render') if THEME == 'carved-walnut' else os.path.join(HERE, '.render', THEME)
 
 LAYOUT_FILES = {
     'portrait-rotated': 'portrait',
@@ -401,8 +474,9 @@ def cylinder(name, x, y, z, radius, depth, material, axis='z'):
     return obj
 
 
-def brass_work(W, H, mid, vertical, brass, dark):
-    """Hinges on the seam, a clasp at each end, caps on the four corners."""
+def brass_work(W, H, mid, vertical, brass, dark, corners=True):
+    """Hinges on the seam, a clasp at each end, caps on the four corners
+    (with `corners`)."""
     # Seam space: `a` along the seam, `c` across it; back to board x, y.
     def at(a, c):
         return (c, a) if vertical else (a, c)
@@ -439,7 +513,7 @@ def brass_work(W, H, mid, vertical, brass, dark):
         metal.append(cylinder(f'claspscrew{k}', x, y, TOP + 0.85, 1.6, 0.3, dark))
     arm, width = CORNER
     r = CORNER_R
-    for k, (x, y) in enumerate([(0, 0), (W, 0), (0, H), (W, H)]):
+    for k, (x, y) in enumerate([(0, 0), (W, 0), (0, H), (W, H)] if corners else []):
         sx = 1 if x == 0 else -1
         sy = 1 if y == 0 else -1
         # An L whose outer corner follows the board's rounded corner.
@@ -455,7 +529,76 @@ def brass_work(W, H, mid, vertical, brass, dark):
     return metal
 
 
-def build(layout, W, H, seam_r=0, tray_cut=None):
+NAIL_HIGH = 0.55  # a nail head over the wood (pt)
+
+
+def nail(name, x, y, z, r, material):
+    """A domed brass nail head."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=3, radius=1, location=(x, -y, z))
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.scale = (r, r, NAIL_HIGH)
+    bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.object.shade_smooth()
+    obj.data.materials.append(material)
+    return obj
+
+
+def night_brass(W, H, brass, plan):
+    """Kafeneio Night's corner plates and frame nails (`brass3d` in its
+    design.mjs, written by inlay3d.mjs): each plate an L whose arms end in a
+    chamfer, round at the board's corner, held by three nails."""
+    metal = []
+    r = CORNER_R
+    for k, c in enumerate(plan['corners']):
+        (ox, oy), (ux, _), (_, vy) = c['at'], c['u'], c['v']
+        a, t = c['arm'], c['width']
+        local = [(0, a)]
+        for n in range(ARC + 1):
+            ang = math.pi - 0.5 * math.pi * n / ARC
+            local.append((r + r * math.cos(ang), r - r * math.sin(ang)))
+        local += [(a, 0), (a - t * 0.7, t), (t, t), (t, a - t * 0.7)]
+        obj = slab(f'cornerplate{k}', [(ox + ux * u, oy + vy * v) for u, v in local], TOP - 0.2, TOP + 0.6, brass)
+        obj.modifiers.new('soft', 'BEVEL').width = 0.3
+        metal.append(obj)
+        for n, (u, v) in enumerate([(t * 0.5, t * 0.5), (a - t * 1.15, t * 0.5), (t * 0.5, a - t * 1.15)]):
+            metal.append(nail(f'nailc{k}{n}', ox + ux * u, oy + vy * v, TOP + 0.6, plan['nail'] * 0.9, brass))
+    for k, (x, y) in enumerate(plan['nails']):
+        metal.append(nail(f'nail{k}', x, y, TOP, plan['nail'], brass))
+    return metal
+
+
+def join_plated(metal, region):
+    """Kafeneio Night's plates and nails as one part for each piece the intro
+    moves (`region(obj)`: the lid, the box or the tray strip), not a draw
+    call each. Only for the export: the brass color runs top to bottom of
+    each object (`brass_material`), so the maps are baked from the parts apart."""
+    plated = [o for o in metal if o.name.startswith(('nail', 'cornerplate'))]
+    groups = {}
+    for o in plated:
+        groups.setdefault(region(o), []).append(o)
+    for name, group in sorted(groups.items()):
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in group:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = group[0]
+        bpy.ops.object.join()
+        group[0].name = f'nails-{name}'
+    kept = {id(g[0]) for g in groups.values()}
+    return [o for o in metal if o not in plated or id(o) in kept]
+
+
+def brass_plan(key):
+    """The theme's raised brass for one layout (inlay3d.mjs), or None."""
+    path = os.path.join(RENDER, f'brass-{LAYOUT_FILES[key]}.json')
+    if STYLE['metal'] != 'night':
+        return None
+    if not os.path.exists(path):
+        raise SystemExit(f'{path} is missing: run node packages/themes/tools/inlay3d.mjs {THEME}')
+    return json.load(open(path))
+
+
+def build(layout, W, H, seam_r=0, tray_cut=None, key=None):
     """The board. The 3D export asks for more than the flat art: `seam_r`
     rounds the halves' corners at the seam, and `tray_cut` (layout y on the
     tall board, x on a board with an upright bar) builds the tray strip as a
@@ -465,10 +608,11 @@ def build(layout, W, H, seam_r=0, tray_cut=None):
     bx0, by0, bx1, by1 = rect_pt(layout['bar']['rect'], W, H)
     rotate = 0 if vertical else 90  # the grain runs along the board, as on Walnut Kafeneio
 
-    # Tints match the colors of Walnut Kafeneio's board (measured on its images).
-    frame_mat = wood('frame', 'frame-worn-walnut.jpg', 230, rotate, tint=(0.92, 0.72, 0.22), coat=0.12, spec=0.15)
-    field_mat = wood('field', 'field-walnut.jpg', 330, rotate, tint=(1.0, 1.0, 0.85), rough=0.42, coat=0.35, bump=0.06)
-    tray_mat = wood('tray', 'frame-worn-walnut.jpg', 200, rotate, tint=(0.82, 0.48, 0.09), rough=0.7, coat=0.05, spec=0.15)
+    def styled(name):
+        texture, tile, tint, finish = STYLE[name]
+        return wood(name, texture, tile, rotate, tint=tint, **finish)
+
+    frame_mat, field_mat, tray_mat = styled('frame'), styled('field'), styled('tray')
     brass = brass_material()
     brass_dark = plain('brass-dark', (0.3, 0.2, 0.06), metallic=1.0, rough=0.45)
     seam_mat = plain('seam', (0.03, 0.02, 0.015), rough=0.9)
@@ -514,8 +658,14 @@ def build(layout, W, H, seam_r=0, tray_cut=None):
         seam = box('seam', 2, mid - 3, W - 2, mid + 3, 0, 2, seam_mat)
 
     seam_ends = [(mid, 0), (mid, H)] if vertical else [(0, mid), (W, mid)]
-    add_wear(frame_mat, wear_mask(W, H, [(0, 0), (W, 0), (0, H), (W, H), *seam_ends]), W, H)
-    metal = brass_work(W, H, mid, vertical, brass, brass_dark)
+    if STYLE['wear']:
+        add_wear(frame_mat, wear_mask(W, H, [(0, 0), (W, 0), (0, H), (W, H), *seam_ends]), W, H)
+    metal = []
+    if STYLE['metal'] == 'carved':
+        metal = brass_work(W, H, mid, vertical, brass, brass_dark)
+    elif STYLE['metal'] == 'night':
+        metal = brass_work(W, H, mid, vertical, brass, brass_dark, corners=False)
+        metal += night_brass(W, H, brass, brass_plan(key))
     # Bake the cuts in, then drop the cutters: a render never evaluates an
     # object hidden from it, so a live boolean would cut nothing there.
     dg = bpy.context.evaluated_depsgraph_get()
@@ -638,6 +788,8 @@ def to_webp(png, stem, W, H):
 
 
 def main():
+    if THEME != 'carved-walnut':
+        raise SystemExit('Only Carved Walnut has flat art from here: use bake_maps.py and export_3d.py')
     opts = args()
     theme = json.load(open(os.path.join(THEMES, 'walnut-kafeneio', 'theme.json')))
     os.makedirs(OUT, exist_ok=True)

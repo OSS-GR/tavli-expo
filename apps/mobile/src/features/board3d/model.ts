@@ -43,6 +43,11 @@ export interface BoardModel {
    * past it are the strip, which the intro slides in once the lid is open.
    */
   readonly trayCut?: number;
+  /**
+   * The box's plain outside (sRGB hex): its veneer's mean color, seen while
+   * the intro turns the box. Carved Walnut's walnut when missing.
+   */
+  readonly outside?: string;
   readonly parts: readonly ModelPart[];
 }
 

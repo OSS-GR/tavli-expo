@@ -117,8 +117,11 @@ timeline and the camera path are this plan's, at the same frames.
 
 - The box: the model's far half is the lid, turned about the bar's middle.
   The model's undersides (`outside` parts, from `export_3d.py`) carry the
-  box's inlaid outside while the intro plays: walnut veneer, an ebony and
-  bone border and a compass rose (`intro/box-outside.jpg`). The outer
+  box's inlaid outside while the intro plays: the theme's veneer, a border
+  and a compass rose of its inlay woods (Carved Walnut: walnut, ebony and
+  bone; `<theme>/intro/box-outside.jpg`, picked by `introPictures`). The
+  plain outside, seen while the box turns, is the veneer's mean color
+  (`BoardModel.outside`). The outer
   corners of each half are rounded (`SEAM_R`).
 - The tray strip is its own piece (`trayCut` in the model). While the box is
   closed it waits off to the chair's side, so the two closed halves are the
