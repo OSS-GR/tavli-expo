@@ -20,6 +20,8 @@ import { StyleSheet } from 'react-native-unistyles';
 
 import { ActionButton } from '@/components/ActionButton';
 import { SegmentedControl } from '@/components/settings/SegmentedControl';
+import { BOARD_RENDERERS } from '@/features/board/boardRenderer';
+import { settingsStore, useSettings } from '@/features/settings/store';
 import { countIn, layoutBoard, topCheckerKey, type BoardView } from '@/features/board/boardModel';
 import { useBoardTheme } from '@/features/board/boardTheme';
 import { hitAreas, hitTest, type Slot } from '@/features/board/geometry';
@@ -55,6 +57,8 @@ const start = (): BoardState => SAMPLE_POSITIONS.start;
 
 export function Board3DScreen() {
   const { t } = useTranslation();
+  // Which board the games draw (a dev build only, ADR-0012).
+  const renderer = useSettings((st) => st.boardRenderer);
   const [mode, setMode] = useState<Mode>('play');
   const [board, setBoard] = useState<BoardState>(start);
   const [camera, setCamera] = useState<CameraMode>('top');
@@ -265,6 +269,16 @@ export function Board3DScreen() {
         </View>
       ) : (
         <View style={styles.controls}>
+          <SegmentedControl
+            testID="board3d-renderer"
+            label={t('dev.board3d.renderer')}
+            value={renderer}
+            onChange={(value) => settingsStore.getState().setSetting('boardRenderer', value)}
+            options={BOARD_RENDERERS.map((value) => ({
+              value,
+              label: t(`dev.board3d.renderers.${value}`),
+            }))}
+          />
           <SegmentedControl
             testID="board3d-mode"
             label={t('dev.board3d.mode')}

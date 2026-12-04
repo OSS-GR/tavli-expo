@@ -77,6 +77,8 @@ export function MatchScreen({
   const flow = useGameStore(store, (s) => s.flow);
   const dispatch = useGameStore(store, (s) => s.dispatch);
   const [overlay, setOverlay] = useState<Overlay>('none');
+  // Dev builds: the menu's Replay intro plays the game-start intro again.
+  const [introReplay, setIntroReplay] = useState(0);
   const [uiRng] = useState(() => createLocalRng());
   // A new speed applies from the bot's next turn.
   const botSpeed = useSettings((s) => s.botSpeed);
@@ -156,6 +158,14 @@ export function MatchScreen({
           close();
           onSettings();
         }}
+        {...(__DEV__
+          ? {
+              onReplayIntro: () => {
+                close();
+                setIntroReplay((n) => n + 1);
+              },
+            }
+          : {})}
         exitHint={t('game.menu.exitHint')}
         onExit={() => {
           close();
@@ -236,9 +246,11 @@ export function MatchScreen({
         openingTaps={setup.mode === 'bot' ? 'one' : 'perPlayer'}
         {...(bot ? { bot } : {})}
         paused={paused || overlay !== 'none'}
+        away={paused}
         // The menu or a dialog is open: screen readers skip the game under it.
         covered={content !== null}
         onOpenMenu={() => setOverlay('menu')}
+        introReplay={introReplay}
         onHome={onExit}
         onMatchOver={onMatchOver}
         {...(onReview ? { onReview } : {})}

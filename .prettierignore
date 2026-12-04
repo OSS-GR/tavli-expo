@@ -22,3 +22,5 @@ docs/
 packages/themes/**/*.webp
 packages/themes/**/*.png
 packages/themes/**/*.jpg
+# Local renders of the Blender tools (gitignored).
+packages/themes/tools/**/.render/

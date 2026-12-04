@@ -36,7 +36,22 @@ import { createDie, dieCorner, type Die3D, type DieStyle } from './dice3d';
 import { flightHeight, glideTurn, lowestReach, REST_HOLD_MS, sceneTurn } from './diceMath';
 import { disposeMark, selectMark, targetMark } from './marks3d';
 import { arcHop, arcPeak, topKeyOf, towerPlaces } from './stacks3d';
+import { chainAt, legEase, type Chain } from './flights3d';
 import { clampOrbit, MAX_PITCH, orbitEye, orbitFrom, type Orbit } from './orbit';
+import {
+  introCamera,
+  introDebug,
+  introFrame,
+  topCamera,
+  TRAY_SLIDE,
+  type IntroCamera,
+} from './intro3d';
+import {
+  introScenery,
+  KOMBOLOI_AMBER,
+  type IntroPictures,
+  type IntroScenery,
+} from './introScene3d';
 import { decodePart, restHeight, type BoardModel, type PartKind } from './model';
 import { FrameStats, type FrameSummary } from './frameStats';
 import { topFrame, type TopFrame } from './screenMap';
@@ -66,6 +81,8 @@ export interface BoardMarks3D {
     kind: 'point' | 'bar' | 'tray';
     steps: number;
   }[];
+  /** Checkers to touch now (the tutorial's cue, the hint): board points of checkers, ringed like the selected one. */
+  readonly cues?: readonly { x: number; y: number }[];
 }
 
 /** The sun of the board renders: from the top left, 42° up (build_board.py). */
@@ -78,6 +95,9 @@ export const BOARD_SUN = { azimuth: Math.atan2(-0.6, -0.55), elevation: 0.73 };
 export const SUN_TURN = (Math.PI * 2) / 300;
 
 /** How high a picked-up checker floats above the board's top (pt). */
+/** The box's plain outside for a model with none (Carved Walnut's walnut). */
+const PLAIN_OUTSIDE = '#4A2D1A';
+
 const LIFT = 34;
 /** How far above the frame's top a flight that crosses it passes (pt). */
 const FRAME_CLEAR = 10;
@@ -106,16 +126,77 @@ interface Piece {
   readonly base: THREE.Vector3;
   /** Standing on its edge (borne off, in a tray). */
   standing: boolean;
+  /**
+   * Standing across the board's depth (`z`), not its width: in a tray that
+   * runs down the board (the trays at the side of a board on its side).
+   */
+  across: boolean;
   /** The flight now under way: the target it set off for, its length and its peak. */
   readonly aim: THREE.Vector3;
   trip: number;
   peak: number;
+  /** A flight the screen timed (`fly`): its legs in scene points, and when it began. */
+  path: { legs: PathLeg[]; t0: number | null } | null;
+}
+
+/** One leg of a timed flight, in the scene's points (y up). */
+interface PathLeg {
+  readonly start: number;
+  readonly ms: number;
+  readonly from: THREE.Vector3;
+  readonly to: THREE.Vector3;
+  readonly peak: number;
 }
 
 function slotKindOf(key: string): 'point' | 'bar' | 'tray' {
   if (key.startsWith('bar')) return 'bar';
   if (key.startsWith('tray')) return 'tray';
   return 'point';
+}
+
+/** How much farther back the intro's chair sits on a wide (landscape) screen. */
+const SIDE_SEAT_BACK = 1.5;
+
+/** How much farther back the chair sits for the classic board on a tall screen (the shut box is deeper than wide). */
+const TURNED_SEAT_BACK = 1.3;
+
+/** A quarter turn about y (the classic board's turn), and back. */
+const QUARTER = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+const QUARTER_BACK = QUARTER.clone().invert();
+
+/** A checker in a tray stands on its edge, thin along its tray's length. */
+function standUp(p: Piece): void {
+  p.pose.rotation.z = p.standing && !p.across ? Math.PI / 2 : 0;
+  p.pose.rotation.x = p.standing && p.across ? Math.PI / 2 : 0;
+}
+
+/** How much farther the tray strip slides on a board on its side (from past the screen's edge). */
+const SIDE_TRAY_SLIDE = 2;
+
+/** How far above the board the intro ends (pt): far enough to look flat. */
+const INTRO_END_DISTANCE = 12000;
+
+/** The middle of a part along model x (`axis` 0) or z (`axis` 2). */
+function middleOf(positions: Float32Array, axis: 0 | 2): number {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = axis; i < positions.length; i += 3) {
+    lo = Math.min(lo, positions[i]!);
+    hi = Math.max(hi, positions[i]!);
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * Where the box opens: along the bar's middle. A bar across the board (the
+ * tall board) hinges along x and the far half is the lid; an upright bar (the
+ * boards on their side) hinges along z and the left half is the lid.
+ */
+interface Hinge {
+  /** The model axis the hinge's place is measured on: z (2) or x (0). */
+  readonly axis: 0 | 2;
+  /** The hinge's place on that axis (model pt). */
+  readonly at: number;
 }
 
 /** expo-gl logs every `pixelStorei` it does not know; three sets several. Keep the two it has. */
@@ -156,6 +237,43 @@ export class Board3D {
   private throw: { plan: ThrowPlan; spins: [DieSpin, DieSpin]; flightMs: number } | null = null;
   private throwStart = -1;
   private throwDone = true;
+  /** The board's parts, and the lid among them (the far half), for the intro. */
+  private readonly box = new THREE.Group();
+  private readonly lid = new THREE.Group();
+  /** Where the lid turns, or `null` when the board has none. */
+  private readonly hinge: Hinge | null;
+  /** The intro in play: when it started (frame time, -1 until the first frame). */
+  private intro: {
+    start: number;
+    /** Where it starts (ms into the intro): not 0 when it goes on from another board. */
+    from: number;
+    /** How far it has played (ms), at the last frame. */
+    at: number;
+    /** Held where it is (the game menu is open): it goes on from there. */
+    held: boolean;
+    onDone: () => void;
+    scenery: IntroScenery | null;
+  } | null = null;
+  /** The plain table under the box in play (the intro has its own). */
+  private readonly ground: THREE.Mesh;
+  /**
+   * The box's outside (the halves' bottoms): plain wood, and the inlaid
+   * veneer while the intro shows the closed lid (`IntroPictures.outside`).
+   */
+  private readonly outside: THREE.MeshStandardMaterial;
+  /** The outside's plain color (`BoardModel.outside`). */
+  private readonly outsideColor: string;
+  /** The tray strip (`BoardModel.trayCut`): the intro slides it in. */
+  private readonly drawer = new THREE.Group();
+  private introBeads = KOMBOLOI_AMBER;
+  /** The dice, kept out of sight while the intro plays. */
+  private readonly diceLayer = new THREE.Group();
+  /**
+   * Called once the dice stop moving after a roll or a new look (a double's
+   * split, a used die): the screen waits on it before the bot thinks.
+   */
+  onDiceStill: (() => void) | null = null;
+  private diceStillDue = false;
   /** Button throws alternate their slight sideways angle, as in the game. */
   private buttonTurns = 0;
   private readonly pieces: Piece[] = [];
@@ -170,6 +288,8 @@ export class Board3D {
   /** The target marks now shown, and the ring round the picked checker. */
   private targetMarks: THREE.Group[] = [];
   private selectRing: THREE.Group | null = null;
+  /** One ring per cued checker (parity P14, P18), with the board point it rings. */
+  private cueRings: { ring: THREE.Group; x: number; y: number }[] = [];
   private highlights: HighlightStyles | null = null;
   private selected: string | null = null;
   private readonly radius: number;
@@ -233,8 +353,11 @@ export class Board3D {
       roughness: FINISH.matte.brass,
       metalness: 0.45,
     });
+    this.outsideColor = model.outside ?? PLAIN_OUTSIDE;
+    this.outside = new THREE.MeshStandardMaterial({ color: this.outsideColor, roughness: 0.45 });
     const materials: Record<PartKind, THREE.Material> = {
       wood: this.wood,
+      outside: this.outside,
       brass: this.brass,
       brassDark: new THREE.MeshStandardMaterial({
         color: '#4A3212',
@@ -242,6 +365,29 @@ export class Board3D {
         metalness: 0.6,
       }),
     };
+    // The box turns about its middle in the intro; in play it sits still and
+    // its parts are where the model has them. The lid is the half before the
+    // bar: the far half of the tall board, the left half of a board on its
+    // side (an upright bar). The tray strip past `trayCut` is the drawer.
+    const bar = geo.layout.bar.rect;
+    this.hinge =
+      bar.w > bar.h
+        ? { axis: 2, at: (bar.y + bar.h / 2) * H }
+        : bar.h > bar.w
+          ? { axis: 0, at: (bar.x + bar.w / 2) * W }
+          : null;
+    this.box.position.set(W / 2, 0, H / 2);
+    this.scene.add(this.box);
+    this.scene.add(this.diceLayer);
+    const hinge = this.hinge;
+    if (hinge?.axis === 2) this.lid.position.set(-W / 2, model.top, hinge.at - H / 2);
+    if (hinge?.axis === 0) this.lid.position.set(hinge.at - W / 2, model.top, -H / 2);
+    if (hinge) this.box.add(this.lid);
+    this.box.add(this.drawer);
+    const cut = model.trayCut;
+    // The tray strip runs across the hinge: it sits past the far end of the
+    // other axis.
+    const cutAxis = hinge?.axis === 0 ? 0 : 2;
     for (const part of model.parts) {
       const d = decodePart(part);
       const geometry = new THREE.BufferGeometry();
@@ -252,17 +398,29 @@ export class Board3D {
       const mesh = new THREE.Mesh(geometry, materials[d.kind]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      this.scene.add(mesh);
+      if (hinge && middleOf(d.positions, hinge.axis) < hinge.at - 2) {
+        if (hinge.axis === 2) mesh.position.set(0, -model.top, -hinge.at);
+        else mesh.position.set(-hinge.at, -model.top, 0);
+        this.lid.add(mesh);
+      } else if (cut !== undefined && middleOf(d.positions, cutAxis) > cut) {
+        mesh.position.set(-W / 2, 0, -H / 2);
+        this.drawer.add(mesh);
+      } else {
+        mesh.position.set(-W / 2, 0, -H / 2);
+        this.box.add(mesh);
+      }
     }
-    // The table under it, so the box casts its shadow somewhere.
+    // The table under it only catches the box's shadow: around the board the
+    // screen shows the app theme's background (`setBackground`).
     const table = new THREE.Mesh(
       new THREE.PlaneGeometry(W * 6, H * 6),
-      new THREE.MeshStandardMaterial({ color: '#2A1D14', roughness: 0.9 }),
+      new THREE.ShadowMaterial({ color: '#000000', opacity: 0.35 }),
     );
     table.rotation.x = -Math.PI / 2;
     table.position.set(W / 2, 0, H / 2);
     table.receiveShadow = true;
     this.scene.add(table);
+    this.ground = table;
 
     // Checkers: a turned profile, bone and ebony.
     const r = this.radius;
@@ -293,6 +451,8 @@ export class Board3D {
         };
     const instanced = (owner: PlayerId) => {
       const mesh = new THREE.InstancedMesh(lathe, looks[owner], 15);
+      // Written again on every frame a checker moves.
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       // The checkers spread over the board; the lathe's own bounds sit at the origin.
@@ -312,6 +472,7 @@ export class Board3D {
       roughness: 0.4,
     });
     this.pinRings = new THREE.InstancedMesh(ring, this.pinRing, 15);
+    this.pinRings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.pinRings.frustumCulled = false;
     this.pinRings.count = 0;
     this.scene.add(this.pinRings);
@@ -326,9 +487,11 @@ export class Board3D {
           target: new THREE.Vector3(),
           base: new THREE.Vector3(),
           standing: false,
+          across: false,
           aim: new THREE.Vector3(),
           trip: 0,
           peak: 0,
+          path: null,
         });
       }
     }
@@ -519,6 +682,19 @@ export class Board3D {
         this.targetMarks.push(m);
       }
     }
+    for (const c of this.cueRings) {
+      this.scene.remove(c.ring);
+      disposeMark(c.ring);
+    }
+    this.cueRings = [];
+    if (this.highlights) {
+      for (const c of marks?.cues ?? []) {
+        const ring = selectMark(this.highlights, this.radius);
+        ring.visible = false;
+        this.scene.add(ring);
+        this.cueRings.push({ ring, x: c.x, y: c.y });
+      }
+    }
     this.dirty = true;
   }
 
@@ -544,6 +720,12 @@ export class Board3D {
     this.selectRing = selectMark(style, this.radius);
     this.selectRing.visible = false;
     this.scene.add(this.selectRing);
+    this.dirty = true;
+  }
+
+  /** The color around the board: the app theme's background. */
+  setBackground(color: string) {
+    this.renderer.setClearColor(color);
     this.dirty = true;
   }
 
@@ -598,7 +780,7 @@ export class Board3D {
     while (this.dice.length < 4) {
       const die = createDie(dieSize, this.dieStyle);
       this.dice.push(die);
-      this.scene.add(die.group);
+      this.diceLayer.add(die.group);
       shown.push(false);
     }
     for (const die of this.dice) {
@@ -609,8 +791,12 @@ export class Board3D {
         this.model.height / 2,
       );
     }
+    // The intro may be playing: the layer shows for this one draw.
+    const layerShown = this.diceLayer.visible;
+    this.diceLayer.visible = true;
     this.renderer.compile(this.scene, this.camera);
     this.renderer.render(this.scene, this.camera);
+    this.diceLayer.visible = layerShown;
     this.dice.forEach((d, i) => {
       d.group.visible = shown[i]!;
     });
@@ -656,7 +842,7 @@ export class Board3D {
       if (!die) {
         die = createDie(dieSize, this.dieStyle);
         this.dice.push(die);
-        this.scene.add(die.group);
+        this.diceLayer.add(die.group);
       }
       die.setFaces(spins[i]!.faces, spins[i]!.pipTurns);
       die.group.visible = true;
@@ -673,6 +859,7 @@ export class Board3D {
     this.throw = { plan, spins, flightMs: flight.durationMs };
     this.throwStart = -1;
     this.throwDone = false;
+    this.diceStillDue = true;
     this.dirty = true;
     return {
       cues: still ? [] : hitCues(flight.hits),
@@ -688,6 +875,7 @@ export class Board3D {
   setDice(dice: readonly DieView[], split: boolean) {
     this.diceViews = dice;
     this.split = split;
+    this.diceStillDue = true;
     this.dirty = true;
   }
 
@@ -708,7 +896,7 @@ export class Board3D {
       if (!die) {
         die = createDie(dieSize, this.dieStyle);
         this.dice.push(die);
-        this.scene.add(die.group);
+        this.diceLayer.add(die.group);
       }
       let rest = this.rest[i];
       if (!rest) {
@@ -764,6 +952,243 @@ export class Board3D {
     return moving;
   }
 
+  /**
+   * Plays the game-start intro (`intro3d.ts`): the box drops on the table,
+   * the lid opens, the view rises to the top view, the checkers come in.
+   * Calls `onDone` at the end, or at `skipIntro`. Returns `false` (and plays
+   * nothing) for a board with no lid. A board on its side (landscape) opens
+   * the same way, about its upright bar. A turned view (the classic board:
+   * the tall model a quarter round) plays the tall board's intro turned with
+   * it, the chair at the board's long side (`turnedIntro`).
+   * With `pictures`, the box lands in the kafeneio (`introScene3d.ts`);
+   * without, on the plain table.
+   */
+  playIntro(
+    onDone: () => void,
+    pictures: IntroPictures | null = null,
+    /** Go on from here (ms into the intro): the phone turned and a new board took over. */
+    from = 0,
+  ): boolean {
+    if (this.hinge === null) return false;
+    let scenery: IntroScenery | null = null;
+    if (pictures) {
+      const { localSeat } = this.introCameras();
+      const aspect = this.size.width / this.size.height || 1;
+      const turned = this.turnedIntro;
+      const { width: W, height: H } = this.model;
+      // The kafeneio is built round the chair, in the chair's own frame.
+      scenery = introScenery(
+        turned ? H : W,
+        turned ? W : H,
+        { ...localSeat, aspect },
+        pictures,
+        this.introBeads,
+      );
+      if (turned) {
+        scenery.group.rotation.y = -Math.PI / 2;
+        scenery.group.position.x = W;
+      }
+      this.scene.add(scenery.group);
+      this.ground.visible = false;
+    }
+    this.intro = { start: -1, from, at: from, held: false, onDone, scenery };
+    // No dice on the table while the box comes in: the game shows its own
+    // opening once the intro ends.
+    this.diceLayer.visible = false;
+    if (pictures) {
+      this.outside.map = pictures.outside;
+      this.outside.color.set('#FFFFFF');
+      this.outside.needsUpdate = true;
+    }
+    this.dirty = true;
+    return true;
+  }
+
+  /** Ends the intro now, on the game's top view. */
+  skipIntro() {
+    const intro = this.intro;
+    if (!intro) return;
+    this.endIntro();
+    intro.onDone();
+  }
+
+  /**
+   * Holds the intro on its frame (the game menu is over it), or lets it go
+   * on from there. A hold ends nothing.
+   */
+  holdIntro(held: boolean) {
+    if (this.intro) this.intro.held = held;
+  }
+
+  get introPlaying(): boolean {
+    return this.intro !== null;
+  }
+
+  /** How far the intro in play has gone (ms), or `null` with none. */
+  get introAt(): number | null {
+    return this.intro?.at ?? null;
+  }
+
+  private endIntro() {
+    const scenery = this.intro?.scenery;
+    if (scenery) {
+      this.scene.remove(scenery.group);
+      scenery.dispose();
+    }
+    this.ground.visible = true;
+    // The veneer is the intro's (cached for the next one): the box's bottom
+    // never shows in play.
+    this.outside.map = null;
+    this.outside.color.set(this.outsideColor);
+    this.outside.needsUpdate = true;
+    this.drawer.position.set(0, 0, 0);
+    this.drawer.visible = true;
+    this.diceLayer.visible = true;
+    this.intro = null;
+    this.box.position.set(this.model.width / 2, 0, this.model.height / 2);
+    this.box.rotation.set(0, 0, 0);
+    this.lid.rotation.set(0, 0, 0);
+    this.showCheckers(1);
+    this.persp.near = 1;
+    this.persp.far = 8000;
+    this.persp.updateProjectionMatrix();
+    this.dirty = true;
+  }
+
+  /** The checkers (and the pin rings) at `opacity`: hidden at 0. */
+  private showCheckers(opacity: number) {
+    const fading = opacity < 1;
+    for (const look of Object.values(this.checkerLooks)) {
+      if (look.transparent !== fading) {
+        look.transparent = fading;
+        look.needsUpdate = true;
+      }
+      look.opacity = opacity;
+    }
+    this.checkers.white.visible = opacity > 0;
+    this.checkers.black.visible = opacity > 0;
+    this.pinRings.visible = opacity > 0;
+  }
+
+  /**
+   * Whether the intro plays turned a quarter (the classic board): the chair
+   * sits at the model's left (-x) side, looking along +x, so its frame has x
+   * along the model's z (`chairToModel`).
+   */
+  private get turnedIntro(): boolean {
+    return this.screenFrame?.turned === true;
+  }
+
+  /** A point in the chair's frame (turned) in the model's. */
+  private chairToModel(p: IntroCamera['eye']): IntroCamera['eye'] {
+    return this.turnedIntro ? [this.model.width - p[2], p[1], p[0]] : p;
+  }
+
+  /**
+   * The seat (in the model's frame, and in the chair's own frame) and the
+   * end of the intro's camera path.
+   */
+  private introCameras(): { seat: IntroCamera; localSeat: IntroCamera; end: IntroCamera } {
+    const { width: W, height: H, top } = this.model;
+    const t = this.top;
+    const turned = this.turnedIntro;
+    // The top view's middle on the board's top: x is the view's right and
+    // -z its up (`resize`); turned, z is its right and x its up.
+    const cx = (t.left + t.right) / 2;
+    const cy = (t.top + t.bottom) / 2;
+    const flat = topCamera(
+      turned ? [W / 2 + cy, top, H / 2 + cx] : [W / 2 + cx, top, H / 2 - cy],
+      (t.top - t.bottom) / 2,
+      INTRO_END_DISTANCE,
+    );
+    const end: IntroCamera = turned ? { ...flat, up: [1, 0, 0] } : flat;
+    // Seated at the near side, about 50 cm up and back, looking ahead more
+    // than down, so the room shows past the table: a 32 mm lens, with the
+    // frame's long side along the screen's long side.
+    // On a board on its side the shut box is its right half: the chair
+    // faces that half, and sits back a little, since the wide screen sees
+    // less from top to bottom.
+    // Turned, the shut half lies to the chair's right too.
+    const aspect = this.size.width / this.size.height || 1;
+    const hinge = this.hinge;
+    const across = turned ? H : W;
+    const deep = turned ? W : H;
+    const sideways = turned || hinge?.axis === 0;
+    const x = sideways && hinge ? (hinge.at + across) / 2 : across / 2;
+    const look: IntroCamera['look'] = [x, 0, deep / 2 - 380];
+    const back = aspect > 1 ? SIDE_SEAT_BACK : turned ? TURNED_SEAT_BACK : 1;
+    const localSeat: IntroCamera = {
+      eye: [x + 20 * back, 600 * back, look[2] + (deep / 2 + 840) * back],
+      look,
+      up: [0, 1, 0],
+      fov: (2 * Math.atan(18 / 32 / Math.max(1, aspect)) * 180) / Math.PI,
+    };
+    const seat: IntroCamera = {
+      ...localSeat,
+      eye: this.chairToModel(localSeat.eye),
+      look: this.chairToModel(localSeat.look),
+    };
+    return { seat, localSeat, end };
+  }
+
+  /** One frame of the intro. */
+  private introStep(time: number) {
+    const intro = this.intro!;
+    if (intro.start < 0) intro.start = time - intro.from;
+    // A held intro stays on its frame: its start moves with the clock.
+    if (intro.held) intro.start = time - intro.at;
+    intro.at = time - intro.start;
+    const frozen = introDebug.at;
+    const pose = introFrame(frozen ?? time - intro.start);
+    const { width: W, height: H } = this.model;
+    this.box.rotation.set(pose.box.rotX, pose.box.rotY, pose.box.rotZ);
+    if (this.turnedIntro) {
+      // The drop as the chair sees it: away from the chair is +x.
+      this.box.position.set(W / 2 + pose.box.back, pose.box.lift, H / 2);
+      this.box.quaternion.premultiply(QUARTER_BACK).multiply(QUARTER);
+    } else {
+      this.box.position.set(W / 2, pose.box.lift, H / 2 - pose.box.back);
+    }
+    // The lid turns up over the hinge. The drawer slides in from out of
+    // sight: from under the chair on the tall board, from past the screen's
+    // right edge on a board on its side, where it shows only once it moves.
+    if (this.hinge?.axis === 0) {
+      this.lid.rotation.z = -pose.lid;
+      this.drawer.position.x = pose.trays * SIDE_TRAY_SLIDE;
+      this.drawer.visible = pose.trays < TRAY_SLIDE;
+    } else if (this.turnedIntro) {
+      // Turned, the tray end is the screen's right: in from past its edge.
+      this.lid.rotation.x = pose.lid;
+      this.drawer.position.z = pose.trays * SIDE_TRAY_SLIDE;
+      this.drawer.visible = pose.trays < TRAY_SLIDE;
+    } else {
+      this.lid.rotation.x = pose.lid;
+      this.drawer.position.z = pose.trays;
+    }
+    const { seat, end } = this.introCameras();
+    const cam = introCamera(seat, end, pose.rise, pose.lean);
+    const p = this.persp;
+    p.position.set(...cam.eye);
+    p.up.set(...cam.up);
+    p.lookAt(...cam.look);
+    p.fov = cam.fov;
+    // A near plane far from the eye keeps the depth sharp from far away.
+    const reach = Math.hypot(
+      cam.eye[0] - cam.look[0],
+      cam.eye[1] - cam.look[1],
+      cam.eye[2] - cam.look[2],
+    );
+    p.near = Math.max(1, reach * 0.2);
+    p.far = reach + 20000;
+    p.updateProjectionMatrix();
+    this.showCheckers(pose.checkers);
+    intro.scenery?.setOpacity(pose.scenery);
+    if (pose.done && frozen === null) {
+      this.endIntro();
+      intro.onDone();
+    }
+  }
+
   /** Takes the dice off the board. */
   clearDice() {
     for (const die of this.dice) die.group.visible = false;
@@ -771,10 +1196,12 @@ export class Board3D {
     this.rest = [];
     this.throw = null;
     this.throwDone = true;
+    this.diceStillDue = true;
     this.dirty = true;
   }
 
   private get camera(): THREE.Camera {
+    if (this.intro) return this.persp;
     return this.mode === 'top' ? this.top : this.persp;
   }
 
@@ -783,7 +1210,14 @@ export class Board3D {
     this.dirty = true;
     const wanted = new Map<
       string,
-      { x: number; y: number; standing: boolean; owner: PlayerId; layer: number }
+      {
+        x: number;
+        y: number;
+        standing: boolean;
+        across?: boolean;
+        owner: PlayerId;
+        layer: number;
+      }
     >();
     // A pinned checker (Plakoto) lies on the wood, peeking out on the base
     // side; the pinner's first checker rests on it.
@@ -806,6 +1240,9 @@ export class Board3D {
           x: rect.x + rect.width / 2,
           y: rect.y + rect.height / 2,
           standing: true,
+          // Each slice is thin along the tray's length: across the depth
+          // when the tray runs down the board.
+          across: rect.height < rect.width,
           owner: tray.owner,
           layer: 0,
         });
@@ -835,6 +1272,7 @@ export class Board3D {
       const wasHidden = !p.pose.visible;
       p.pose.visible = true;
       p.standing = place.standing;
+      p.across = place.across ?? false;
       const y =
         restHeight(this.model, slotKindOf(p.key!)) +
         (place.standing ? this.radius : 0) +
@@ -866,19 +1304,95 @@ export class Board3D {
     if (p.aim.distanceToSquared(p.target) < 1) return;
     p.aim.copy(p.target);
     p.trip = Math.hypot(p.target.x - p.base.x, p.target.z - p.base.z);
+    const halves = this.crossesBar(p.base, p.target);
+    // Changing halves passes the frame between them; a bear-off, the tray's wall.
+    const walls = halves || p.standing;
+    const floor = Math.min(p.base.y, p.target.y);
+    const clear = walls ? this.model.top - floor + FRAME_CLEAR : 0;
+    p.peak = arcPeak(p.trip, clear);
+  }
+
+  /** Does a flight from `a` to `b` (scene points) change halves, over the bar? */
+  private crossesBar(a: THREE.Vector3, b: THREE.Vector3): boolean {
     // The bar splits the halves: across a tall board, down a landscape one.
     const bar = this.geo.layout.bar.rect;
     const across = bar.w * this.geo.width > bar.h * this.geo.height;
     const middle = across
       ? this.geo.y + (bar.y + bar.h / 2) * this.geo.height
       : this.geo.x + (bar.x + bar.w / 2) * this.geo.width;
-    const [from, to] = across ? [p.base.z, p.target.z] : [p.base.x, p.target.x];
-    const halves = (from - middle) * (to - middle) < 0;
-    // Changing halves passes the frame between them; a bear-off, the tray's wall.
-    const walls = halves || p.standing;
-    const floor = Math.min(p.base.y, p.target.y);
-    const clear = walls ? this.model.top - floor + FRAME_CLEAR : 0;
-    p.peak = arcPeak(p.trip, clear);
+    const [from, to] = across ? [a.z, b.z] : [a.x, b.x];
+    return (from - middle) * (to - middle) < 0;
+  }
+
+  /** The ids of the flights under way (`fly` takes each once while it lasts). */
+  private flown = new Set<string>();
+
+  /**
+   * Flies checkers on the screen's timing (`flights3d.ts`): each chain's
+   * checker is the one that rests where it lands. It waits at the chain's
+   * start, then flies leg by leg, each in an arc. Call after `setPicture`.
+   * Reduce Motion: they stay where `setPicture` put them.
+   */
+  fly(chains: readonly Chain[]) {
+    // An id no longer in the list is over: the same id may come again (an
+    // online view starts its log anew, the tour after Undo).
+    const now = new Set(chains.flatMap((c) => c.ids));
+    for (const id of this.flown) if (!now.has(id)) this.flown.delete(id);
+    for (const chain of chains) {
+      if (chain.ids.every((id) => this.flown.has(id))) continue;
+      for (const id of chain.ids) this.flown.add(id);
+      if (this.still) continue;
+      const p = this.pieces.find(
+        (q) =>
+          q.pose.visible &&
+          q.owner === chain.owner &&
+          q.path === null &&
+          q !== this.dragged &&
+          Math.hypot(q.target.x - chain.to.x, q.target.z - chain.to.y) < this.radius * 0.6,
+      );
+      if (!p) continue;
+      const floor = restHeight(this.model, 'point');
+      const legs = chain.legs.map((leg, i) => {
+        const from = new THREE.Vector3(leg.from.x, floor, leg.from.y);
+        // The first leg leaves from where the checker is, when it is there.
+        if (i === 0 && Math.hypot(p.base.x - leg.from.x, p.base.z - leg.from.y) < this.radius) {
+          from.y = p.base.y;
+        }
+        const last = i === chain.legs.length - 1;
+        const to = last ? p.target.clone() : new THREE.Vector3(leg.to.x, floor, leg.to.y);
+        const trip = Math.hypot(to.x - from.x, to.z - from.z);
+        const walls = this.crossesBar(from, to) || (last && p.standing);
+        const clear = walls ? this.model.top - Math.min(from.y, to.y) + FRAME_CLEAR : 0;
+        return { start: leg.start, ms: leg.ms, from, to, peak: arcPeak(trip, clear) };
+      });
+      p.path = { legs, t0: null };
+      p.base.copy(legs[0]!.from);
+      p.aim.copy(p.target);
+      p.trip = 0;
+      this.dirty = true;
+    }
+  }
+
+  /** Places a checker on its timed flight at `time`; `false` once it has landed. */
+  private flyAlong(p: Piece, time: number): boolean {
+    const path = p.path!;
+    if (path.t0 === null) path.t0 = time;
+    const at = chainAt(path.legs, time - path.t0);
+    if ('done' in at) {
+      p.path = null;
+      p.base.copy(p.target);
+      p.aim.copy(p.target);
+      p.trip = 0;
+      p.pose.position.copy(p.target);
+      // One more frame draws it landed.
+      this.dirty = true;
+      return false;
+    }
+    const leg = path.legs[at.leg]!;
+    const e = legEase(at.t);
+    p.base.lerpVectors(leg.from, leg.to, e);
+    p.pose.position.set(p.base.x, p.base.y + leg.peak * Math.sin(Math.PI * at.t), p.base.z);
+    return true;
   }
 
   /** The board point (layout pt) under a touch on the view, on the plane at `height`. */
@@ -931,6 +1445,7 @@ export class Board3D {
    * slow GPU (the simulator) does not hold up the JS thread.
    */
   frame(time: number) {
+    if (this.disposed) return;
     const began = performance.now();
     const dt = this.last === 0 ? 0 : Math.min((time - this.last) / 1000, 0.1);
     this.last = time;
@@ -940,6 +1455,14 @@ export class Board3D {
     const top = this.selected === null ? null : topKeyOf(this.selected, this.keys);
     for (const p of this.pieces) {
       if (!p.pose.visible) continue;
+      if (p.path !== null && p !== this.dragged) {
+        if (this.flyAlong(p, time)) {
+          p.pose.scale.setScalar(1);
+          standUp(p);
+          moving = true;
+          continue;
+        }
+      }
       if (p === this.dragged) {
         p.aim.copy(p.target);
         p.trip = 0;
@@ -957,7 +1480,7 @@ export class Board3D {
       const lifted = p === this.dragged ? 1.08 : 1;
       const s = p.pose.scale.x + (lifted - p.pose.scale.x) * k;
       p.pose.scale.setScalar(s);
-      p.pose.rotation.z = p.standing ? Math.PI / 2 : 0;
+      standUp(p);
       if (this.selectRing && p.key !== null && p.key === top) {
         this.selectRing.position.set(
           p.pose.position.x,
@@ -971,6 +1494,27 @@ export class Board3D {
       }
     }
     if (this.selectRing) this.selectRing.visible = ringAt;
+    // Each cue rides on the checker it rings, also while that one flies in.
+    for (const c of this.cueRings) {
+      let on: Piece | null = null;
+      let best = this.radius * 0.6;
+      for (const p of this.pieces) {
+        if (!p.pose.visible) continue;
+        const d = Math.hypot(p.target.x - c.x, p.target.z - c.y);
+        if (d < best) {
+          best = d;
+          on = p;
+        }
+      }
+      c.ring.visible = on !== null;
+      if (on) {
+        c.ring.position.set(
+          on.pose.position.x,
+          on.pose.position.y + this.radius * CHECKER_THICKNESS + 0.4,
+          on.pose.position.z,
+        );
+      }
+    }
     if (this.mode !== 'top') {
       this.eye.lerp(this.eyeTarget, 1 - Math.exp(-4 * dt));
       this.look.lerp(this.lookTarget, 1 - Math.exp(-4 * dt));
@@ -979,6 +1523,11 @@ export class Board3D {
       this.persp.lookAt(this.look);
       if (this.eye.distanceToSquared(this.eyeTarget) > 0.25) moving = true;
     }
+    if (this.intro) {
+      this.introStep(time);
+      moving = true;
+    }
+    let diceMoving = false;
     if (this.throw && !this.throwDone) {
       if (this.throwStart < 0) this.throwStart = time;
       const { plan, spins, flightMs } = this.throw;
@@ -1016,8 +1565,16 @@ export class Board3D {
       });
       if (elapsed >= total) this.throwDone = true;
       moving = true;
+      diceMoving = true;
     }
-    if (this.settleDice(dt)) moving = true;
+    if (this.settleDice(dt)) {
+      moving = true;
+      diceMoving = true;
+    }
+    if (!diceMoving && this.diceStillDue) {
+      this.diceStillDue = false;
+      this.onDiceStill?.();
+    }
     if (this.sunMoving) {
       this.sunAngle += dt * SUN_TURN;
       this.placeSun();
@@ -1068,6 +1625,11 @@ export class Board3D {
     this.dirty = true;
   }
 
+  /** The intro komboloi's bead color: the theme board's color (`board.field`). */
+  setIntroBeadColor(color: string) {
+    this.introBeads = color;
+  }
+
   /** The pinned checkers' ring color: the theme's badge fill, as on the Skia board. */
   setPinRingColor(color: string) {
     this.pinRing.color.set(color);
@@ -1107,8 +1669,24 @@ export class Board3D {
   }
 
   dispose() {
+    this.disposed = true;
+    // The intro's pictures are cached for the next board: not this one's to free.
+    this.outside.map = null;
+    // The GPU memory goes too: geometries, materials and their textures.
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+      for (const mat of mats) {
+        for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
+        mat.dispose();
+      }
+    });
     this.renderer.dispose();
   }
+
+  /** `dispose` ran: `frame` draws nothing more (its GL context may be gone). */
+  private disposed = false;
 }
 
 /** The dev readout's numbers: frame times, and what one frame draws. */

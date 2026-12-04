@@ -1,8 +1,9 @@
 /**
- * The 3D board's color maps of the themes drawn as flat art (ADR-0012,
- * parity A1): Walnut Kafeneio, Olive Inlay and Kafeneio Night. Each theme's
- * 3D board is the shared board model (every theme shares one geometry), and
- * its top-down color comes from the theme's own art: the board image under
+ * The 3D board's color maps of Walnut Kafeneio, the theme still drawn as
+ * flat art (ADR-0012, parity A1; Olive Inlay and Kafeneio Night are built in
+ * Blender, `carved-walnut/export_3d.py -- --theme <id>`). Its 3D board is
+ * the shared board model (every theme shares one geometry), and its
+ * top-down color comes from the theme's own art: the board image under
  * the points, and the points, at 3x. The shade image (the frame's painted
  * shadows), the lamp and the board's shadow are left out: the 3D engine
  * lights the board and casts the shadows itself.
@@ -39,7 +40,7 @@ const FILES: readonly [LayoutId, string][] = [
   ['landscape-deep', 'landscape-deep'],
 ];
 
-const CASES = ['walnut-kafeneio', 'olive-inlay', 'kafeneio-night'].flatMap((id) =>
+const CASES = ['walnut-kafeneio'].flatMap((id) =>
   FILES.map(([layout, file]) => [id, layout, file] as const),
 );
 

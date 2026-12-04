@@ -20,7 +20,7 @@ const BUNDLED: Readonly<Record<string, unknown>> = {
 };
 
 /** The theme a new install uses. */
-export const DEFAULT_THEME_ID = 'walnut-kafeneio';
+export const DEFAULT_THEME_ID = 'carved-walnut';
 
 const cache = new Map<string, ThemeManifest>();
 
@@ -28,6 +28,19 @@ const cache = new Map<string, ThemeManifest>();
 export function listThemeIds(): string[] {
   return Object.keys(BUNDLED);
 }
+
+/**
+ * The boards a player picks from, in order (Settings → Board). Carved Walnut
+ * replaced Walnut Kafeneio (owner, 2026-12-04): Walnut Kafeneio stays
+ * bundled, as every theme's geometry comes from it and old saves name it,
+ * but it is no choice any more (`RETIRED_THEMES`).
+ */
+export const BOARD_CHOICES: readonly string[] = ['carved-walnut', 'olive-inlay', 'kafeneio-night'];
+
+/** A retired board and the board that took its place. */
+export const RETIRED_THEMES: Readonly<Record<string, string>> = {
+  'walnut-kafeneio': 'carved-walnut',
+};
 
 /** True when a bundled theme has this id. */
 export function hasTheme(id: string): boolean {
