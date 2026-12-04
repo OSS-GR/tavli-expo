@@ -11,6 +11,8 @@
 //   3. renders the layers with headless Chromium at @1x, @2x and @3x as WebP,
 //   4. saves the point wood textures as WebP tiles,
 //   5. writes `layouts` and `images` into theme.json. Other keys stay as they are.
+// Olive Inlay and Kafeneio Night keep the board and shade images that
+// Blender renders from their 3D boards (`BLENDER_ART`).
 // The output is the same on every run with the same Chromium version.
 //
 // Needs Playwright with Chromium on the machine (`require('playwright')`).
@@ -24,6 +26,13 @@ import { imageKey } from './lib/geometry.mjs';
 import { launch, renderPng, svgPage, toWebp } from './lib/render.mjs';
 
 const THEMES = ['walnut-kafeneio', 'olive-inlay', 'kafeneio-night'];
+/**
+ * Themes whose board and shade images are rendered in Blender from their
+ * 3D board (`carved-walnut/build_board.py -- --theme <id>`): this script
+ * keeps those files and only lists them in theme.json.
+ */
+const BLENDER_ART = new Set(['olive-inlay', 'kafeneio-night']);
+const fromBlender = (id, kind) => BLENDER_ART.has(id) && (kind === 'board' || kind === 'shade');
 const SCALES = [1, 2, 3];
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,7 +61,9 @@ async function buildTheme(browser, id) {
 
   // Start clean, so no stale image stays behind.
   for (const f of fs.readdirSync(themeDir)) {
-    if (f.endsWith('.webp')) fs.rmSync(path.join(themeDir, f));
+    if (!f.endsWith('.webp')) continue;
+    if (fromBlender(id, f.split('-')[0])) continue;
+    fs.rmSync(path.join(themeDir, f));
   }
 
   const images = {};
@@ -70,7 +81,7 @@ async function buildTheme(browser, id) {
       const art = g.art ?? g.orientation;
       const base = `${layer.kind}-${art}`;
       const html = svgPage(layer.svg(g, tex));
-      for (const s of SCALES) {
+      for (const s of fromBlender(id, layer.kind) ? [] : SCALES) {
         const png = await renderPng(browser, html, g.width, g.height, s);
         save(fileName(base, s), await toWebp(browser, png, 'image/png', layer.quality));
       }

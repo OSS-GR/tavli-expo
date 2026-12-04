@@ -21,6 +21,11 @@ of Walnut Kafeneio, which goes under the shadows in `shade-*`):
     packages/themes/tools/carved-walnut/build_board.py -- [--only portrait-rotated] [--samples 96]
 
 It writes the WebP images (@1x, @2x, @3x) into packages/themes/carved-walnut/.
+
+`-- --theme olive-inlay` (or `kafeneio-night`) renders that theme's flat
+board and shade images from its 3D board, with its inlay
+(`node packages/themes/tools/inlay3d.mjs <id>` first) laid over the board,
+into packages/themes/<id>/. Those themes have no field wear.
 """
 
 import json
@@ -34,7 +39,6 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 THEMES = os.path.normpath(os.path.join(HERE, '..', '..'))
-OUT = os.path.join(THEMES, 'carved-walnut')
 
 
 def theme_arg():
@@ -105,6 +109,8 @@ STYLES = {
     },
 }
 STYLE = STYLES[THEME]
+# The flat board and shade images go into the theme's own folder.
+OUT = os.path.join(THEMES, THEME)
 TEX = os.path.join(THEMES, 'tools', STYLE['textures'], 'textures')
 # What the tools make for the theme and keep (ignored by git): Carved
 # Walnut's own at the top, another theme's in a folder of its own.
@@ -734,17 +740,19 @@ def lay_wear_under(shade_png, wear_png):
     """The field wear (field_wear.mjs) under the 3D shadows: shadow over wear."""
     import numpy as np
 
-    if not os.path.exists(wear_png):
+    if wear_png is not None and not os.path.exists(wear_png):
         raise SystemExit(f'{wear_png} is missing: run field_wear.mjs first')
     shade = bpy.data.images.load(shade_png)
-    wear = bpy.data.images.load(wear_png)
-    if tuple(shade.size) != tuple(wear.size):
-        raise SystemExit(f'{wear_png} is {tuple(wear.size)}, the shade {tuple(shade.size)}')
     n = shade.size[0] * shade.size[1] * 4
     s = np.empty(n, np.float32)
-    w = np.empty(n, np.float32)
+    w = np.zeros(n, np.float32)  # no wear: a clear layer
     shade.pixels.foreach_get(s)
-    wear.pixels.foreach_get(w)
+    wear = None
+    if wear_png is not None:
+        wear = bpy.data.images.load(wear_png)
+        if tuple(shade.size) != tuple(wear.size):
+            raise SystemExit(f'{wear_png} is {tuple(wear.size)}, the shade {tuple(shade.size)}')
+        wear.pixels.foreach_get(w)
     width, height = shade.size
     # Soften the render's leftover grain in the shadow (the shadows are soft
     # anyway): it costs bytes in WebP. Blur premultiplied, then undo it.
@@ -764,7 +772,34 @@ def lay_wear_under(shade_png, wear_png):
     shade.file_format = 'PNG'
     shade.save()
     bpy.data.images.remove(shade)
-    bpy.data.images.remove(wear)
+    if wear is not None:
+        bpy.data.images.remove(wear)
+
+
+def lay_over(board_png, layer_png):
+    """`layer_png` (straight alpha, the same size) over the opaque board render."""
+    import numpy as np
+
+    if not os.path.exists(layer_png):
+        raise SystemExit(f'{layer_png} is missing: run node packages/themes/tools/inlay3d.mjs {THEME}')
+    board = bpy.data.images.load(board_png)
+    layer = bpy.data.images.load(layer_png)
+    if tuple(board.size) != tuple(layer.size):
+        raise SystemExit(f'{layer_png} is {tuple(layer.size)}, the board {tuple(board.size)}')
+    n = board.size[0] * board.size[1] * 4
+    b = np.empty(n, np.float32)
+    top = np.empty(n, np.float32)
+    board.pixels.foreach_get(b)
+    layer.pixels.foreach_get(top)
+    b, top = b.reshape(-1, 4), top.reshape(-1, 4)
+    a = top[:, 3:]
+    b[:, :3] = top[:, :3] * a + b[:, :3] * (1 - a)
+    board.pixels.foreach_set(b.ravel())
+    board.filepath_raw = board_png
+    board.file_format = 'PNG'
+    board.save()
+    bpy.data.images.remove(board)
+    bpy.data.images.remove(layer)
 
 
 def to_webp(png, stem, W, H):
@@ -788,12 +823,10 @@ def to_webp(png, stem, W, H):
 
 
 def main():
-    if THEME != 'carved-walnut':
-        raise SystemExit('Only Carved Walnut has flat art from here: use bake_maps.py and export_3d.py')
     opts = args()
     theme = json.load(open(os.path.join(THEMES, 'walnut-kafeneio', 'theme.json')))
     os.makedirs(OUT, exist_ok=True)
-    tmp = os.path.join(HERE, '.render')  # the PNG masters; not shipped
+    tmp = RENDER  # the PNG masters; not shipped
     os.makedirs(tmp, exist_ok=True)
     report = {}
     for key, suffix in LAYOUT_FILES.items():
@@ -803,7 +836,7 @@ def main():
         W, H = layout['referenceSize']['width'], layout['referenceSize']['height']
         scene = reset()
         scene.cycles.samples = opts['samples']
-        halves, floors, metal, seam = build(layout, W, H)
+        halves, floors, metal, seam = build(layout, W, H, key=key)
         light_and_camera(W, H)
 
         # Pass 1, the board: the frame casts no shadow (pass 2 draws it).
@@ -811,6 +844,9 @@ def main():
             o.visible_shadow = False
         board_png = os.path.join(tmp, f'board-{suffix}.png')
         render(board_png, W, H, 3)
+        if not STYLE['wear']:
+            # The theme's inlay (inlay3d.mjs) lies flush in the wood: over the board.
+            lay_over(board_png, os.path.join(tmp, f'inlay-{suffix}.png'))
 
         # Pass 2, the shade: only the shadows on the fields and trays.
         for o in halves:
@@ -823,11 +859,11 @@ def main():
             f.is_shadow_catcher = True
         shade_png = os.path.join(tmp, f'shade-{suffix}.png')
         render(shade_png, W, H, 3)
-        lay_wear_under(shade_png, os.path.join(tmp, f'wear-{suffix}.png'))
+        lay_wear_under(shade_png, os.path.join(tmp, f'wear-{suffix}.png') if STYLE['wear'] else None)
 
         report.update(to_webp(board_png, f'board-{suffix}', W, H))
         report.update(to_webp(shade_png, f'shade-{suffix}', W, H))
-    print('CARVED_WALNUT', json.dumps(report))
+    print(THEME.upper().replace('-', '_'), json.dumps(report))
 
 
 # Blender runs a -P script as __main__; intro_scene.py imports it for the model.
