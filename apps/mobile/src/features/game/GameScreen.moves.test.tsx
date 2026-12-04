@@ -1,10 +1,10 @@
-import { dragShownOf, targetRingsOf } from '../../../test/boardRenderer';
+import { dragShownOf, targetRingsOf, fitScreenBoard } from '../../../test/boardRenderer';
 import type { createRecordingFeedback } from '@tavli/contracts';
 import { createSeededRng } from '@tavli/engine';
 import { getLayout, getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
-import { fitBoardWithShadow, slotRect, stackPosition } from '@/features/board/geometry';
+import { slotRect, stackPosition } from '@/features/board/geometry';
 import { DEFAULT_SETTINGS } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
 import { feedback } from '@/services';
@@ -18,7 +18,7 @@ import { renderWithRoot } from '../../../test/render';
 
 const haptics = feedback as ReturnType<typeof createRecordingFeedback>;
 const SIZE = { width: 375, height: 500 };
-const geo = fitBoardWithShadow(getLayout(getTheme('walnut-kafeneio'), 'portrait-rotated'), SIZE);
+const geo = fitScreenBoard(getLayout(getTheme('walnut-kafeneio'), 'portrait-rotated'), SIZE);
 const PAN = 'game-board-pan';
 
 const point = (index: number) => {

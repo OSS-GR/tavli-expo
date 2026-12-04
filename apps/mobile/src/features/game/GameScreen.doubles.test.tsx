@@ -23,7 +23,7 @@ import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { boardLayout } from '@/features/board/boardTheme';
 import { boardDiceBox } from '@/features/board/boardDice';
 import { DOUBLE_SPLIT_AT_MS, USED_OPACITY, doublePlaces } from '@/features/board/diceMotion';
-import { boxRatioWithShadow, fitBoardWithShadow } from '@/features/board/geometry';
+import { boxRatioWithShadow } from '@/features/board/geometry';
 import { EN_LEFT_RAIL, EN_RIGHT_RAIL } from '@/features/board/screenLayout';
 import { DOUBLE_LABEL_MS } from '@/features/board/useDoubleReveal';
 import { BOT_TIMING } from '@/features/bot/botSpeed';
@@ -40,7 +40,7 @@ import { nativeParent, nativePath } from '../../../test/nativeParent';
 import { renderWithRoot } from '../../../test/render';
 import { findAllNodes, type JsonNode } from '../../../test/tree';
 import { LANDSCAPE_SE, resetWindow, setWindow } from '../../../test/window';
-import { skiaOnly } from '../../../test/boardRenderer';
+import { skiaOnly, fitScreenBoard } from '../../../test/boardRenderer';
 
 const theme = getTheme('walnut-kafeneio');
 /** The space each layout gives the board on an iPhone SE (375 pt wide). */
@@ -401,7 +401,7 @@ describe('<GameScreen /> doubles (#177)', () => {
         await act(async () => {
           store.getState().dispatch({ type: 'roll', player: 'white', dice: [6, 6] });
         });
-        const geo = fitBoardWithShadow(boardLayout(theme, layout, 'right'), SPACE[layout]);
+        const geo = fitScreenBoard(boardLayout(theme, layout, 'right'), SPACE[layout]);
         const want = boardDiceBox(geo, 4);
         const box = () => screen.getByTestId('board-dice');
         const at = { left: want.left, top: want.top };
@@ -437,7 +437,7 @@ describe('<GameScreen /> doubles (#177)', () => {
       const store = newStore();
       toRoll(store, 'white');
       await show(store, {}, LANDSCAPE_SPACE);
-      const geo = fitBoardWithShadow(boardLayout(theme, 'wide', 'right'), LANDSCAPE_SPACE);
+      const geo = fitScreenBoard(boardLayout(theme, 'wide', 'right'), LANDSCAPE_SPACE);
       const flat = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
       await act(async () => {
         store.getState().dispatch({ type: 'roll', player: 'white', dice: [5, 5] });

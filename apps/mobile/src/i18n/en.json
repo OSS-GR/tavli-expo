@@ -648,7 +648,8 @@
       "title": "Race (dev)",
       "busy": "Setting up a race…",
       "failed": "No race this time. Open this page again."
-    }
+    },
+    "replayIntro": "Replay the intro (dev)"
   },
   "online": {
     "opponent": "Opponent",

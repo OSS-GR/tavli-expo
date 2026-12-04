@@ -40,7 +40,7 @@ const CARVED = {
  * brass where its art has it, so Carved Walnut's raised brass would not fit.
  */
 export function woodOnly(model: BoardModel): BoardModel {
-  return { ...model, parts: model.parts.filter((p) => p.kind === 'wood') };
+  return { ...model, parts: model.parts.filter((p) => p.kind === 'wood' || p.kind === 'outside') };
 }
 
 const FLAT = {

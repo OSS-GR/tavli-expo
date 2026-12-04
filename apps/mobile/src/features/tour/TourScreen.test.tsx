@@ -1,3 +1,4 @@
+import { fitScreenBoard } from '../../../test/boardRenderer';
 import { applyGameAction, currentBoard, legalNextMoves, type GameFlow } from '@tavli/engine';
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
@@ -5,7 +6,6 @@ import { AccessibilityInfo } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import { boardLayout } from '@/features/board/boardTheme';
-import { fitBoardWithShadow } from '@/features/board/geometry';
 import { buildSources } from '@/features/board/interaction';
 import { settingsStore } from '@/features/settings/store';
 
@@ -31,7 +31,7 @@ const ALL: TourOffers = { friend: true, ranked: true, friends: true, ratings: tr
 const SIZE = { width: 375, height: 420 };
 
 const geo = () =>
-  fitBoardWithShadow(
+  fitScreenBoard(
     boardLayout(getTheme('walnut-kafeneio'), 'tall', settingsStore.getState().homeBoardSide),
     SIZE,
   );

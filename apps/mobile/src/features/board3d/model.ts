@@ -7,7 +7,8 @@
  */
 import type { LayoutId } from '@tavli/themes';
 
-export type PartKind = 'wood' | 'brass' | 'brassDark';
+/** `outside`: the box's bottom faces, which the top-down color map does not cover. */
+export type PartKind = 'wood' | 'brass' | 'brassDark' | 'outside';
 
 export interface ModelPart {
   readonly name: string;
@@ -37,6 +38,11 @@ export interface BoardModel {
   readonly fieldDepth: number;
   readonly trayDepth: number;
   readonly colorSize: readonly number[];
+  /**
+   * The tall board: where the near tray strip is cut off (model z). Parts
+   * past it are the strip, which the intro slides in once the lid is open.
+   */
+  readonly trayCut?: number;
   readonly parts: readonly ModelPart[];
 }
 

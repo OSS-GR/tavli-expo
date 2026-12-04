@@ -13,10 +13,14 @@
  * its drawing in the tree; on the 3D board they read what the screen told
  * the 3D engine (`Board3D`), which `recordBoard3D` watches.
  */
+import { fitBoard3D, fitBoardWithShadow } from '../src/features/board/geometry';
 import type { Board3D } from '../src/features/board3d/board3d';
 import { countNodes, findAllNodes, type JsonNode } from './tree';
 
 export const ON_3D_BOARD = process.env.TEST_BOARD_RENDERER === '3d';
+
+/** Where the board sits in its space: the 3D board keeps a thin margin, the Skia board room for its shadow. */
+export const fitScreenBoard = ON_3D_BOARD ? fitBoard3D : fitBoardWithShadow;
 
 export function skiaOnly(_row: 'Q2' | 'Q5'): jest.It {
   return ON_3D_BOARD ? it.skip : it;

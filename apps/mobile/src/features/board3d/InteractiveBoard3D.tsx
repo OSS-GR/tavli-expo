@@ -5,11 +5,15 @@
  *
  * The game logic stays shared: the touch sources, taps and drops come from
  * `board/interaction.ts`, the hint from `hintMarks.ts`, the combined targets
- * from `paths`. The board is fitted on screen exactly as the Skia board is
- * (`fitBoardWithShadow`), and the 3D top view is framed on that rect, so the
- * geometry `onGeometry` reports, the flights and the overlays placed from it
- * all meet the 3D board. Touches arrive in model points and go back to
- * screen points (`screenMap.ts`) before the shared hit tests.
+ * from `paths`. The board fills its space but for a thin margin
+ * (`fitBoard3D`, no room for a shadow as the Skia board keeps), and the 3D
+ * top view is framed on that rect, so the geometry `onGeometry` reports,
+ * the flights and the overlays placed from it all meet the 3D board. With
+ * `bleed` the GL view reaches past the space (under the screen's top row
+ * and buttons, to the window's edges), so the table and the intro's
+ * kafeneio fill the screen; the board stays on the space's rect. Touches
+ * arrive in model points and go back to screen points (`screenMap.ts`)
+ * before the shared hit tests.
  *
  * The dice are part of the board here (`dice`): the throw plays in the
  * scene from the same touch (`throwStart`), and the dice at rest fade as
@@ -42,7 +46,7 @@ import { diceLabel } from '@/features/board/diceLabel';
 import { InteractiveBoard } from '@/features/board/InteractiveBoard';
 import { boardLayout, useHomeBoardSide, type Size } from '@/features/board/boardTheme';
 import { FLIGHT_MS, flightMs } from '@/features/board/flights';
-import { fitBoardWithShadow, type ScreenPoint } from '@/features/board/geometry';
+import { fitBoard3D, type ScreenPoint } from '@/features/board/geometry';
 import { hintHighlights } from '@/features/board/hintMarks';
 import {
   buildSources,
@@ -122,6 +126,7 @@ export function InteractiveBoard3D(props: BoardRendererProps) {
       active: _active,
       onRendererFailed: _failed,
       intro: _intro,
+      bleed: _bleed,
       ...skia
     } = props;
     return <InteractiveBoard {...skia} />;
@@ -158,6 +163,7 @@ function Board3DPlay({
   dice,
   active = true,
   intro,
+  bleed,
   onFailed,
 }: BoardRendererProps & { onFailed: (error: unknown) => void }) {
   const { t } = useTranslation();
@@ -176,9 +182,17 @@ function Board3DPlay({
         ? old
         : { size: { width, height }, key: spaceKey, mode: layout },
     );
+  // How far the GL view reaches past the space on each side (view points).
+  const out = {
+    top: bleed?.top ?? 0,
+    left: bleed?.left ?? 0,
+    right: bleed?.right ?? 0,
+    bottom: bleed?.bottom ?? 0,
+  };
+  // The GL view's size, less what it reaches past the space: the space.
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
-    keep(width, height);
+    keep(width - out.left - out.right, height - out.top - out.bottom);
   };
   // A new space may keep its size, and then no layout event comes: measure
   // it at once, as the Skia board does (parity T11).
@@ -211,7 +225,7 @@ function Board3DPlay({
     [shape, homeSide],
   );
   const geo = useMemo(
-    () => (size ? fitBoardWithShadow(boardLayout(theme, shape, homeSide), size) : null),
+    () => (size ? fitBoard3D(boardLayout(theme, shape, homeSide), size) : null),
     [size, theme, shape, homeSide],
   );
   useEffect(() => {
@@ -451,10 +465,13 @@ function Board3DPlay({
     if (now.roll?.still === true) now.dice?.onLanded?.();
   };
 
+  // The rect in the GL view's points: the view starts `out` before the space.
   const frame = useMemo(
     () =>
-      geo && fresh ? { x: geo.x, y: geo.y, width: geo.width, height: geo.height, ...pose } : null,
-    [geo, fresh, pose],
+      geo && fresh
+        ? { x: geo.x + out.left, y: geo.y + out.top, width: geo.width, height: geo.height, ...pose }
+        : null,
+    [geo, fresh, pose, out.left, out.top],
   );
   // Badges and frozen marks over the picture, in screen points (M8, M10).
   const screenPicture = useMemo(
@@ -479,7 +496,10 @@ function Board3DPlay({
 
   return (
     <View ref={spaceRef} style={styles.space} collapsable={false}>
-      <View style={styles.fill} collapsable={false}>
+      <View
+        style={styles.gl(out.top, out.left, out.right, out.bottom)}
+        collapsable={false}
+        pointerEvents="box-none">
         <Board3DView
           theme={theme}
           board={board}
@@ -490,7 +510,9 @@ function Board3DPlay({
           roll={roll}
           onThrowAsked={() => {}}
           onSwipe={(swipe) => {
-            if (forward.length === 0) onBoardSwipe?.(swipe);
+            // Back in the space's points, where the screen places the throw.
+            if (forward.length === 0)
+              onBoardSwipe?.({ ...swipe, x: swipe.x - out.left, y: swipe.y - out.top });
           }}
           frame={frame}
           shape={modelShape}
@@ -510,15 +532,17 @@ function Board3DPlay({
           {...(marks3d ? { marks: marks3d } : {})}
           {...(testID ? { testID } : {})}
         />
-        {screenPicture ? (
-          <BoardMarks3D
-            theme={theme}
-            picture={screenPicture}
-            hidden={flying}
-            {...(testID ? { testID: `${testID}-marks` } : {})}
-          />
-        ) : null}
       </View>
+      {/* The badges and frozen marks sit over the GL view: none while the
+          intro plays, or they would float over the box and the room. */}
+      {screenPicture && !intro ? (
+        <BoardMarks3D
+          theme={theme}
+          picture={screenPicture}
+          hidden={flying}
+          {...(testID ? { testID: `${testID}-marks` } : {})}
+        />
+      ) : null}
       {diceBox ? (
         <View
           testID={testID ? `${testID}-dice` : undefined}
@@ -544,7 +568,12 @@ const styles = StyleSheet.create({
     flex: 1,
     alignSelf: 'stretch',
   },
-  fill: {
-    flex: 1,
-  },
+  // The GL view: the space, and `bleed` more on each side.
+  gl: (top: number, left: number, right: number, bottom: number) => ({
+    position: 'absolute',
+    top: -top,
+    left: -left,
+    right: -right,
+    bottom: -bottom,
+  }),
 });

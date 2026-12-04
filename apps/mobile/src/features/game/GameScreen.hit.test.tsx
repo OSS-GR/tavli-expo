@@ -3,7 +3,7 @@
  * other die, by tap-tap and by drag. Fevga has no hits: the checker that
  * just moved plays on. Also while the hit checker still flies to the bar.
  */
-import { targetRingsOf } from '../../../test/boardRenderer';
+import { targetRingsOf, fitScreenBoard } from '../../../test/boardRenderer';
 import {
   applyMoveToBoard,
   createBoard,
@@ -24,13 +24,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { boardLayout } from '@/features/board/boardTheme';
 import type { BoardView } from '@/features/board/boardModel';
 import { moveFlights } from '@/features/board/flights';
-import {
-  boxRatioWithShadow,
-  fitBoardWithShadow,
-  slotRect,
-  stackPosition,
-  type Slot,
-} from '@/features/board/geometry';
+import { boxRatioWithShadow, slotRect, stackPosition, type Slot } from '@/features/board/geometry';
 import { InteractiveBoard } from '@/features/board/InteractiveBoard';
 import { DEFAULT_SETTINGS } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
@@ -44,7 +38,7 @@ import { renderWithRoot } from '../../../test/render';
 
 const theme = getTheme('walnut-kafeneio');
 const SIZE = { width: 375, height: 500 };
-const geo = fitBoardWithShadow(getLayout(theme, 'portrait-rotated'), SIZE);
+const geo = fitScreenBoard(getLayout(theme, 'portrait-rotated'), SIZE);
 const PAN = 'game-board-pan';
 
 const point = (index: number) => {
@@ -272,7 +266,7 @@ describe('<GameScreen /> the same checker after a hit, Black on the classic boar
   const BLACK_DOOR = { black: { points: { 13: 2, 6: 13 } }, white: { points: { 17: 1, 24: 14 } } };
   const CLASSIC = { width: 375, height: 375 / boxRatioWithShadow(theme.layouts.landscape) };
   // Black sits at the bottom (flip), so the layout numbers are Black's own.
-  const g = fitBoardWithShadow(boardLayout(theme, 'classic', 'left'), CLASSIC);
+  const g = fitScreenBoard(boardLayout(theme, 'classic', 'left'), CLASSIC);
   const at = (index: number) => {
     const r = slotRect(g, { kind: 'point', index });
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };

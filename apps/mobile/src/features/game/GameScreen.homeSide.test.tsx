@@ -1,3 +1,4 @@
+import { fitScreenBoard } from '../../../test/boardRenderer';
 /**
  * Settings → Home board: bottom left (#175). The board is mirrored left to
  * right, and every game must play on it with real touches: Portes (hits and
@@ -9,7 +10,7 @@ import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
 import { portraitLayout } from '@/features/board/boardTheme';
-import { fitBoardWithShadow, slotRect, stackPosition } from '@/features/board/geometry';
+import { slotRect, stackPosition } from '@/features/board/geometry';
 import { buildSources } from '@/features/board/interaction';
 import { DEFAULT_SETTINGS, type BoardFlipMode } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
@@ -27,8 +28,8 @@ import { renderWithRoot } from '../../../test/render';
 
 const SIZE = { width: 375, height: 520 };
 const theme = getTheme('walnut-kafeneio');
-const normal = fitBoardWithShadow(portraitLayout(theme, 'right'), SIZE);
-const mirrored = fitBoardWithShadow(portraitLayout(theme, 'left'), SIZE);
+const normal = fitScreenBoard(portraitLayout(theme, 'right'), SIZE);
+const mirrored = fitScreenBoard(portraitLayout(theme, 'left'), SIZE);
 const PAN = 'game-board-pan';
 
 const center = (r: { x: number; y: number; width: number; height: number }) => ({

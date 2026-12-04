@@ -81,10 +81,28 @@ export interface BoardRendererProps extends InteractiveBoardProps {
    * Skia board, or a 3D board turned for the classic layout).
    */
   intro?: BoardIntro | null;
+  /**
+   * How far the 3D board's GL view reaches past its space on each side (pt):
+   * the game screen passes the distance to the window's edges, so the table
+   * and the intro fill the screen under its rows and buttons. The board
+   * itself stays on the space. The Skia board ignores it.
+   */
+  bleed?: BoardBleed | null;
+}
+
+export interface BoardBleed {
+  readonly top: number;
+  readonly left: number;
+  readonly right: number;
+  readonly bottom: number;
 }
 
 export interface BoardIntro {
+  /** The board starts playing it: its pictures are in and the first frame comes. */
+  readonly onStart?: () => void;
   readonly onDone: (played: boolean) => void;
+  /** Hold it on its frame (the game menu is open); it goes on when this turns off. */
+  readonly held?: boolean;
 }
 
 /**

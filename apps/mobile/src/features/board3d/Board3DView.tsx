@@ -49,7 +49,7 @@ import type { TopFrame } from './screenMap';
 import type { Chain } from './flights3d';
 import { colorTexture, KEEPS_CONTEXT } from './colorTexture';
 import { introPictures } from './introPictures';
-import type { IntroPictures } from './introScene3d';
+import { KOMBOLOI_AMBER, type IntroPictures } from './introScene3d';
 import { board3DFor, FALLBACK_3D_THEME, theme3D, type ModelShape } from './themes3d';
 import { dragOrbit, pinchOrbit } from './orbit';
 
@@ -319,29 +319,40 @@ export function Board3DView({
   }, [onDiceStill]);
 
   // The intro plays once, on the engine there is when it is asked for (or
-  // the first one built after). Taking it away ends it on the top view.
+  // the first one built after). Taking it away ends it on the top view, and
+  // a later ask plays it again (the dev replay in the game menu).
   const latestIntro = useRef(intro);
   const introStarted = useRef(false);
-  const startIntro = (b: Board3D, pictures: IntroPictures | null) => {
+  const startIntro = (b: Board3D, pictures: IntroPictures | null, from = 0) => {
     introStarted.current = true;
-    const played = b.playIntro(() => latestIntro.current?.onDone(true), pictures);
-    if (!played) latestIntro.current?.onDone(false);
+    const played = b.playIntro(() => latestIntro.current?.onDone(true), pictures, from);
+    b.holdIntro(latestIntro.current?.held ?? false);
+    if (played) latestIntro.current?.onStart?.();
+    else latestIntro.current?.onDone(false);
   };
   const introAsked = intro !== null;
   useEffect(() => {
     latestIntro.current = intro;
   }, [intro]);
+  // The game menu holds the intro where it is; closing it lets it go on.
+  const introHeld = intro?.held ?? false;
+  useEffect(() => {
+    engine.current?.holdIntro(introHeld);
+  }, [introHeld]);
   useEffect(() => {
     const b = engine.current;
     if (!b) return;
     if (introAsked && !introStarted.current) {
       introStarted.current = true;
-      void introPictures().then((pictures) => {
+      void introPictures(shape).then((pictures) => {
         if (engine.current === b && latestIntro.current) startIntro(b, pictures);
         else introStarted.current = false;
       });
-    } else if (!introAsked && b.introPlaying) b.skipIntro();
-  }, [introAsked]);
+    } else if (!introAsked) {
+      if (b.introPlaying) b.skipIntro();
+      introStarted.current = false;
+    }
+  }, [introAsked, shape]);
 
   const statsOn = useRef(false);
   useEffect(() => {
@@ -412,7 +423,12 @@ export function Board3DView({
     const texture = await colorTexture(colorMap, model);
     // The intro's kafeneio loads before the first frame, so the board never
     // shows before the box drops.
-    const pictures = latestIntro.current && !introStarted.current ? await introPictures() : null;
+    // A new board while the intro plays (the phone turned, a new shape) goes
+    // on with it from where the old one was.
+    const introNeeded =
+      latestIntro.current !== null &&
+      (!introStarted.current || engine.current?.introPlaying === true);
+    const pictures = introNeeded ? await introPictures(shape) : null;
     // The view changed size while the texture loaded: this surface is gone.
     if (!alive.current || mine !== currentSurface.current) return;
     const b = new Board3D(
@@ -434,6 +450,9 @@ export function Board3DView({
     b.setPicture(latest.current.picture);
     b.setHighlightStyle(theme.highlights);
     b.setPinRingColor(theme.checkers.badge.fill);
+    // The komboloi's beads take the board's color (a token reference keeps amber).
+    const field = theme.palette['board.field'];
+    b.setIntroBeadColor(field?.startsWith('#') ? field : KOMBOLOI_AMBER);
     b.setCheckerColors(theme.checkers[toneOf('white')].fill, theme.checkers[toneOf('black')].fill);
     b.setMarks(latestMarks.current ?? null);
     b.setCamera(camera, true);
@@ -446,11 +465,22 @@ export function Board3DView({
     // A throw asked for before the scene was ready shows at rest.
     if (latestRoll.current) throwNow(b, { ...latestRoll.current, start: null, still: true });
     if (latestDice.current) b.setDice(latestDice.current.views, latestDice.current.split);
+    const resumeAt = latestIntro.current ? (engine.current?.introAt ?? null) : null;
     if (latestIntro.current && !introStarted.current) startIntro(b, pictures);
+    else if (resumeAt !== null) startIntro(b, pictures, resumeAt);
     engine.current?.dispose();
     engine.current = b;
+    // A new size of the GL buffer wipes what was drawn: expo-gl on the web
+    // sizes the canvas just after the view mounts, and a new board with the
+    // old view's size gets no layout event. Draw again then.
+    let buffer = `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}`;
     const loop = (time: number) => {
       if (!alive.current || engine.current !== b) return;
+      const now = `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}`;
+      if (now !== buffer) {
+        buffer = now;
+        b.redraw();
+      }
       if (awake.current) {
         try {
           b.frame(time);

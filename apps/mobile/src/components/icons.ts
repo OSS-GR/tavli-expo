@@ -164,6 +164,9 @@ export const ICONS = {
   list: {
     strokes: ['M3 12h.01', 'M3 18h.01', 'M3 6h.01', 'M8 12h13', 'M8 18h13', 'M8 6h13'],
   },
+  menu: {
+    strokes: ['M4 12h16', 'M4 6h16', 'M4 18h16'],
+  },
   trash: {
     strokes: [
       'M3 6h18',

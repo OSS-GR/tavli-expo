@@ -53,7 +53,9 @@ describe('the 3D boards of the themes', () => {
       expect(t).not.toBe(THEMES_3D[FALLBACK_3D_THEME]);
       for (const board of [t, t.wide!, t.deep!]) {
         expect(board.model.parts.length).toBeGreaterThan(0);
-        expect(board.model.parts.every((p) => p.kind === 'wood')).toBe(true);
+        expect(board.model.parts.every((p) => p.kind === 'wood' || p.kind === 'outside')).toBe(
+          true,
+        );
       }
     }
   });

@@ -20,12 +20,7 @@ import { StyleSheet } from 'react-native';
 
 import { boardLayout } from '@/features/board/boardTheme';
 import { boardDiceBox, type BoardDiceBox } from '@/features/board/boardDice';
-import {
-  fitBoardWithShadow,
-  slotRect,
-  stackPosition,
-  type BoardGeometry,
-} from '@/features/board/geometry';
+import { slotRect, stackPosition, type BoardGeometry } from '@/features/board/geometry';
 import { EN_LEFT_RAIL, EN_RIGHT_RAIL, railWidths } from '@/features/board/screenLayout';
 import { DEFAULT_SETTINGS, type HomeBoardSide } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
@@ -39,7 +34,7 @@ import { touch } from '../../../test/gestureHandlerMock';
 import { nativePath } from '../../../test/nativeParent';
 import { renderWithRoot } from '../../../test/render';
 import { DUO_OPEN, LANDSCAPE_SE, PORTRAIT_SE, resetWindow, setWindow } from '../../../test/window';
-import { skiaOnly } from '../../../test/boardRenderer';
+import { skiaOnly, fitScreenBoard } from '../../../test/boardRenderer';
 
 const theme = getTheme('walnut-kafeneio');
 /** The board's space in landscape on an iPhone SE: between the two rails (and their 2 pt gaps). */
@@ -50,8 +45,8 @@ const PAN = 'game-board-pan';
 const hidden = { includeHiddenElements: true };
 
 const landscapeGeo = (side: HomeBoardSide = 'right') =>
-  fitBoardWithShadow(boardLayout(theme, 'wide', side), LANDSCAPE_SPACE);
-const tallGeo = () => fitBoardWithShadow(boardLayout(theme, 'tall'), TALL_SPACE);
+  fitScreenBoard(boardLayout(theme, 'wide', side), LANDSCAPE_SPACE);
+const tallGeo = () => fitScreenBoard(boardLayout(theme, 'tall'), TALL_SPACE);
 
 async function setSettings(settings: Partial<typeof DEFAULT_SETTINGS>) {
   await act(async () => {
@@ -126,7 +121,7 @@ afterEach(async () => {
 describe('<GameScreen /> in an almost square window (#649, #659)', () => {
   /** The board's space on the open iPhone Duo, under the seats, left of the rail. */
   const ROWS_SPACE = { width: 857, height: 570 };
-  const rowsGeo = () => fitBoardWithShadow(boardLayout(theme, 'deep', 'right'), ROWS_SPACE);
+  const rowsGeo = () => fitScreenBoard(boardLayout(theme, 'deep', 'right'), ROWS_SPACE);
 
   it.each(['tall', 'classic'] as const)(
     'keeps the seats on top and the buttons on a rail beside the deep board (setting %s)',
@@ -229,12 +224,15 @@ describe('<GameScreen /> in landscape (#185)', () => {
       await renderWithRoot(<GameScreen store={store} onOpenMenu={() => {}} />);
       await layoutBoard(space);
       await press('opening-overlay');
-      const geo = fitBoardWithShadow(boardLayout(theme, 'wide'), space);
+      const geo = fitScreenBoard(boardLayout(theme, 'wide'), space);
       const flat = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
 
       // The rails are as wide as the font asks; both scroll with a large font.
       expect(flat('game-left')).toMatchObject({ width: rails.left });
-      expect(flat('game-right')).toMatchObject({ width: rails.right });
+      // The right rail scrolls inside the view that fades in after the intro.
+      expect(
+        StyleSheet.flatten(screen.getByTestId('game-right').parent?.props.style),
+      ).toMatchObject({ width: rails.right });
       expect(screen.getByTestId('game-left').type).toBe('RCTScrollView');
       expect(screen.getByTestId('game-right').type).toBe('RCTScrollView');
       // The dice lie on the board, inside it.
@@ -252,12 +250,11 @@ describe('<GameScreen /> in landscape (#185)', () => {
           typeof c === 'string' ? c : (c.props.testID as unknown),
         );
       const leftContent = screen.getByTestId('game-left').children[0] as Node;
-      expect(ids(leftContent)).toEqual(['menu-button', undefined]);
-      expect(ids(leftContent.children[1] as Node)).toEqual([
-        'strip-top',
-        'game-score',
-        'strip-bottom',
-      ]);
+      // The seats and the score fade in after the intro, under the menu.
+      expect(ids(leftContent)).toEqual(['menu-button', 'game-intro-fade-lead']);
+      const fade = leftContent.children[1] as Node;
+      expect(ids(fade)).toEqual([undefined]);
+      expect(ids(fade.children[0] as Node)).toEqual(['strip-top', 'game-score', 'strip-bottom']);
       expect(ids(right.children[0] as Node)).toEqual(['undo-button', 'rail-main', undefined]);
       expect(within(screen.getByTestId('rail-main')).getByTestId('confirm-button')).toBeTruthy();
       // Roll takes Confirm's place after the turn; Undo is gone before the roll.
@@ -364,7 +361,7 @@ describe('<GameScreen /> turning the phone mid-turn (#185)', () => {
       await setWindow({ width: LANDSCAPE_SE.width - 40, height: LANDSCAPE_SE.height - 20 });
       expect(styleOf().opacity).toBe(0);
       await layoutBoard(narrow);
-      const geo = fitBoardWithShadow(boardLayout(theme, 'wide'), narrow);
+      const geo = fitScreenBoard(boardLayout(theme, 'wide'), narrow);
       expect(styleOf()).toMatchObject(boardDiceBoxAt(geo));
       expect(styleOf().opacity).toBeUndefined();
 

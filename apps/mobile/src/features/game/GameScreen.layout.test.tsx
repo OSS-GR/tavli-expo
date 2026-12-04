@@ -4,19 +4,14 @@
  * and drag), with the dice on the board, the home board side (#175) and
  * the flip view.
  */
-import { skiaOnly } from '../../../test/boardRenderer';
+import { skiaOnly, fitScreenBoard } from '../../../test/boardRenderer';
 import { createSeededRng, resolveRules } from '@tavli/engine';
 import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 
 import { boardLayout } from '@/features/board/boardTheme';
 import { boardDiceBox } from '@/features/board/boardDice';
-import {
-  boxRatioWithShadow,
-  fitBoardWithShadow,
-  slotRect,
-  stackPosition,
-} from '@/features/board/geometry';
+import { boxRatioWithShadow, slotRect, stackPosition } from '@/features/board/geometry';
 import {
   DEFAULT_SETTINGS,
   type BoardLayoutMode,
@@ -43,7 +38,7 @@ const PAN = 'game-board-pan';
 const hidden = { includeHiddenElements: true };
 
 const geoFor = (layout: BoardLayoutMode, side: HomeBoardSide = 'right') =>
-  fitBoardWithShadow(boardLayout(theme, layout, side), SPACE[layout]);
+  fitScreenBoard(boardLayout(theme, layout, side), SPACE[layout]);
 
 function newStore(game: 'portes' | 'plakoto' | 'fevga', seed: number): GameStore {
   return createGameStore({
@@ -104,9 +99,13 @@ describe('<GameScreen /> board layouts (#184)', () => {
     expect(within(middle).queryByTestId('strip-top')).toBeNull();
     expect(within(middle).queryByTestId('strip-bottom')).toBeNull();
     // One row: the menu, your seat, the score, the other seat (Figma "18").
-    const row = screen.getByTestId('menu-button').parent;
-    const ids = row?.children.map((c) => (typeof c === 'string' ? c : c.props.testID));
-    expect(ids).toEqual(['menu-button', 'strip-bottom', 'game-score', 'strip-top']);
+    // The seats and the score fade in together after the intro, beside the menu.
+    const idsIn = (testID: string) =>
+      screen
+        .getByTestId(testID)
+        .parent?.children.map((c) => (typeof c === 'string' ? c : c.props.testID));
+    expect(idsIn('menu-button')).toEqual(['menu-button', 'game-intro-fade-lead']);
+    expect(idsIn('strip-bottom')).toEqual(['strip-bottom', 'game-score', 'strip-top']);
     // The round buttons sit under the board, after it.
     const content = screen.getByTestId('game-content').children;
     expect(content.indexOf(screen.getByTestId('game-controls'))).toBeGreaterThan(

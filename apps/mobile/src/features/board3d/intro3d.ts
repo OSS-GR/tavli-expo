@@ -25,6 +25,12 @@ export const INTRO_TIMES = {
   /** The view rises over the lid as it opens, to straight above the board. */
   riseFrom: F(42),
   riseTo: F(92),
+  /**
+   * The tray strip slides in from the chair and joins the board, once the
+   * lid is open: closed, the box is two halves of the same length.
+   */
+  slideFrom: F(60),
+  slideTo: F(78),
   /** The checkers come in. */
   fadeFrom: F(97),
   fadeTo: F(107),
@@ -44,6 +50,8 @@ if (__DEV__) (globalThis as { __board3dIntro?: typeof introDebug }).__board3dInt
 const DROP_HEIGHT = 210;
 /** It comes in a little from the far side. */
 const DROP_BACK = 60;
+/** How far toward the chair the tray strip starts (pt), as in the prototype. */
+export const TRAY_SLIDE = 380;
 
 export interface IntroPose {
   /** The box: lifted, moved toward the far side, turned (rad). */
@@ -56,6 +64,8 @@ export interface IntroPose {
   };
   /** The lid's turn about the hinge (rad): π is closed, 0 is open flat. */
   readonly lid: number;
+  /** How far toward the chair the tray strip still is (pt): 0 once it joined the board. */
+  readonly trays: number;
   /** 0 seated, 1 straight above the board. */
   readonly rise: number;
   /** The slow lean in while seated, 0 to 1. */
@@ -103,6 +113,8 @@ export function introFrame(ms: number): IntroPose {
   const open =
     ease(o) ** 1.4 + (o > 1 && o < 1.25 ? 0.03 * Math.sin((Math.PI * (o - 1)) / 0.25) : 0);
   const lid = open <= 1 ? Math.PI * (1 - open) : Math.PI * (open - 1);
+  // The trays: in from the chair, a quick stop as they join the board.
+  const trays = TRAY_SLIDE * (1 - clamp01((ms - T.slideFrom) / (T.slideTo - T.slideFrom))) ** 3;
   const rise = ease((ms - T.riseFrom) / (T.riseTo - T.riseFrom));
   const lean = ease(ms / T.riseFrom);
   const checkers = clamp01((ms - T.fadeFrom) / (T.fadeTo - T.fadeFrom));
@@ -110,6 +122,7 @@ export function introFrame(ms: number): IntroPose {
   return {
     box: { lift, back, rotX: -tilt, rotY: yaw, rotZ: -tilt * 0.4 },
     lid,
+    trays,
     rise,
     lean,
     checkers,

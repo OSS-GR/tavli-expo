@@ -290,6 +290,7 @@ def rect_pt(r, W, H):
 
 
 CORNER_R = 5  # the board's outer corners, as Walnut Kafeneio's clip (`corner`)
+DRAWER_R = 2  # the tray strip's corners where it joins the near half (3D export)
 ARC = 10  # segments per rounded corner
 
 
@@ -337,10 +338,19 @@ def rounded_rect(x0, y0, x1, y1, radii):
     return out
 
 
-def half(name, x0, y0, x1, y1, W, H, cutters, material):
+def half(name, x0, y0, x1, y1, W, H, cutters, material, inner_r=0, far_r=None, far_x=False):
     """One box half with the fields and trays cut in, the board's outer
-    corners rounded, edges softened."""
-    radii = [CORNER_R if (x in (0, W) and y in (0, H)) else 0 for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+    corners rounded, edges softened. `inner_r` rounds its other corners (at
+    the seam), as a real box's half is a box of its own (the 3D board);
+    `far_r`, when given, its corners at y1 (at x1 with `far_x`) that are not
+    the board's."""
+    corners = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+    radii = [
+        CORNER_R
+        if (x in (0, W) and y in (0, H))
+        else (far_r if far_r is not None and (x == x1 if far_x else y == y1) else inner_r)
+        for x, y in corners
+    ]
     obj = slab(name, rounded_rect(x0, y0, x1, y1, radii), 0, TOP, material)
     # Only the cutters over this half: one that misses it spoils the cut.
     def over(c):
@@ -348,7 +358,8 @@ def half(name, x0, y0, x1, y1, W, H, cutters, material):
         ys = [-v.co.y for v in c.data.vertices]
         return min(xs) < x1 and max(xs) > x0 and min(ys) < y1 and max(ys) > y0
 
-    for i, c in enumerate([c for c in cutters if over(c)]):
+    mine = [c for c in cutters if over(c)]
+    for i, c in enumerate(mine):
         mod = obj.modifiers.new(f'cut{i}', 'BOOLEAN')
         mod.operation = 'DIFFERENCE'
         mod.solver = 'EXACT'
@@ -444,7 +455,12 @@ def brass_work(W, H, mid, vertical, brass, dark):
     return metal
 
 
-def build(layout, W, H):
+def build(layout, W, H, seam_r=0, tray_cut=None):
+    """The board. The 3D export asks for more than the flat art: `seam_r`
+    rounds the halves' corners at the seam, and `tray_cut` (layout y on the
+    tall board, x on a board with an upright bar) builds the tray strip as a
+    piece of its own, `drawer`, which the intro slides in once the lid is
+    open."""
     vertical = layout['bar']['rect']['h'] > layout['bar']['rect']['w']
     bx0, by0, bx1, by1 = rect_pt(layout['bar']['rect'], W, H)
     rotate = 0 if vertical else 90  # the grain runs along the board, as on Walnut Kafeneio
@@ -469,17 +485,32 @@ def build(layout, W, H):
 
     if vertical:
         mid = (bx0 + bx1) / 2
-        halves = [
-            half('halfA', 0, 0, mid - GAP / 2, H, W, H, cutters, frame_mat),
-            half('halfB', mid + GAP / 2, 0, W, H, W, H, cutters, frame_mat),
-        ]
+        if tray_cut is None:
+            halves = [
+                half('halfA', 0, 0, mid - GAP / 2, H, W, H, cutters, frame_mat, seam_r),
+                half('halfB', mid + GAP / 2, 0, W, H, W, H, cutters, frame_mat, seam_r),
+            ]
+        else:
+            # The trays at the right: the strip is cut off at a width.
+            halves = [
+                half('halfA', 0, 0, mid - GAP / 2, H, W, H, cutters, frame_mat, seam_r),
+                half('halfB', mid + GAP / 2, 0, tray_cut, H, W, H, cutters, frame_mat, seam_r, DRAWER_R, True),
+                half('drawer', tray_cut, 0, W, H, W, H, cutters, frame_mat, DRAWER_R),
+            ]
         seam = box('seam', mid - 3, 2, mid + 3, H - 2, 0, 2, seam_mat)
     else:
         mid = (by0 + by1) / 2
-        halves = [
-            half('halfA', 0, 0, W, mid - GAP / 2, W, H, cutters, frame_mat),
-            half('halfB', 0, mid + GAP / 2, W, H, W, H, cutters, frame_mat),
-        ]
+        if tray_cut is None:
+            halves = [
+                half('halfA', 0, 0, W, mid - GAP / 2, W, H, cutters, frame_mat, seam_r),
+                half('halfB', 0, mid + GAP / 2, W, H, W, H, cutters, frame_mat, seam_r),
+            ]
+        else:
+            halves = [
+                half('halfA', 0, 0, W, mid - GAP / 2, W, H, cutters, frame_mat, seam_r),
+                half('halfB', 0, mid + GAP / 2, W, tray_cut, W, H, cutters, frame_mat, seam_r, DRAWER_R),
+                half('drawer', 0, tray_cut, W, H, W, H, cutters, frame_mat, DRAWER_R),
+            ]
         seam = box('seam', 2, mid - 3, W - 2, mid + 3, 0, 2, seam_mat)
 
     seam_ends = [(mid, 0), (mid, H)] if vertical else [(0, mid), (W, mid)]
@@ -492,6 +523,16 @@ def build(layout, W, H):
         mesh = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
         o.modifiers.clear()
         o.data = mesh
+    # A cut inside a half's top leaves one face that wraps around the hole.
+    # Blender's own triangles for such a face (ear clipping) may cover the
+    # hole again: the near half of the 3D export kept its field closed and
+    # hid the checkers. The beauty method keeps every hole open.
+    for o in halves:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method='BEAUTY', ngon_method='BEAUTY')
+        bm.to_mesh(o.data)
+        bm.free()
     for c in cutters:
         bpy.data.objects.remove(c)
     for o in halves:

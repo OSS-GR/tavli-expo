@@ -94,6 +94,21 @@ export function fitBoardWithShadow(
   return fitBoard(layout, available, margin);
 }
 
+/** The 3D board's room on each side (pt): it draws its own shadow on the table. */
+export const BOARD_3D_MARGIN = 5;
+
+/**
+ * Fits the 3D board: a thin margin and no shadow room, since its GL view
+ * reaches past its space (under the screen's rows) and draws the table and
+ * the box's shadow there.
+ */
+export function fitBoard3D(
+  layout: BoardLayout,
+  available: { readonly width: number; readonly height: number },
+): BoardGeometry {
+  return fitBoard(layout, available, BOARD_3D_MARGIN);
+}
+
 /**
  * The width / height of a box that `fitBoardWithShadow` fills edge to edge:
  * the board plus its shadow room on every side (a fraction of the width).
