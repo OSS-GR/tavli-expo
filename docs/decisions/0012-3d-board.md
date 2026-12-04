@@ -1,6 +1,7 @@
 # ADR-0012: A real-time 3D board (three.js) replaces the Skia board
 
-- **Status:** Proposed
+- **Status:** Accepted (owner decisions 2026-12-02, parity list). The switch (phase 8, #744) merges
+  only after the owner's check on the iPhone 18 Pro (owner decision 3).
 - **Date:** 2026-12-02
 - **Issue:** #735 (epic), phases #736 to #744
 - **Parity list:** [`docs/design/board-3d-parity.md`](../design/board-3d-parity.md)
@@ -96,6 +97,7 @@ From the review of ADR-0012; they were open and blocked phases.
 
 1. **Art for Walnut Kafeneio, Olive Inlay and Kafeneio Night:** build all three in 3D from their
    current colors and woods; the owner reviews them on the phone at the end (owner, 2026-12-02).
+   **Done:** the owner reviewed the three boards on the phone (2026-12-04).
 2. **Theme size:** raise the cap for 3D themes (owner, 2026-12-02).
 3. **Phones:** switch when it is good on the owner's iPhone 18 Pro; fix other phones if reports
    come in (owner, 2026-12-02).

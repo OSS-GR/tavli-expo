@@ -7,6 +7,12 @@
  * opposite way), Fevga, the mirrored board (#175) and the flip view.
  */
 import {
+  ON_3D_BOARD,
+  stepDotsOf,
+  targetRingsOf,
+  fitScreenBoard,
+} from '../../../test/boardRenderer';
+import {
   checkersAt,
   createBoard,
   createGameFlow,
@@ -24,7 +30,7 @@ import { getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
 import { portraitLayout } from '@/features/board/boardTheme';
-import { fitBoardWithShadow, slotRect, stackPosition } from '@/features/board/geometry';
+import { slotRect, stackPosition } from '@/features/board/geometry';
 import { DEFAULT_SETTINGS, type Settings } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
 
@@ -34,14 +40,13 @@ import { GameScreen } from './GameScreen';
 import { runOnFakeTimers } from '../../../test/clock';
 import { touch, type Point } from '../../../test/gestureHandlerMock';
 import { renderWithRoot } from '../../../test/render';
-import { countNodes, findAllNodes, type JsonNode } from '../../../test/tree';
 
 const theme = getTheme('walnut-kafeneio');
 const SIZE = { width: 375, height: 500 };
 const PAN = 'game-board-pan';
 
 type Side = 'right' | 'left';
-const geoFor = (side: Side) => fitBoardWithShadow(portraitLayout(theme, side), SIZE);
+const geoFor = (side: Side) => fitScreenBoard(portraitLayout(theme, side), SIZE);
 
 /** Places on the board the screen draws (`side`: Settings → Your home). */
 function places(side: Side) {
@@ -91,6 +96,12 @@ async function toPlay(
   await act(async () => {
     expect(store.getState().dispatch({ type: 'roll', player, dice })).toBe(true);
   });
+  // The 3D board takes touches once its throw lands (about 2.2 s).
+  if (ON_3D_BOARD) {
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+  }
   return store;
 }
 
@@ -100,15 +111,8 @@ const played = (store: GameStore) =>
     .flow.game.played.map((m) => `${m.from}/${m.to}${m.capture === 'none' ? '' : '*'}`);
 
 /** Target rings on the board, and the dots of the combined ones. */
-const rings = () => countNodes(screen.toJSON() as JsonNode, 'DashPathEffect');
-const stepDots = () =>
-  findAllNodes(
-    screen.toJSON() as JsonNode,
-    (n) =>
-      n.type === 'Circle' &&
-      n.props['color'] === theme.highlights.target.color &&
-      !n.props['style'],
-  ).length;
+const rings = () => targetRingsOf(screen);
+const stepDots = () => stepDotsOf(screen, theme.highlights.target.color);
 
 const pressUndo = async () => {
   await act(async () => {

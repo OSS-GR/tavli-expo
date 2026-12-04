@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 
 import type { BoardPicture } from './boardModel';
 import type { Size } from './boardTheme';
-import { checkerRadius, type BoardGeometry } from './geometry';
+import type { BoardGeometry } from './geometry';
 import type { BoardHighlights } from './marks';
 import { BoardScene } from './skia/BoardScene';
 import { useWarming, WarmDice } from './skia/WarmDice';
@@ -37,7 +37,7 @@ export function BoardCanvas({
   testID,
 }: BoardCanvasProps) {
   const images = useBoardImages(theme, geo.layout);
-  const font = useNumberFont(theme.checkers.badge.fontSize * checkerRadius(geo));
+  const font = useNumberFont();
   // The web's dice warm-up (#679): under the board art, in the middle.
   const warming = useWarming();
   const warm = warming ? (
