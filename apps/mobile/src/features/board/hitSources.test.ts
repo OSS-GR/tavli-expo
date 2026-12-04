@@ -25,7 +25,7 @@ import {
 } from '@tavli/engine';
 import { getTheme } from '@tavli/themes';
 
-import { boardLayout } from './BoardCanvas';
+import { boardLayout } from './boardTheme';
 import { layoutBoard, slotOfDestination, type BoardView } from './boardModel';
 import { flowPaths } from './combined';
 import { moveFlights } from './flights';

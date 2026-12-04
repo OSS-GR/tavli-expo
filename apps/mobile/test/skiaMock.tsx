@@ -28,6 +28,7 @@ export const LinearGradient = host('LinearGradient');
 export const RadialGradient = host('RadialGradient');
 export const BlurMask = host('BlurMask');
 export const DashPathEffect = host('DashPathEffect');
+export const CornerPathEffect = host('CornerPathEffect');
 export const Text = host('Text');
 export const Shadow = host('Shadow');
 export const Paint = host('Paint');

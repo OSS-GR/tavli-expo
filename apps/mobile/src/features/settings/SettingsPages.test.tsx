@@ -271,7 +271,7 @@ describe('Settings → Board & look', () => {
     // Match the board first and picked, then each theme (#528).
     expect(list.getAllByRole('radio').map((r) => r.props.accessibilityLabel)).toEqual([
       'Match the board',
-      'Walnut Kafeneio',
+      'Carved Walnut',
       'Olive Inlay',
       'Kafeneio Night',
     ]);
@@ -301,9 +301,9 @@ describe('Settings → Board & look', () => {
     expect(settingsStore.getState().theme).toBe('kafeneio-night');
     expect(list().getByRole('radio', { name: 'Kafeneio Night' })).toBeChecked();
     expect(list().getByRole('radio', { name: 'Match the board' })).not.toBeChecked();
-    await user.press(strip().getByRole('radio', { name: 'Walnut Kafeneio' }));
+    await user.press(strip().getByRole('radio', { name: 'Carved Walnut' }));
     expect(settingsStore.getState().theme).toBe('kafeneio-night');
-    expect(settingsStore.getState().boardTheme).toBe('walnut-kafeneio');
+    expect(settingsStore.getState().boardTheme).toBe('carved-walnut');
     expect(
       screen.getByText('The game, the tutorial and the rules use this board.'),
     ).toBeOnTheScreen();

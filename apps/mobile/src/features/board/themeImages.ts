@@ -47,4 +47,16 @@ export const THEME_IMAGES: Readonly<Record<string, Readonly<Record<string, numbe
     pointRosewood: require('@tavli/themes/kafeneio-night/point-rosewood.webp'),
     pointAsh: require('@tavli/themes/kafeneio-night/point-ash.webp'),
   },
+  'carved-walnut': {
+    boardPortrait: require('@tavli/themes/carved-walnut/board-portrait.webp'),
+    shadePortrait: require('@tavli/themes/carved-walnut/shade-portrait.webp'),
+    boardLandscape: require('@tavli/themes/carved-walnut/board-landscape.webp'),
+    shadeLandscape: require('@tavli/themes/carved-walnut/shade-landscape.webp'),
+    boardLandscapeWide: require('@tavli/themes/carved-walnut/board-landscape-wide.webp'),
+    shadeLandscapeWide: require('@tavli/themes/carved-walnut/shade-landscape-wide.webp'),
+    boardLandscapeDeep: require('@tavli/themes/carved-walnut/board-landscape-deep.webp'),
+    shadeLandscapeDeep: require('@tavli/themes/carved-walnut/shade-landscape-deep.webp'),
+    pointEbony: require('@tavli/themes/carved-walnut/point-ebony.webp'),
+    pointBone: require('@tavli/themes/carved-walnut/point-bone.webp'),
+  },
 };

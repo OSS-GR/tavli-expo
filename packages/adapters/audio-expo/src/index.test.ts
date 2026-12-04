@@ -7,13 +7,26 @@ const log: string[] = [];
 const modes: unknown[] = [];
 let failCreate = false;
 
+/** Rewinds that have not landed yet, when a test holds them (`holdSeeks`). */
+let heldSeeks: (() => void)[] | null = null;
+/** New fakes start as takes that never played. */
+let freshTakes = false;
+const flush = async () => {
+  for (let i = 0; i < 3; i += 1) await Promise.resolve();
+};
+
 class FakePlayer {
   volume = 1;
+  /** At 0 only for a take that never played (`freshTakes`); else it played before. */
+  currentTime = freshTakes ? 0 : 0.19;
+  playing = false;
   constructor(readonly source: unknown) {
     log.push(`create:${String(source)}`);
   }
   seekTo(seconds: number) {
     log.push(`seek:${String(this.source)}:${seconds}`);
+    const held = heldSeeks;
+    if (held) return new Promise<void>((done) => held.push(done));
     return Promise.resolve();
   }
   play() {
@@ -59,14 +72,43 @@ describe('createExpoSoundPlayer', () => {
     ]);
   });
 
-  it('plays the takes of a sound in turn, from the start', () => {
+  it('plays the takes of a sound in turn, from the start', async () => {
     const player = createExpoSoundPlayer();
     player.load({ checkerPlace: [1, 2] });
     log.length = 0;
     player.play('checkerPlace');
+    await flush();
     player.play('checkerPlace');
+    await flush();
     player.play('checkerPlace');
+    await flush();
     expect(log).toEqual(['seek:1:0', 'play:1', 'seek:2:0', 'play:2', 'seek:1:0', 'play:1']);
+  });
+
+  it('plays only once the rewind has landed', async () => {
+    const player = createExpoSoundPlayer();
+    player.load({ checkerPlace: [1] });
+    log.length = 0;
+    heldSeeks = [];
+    player.play('checkerPlace');
+    await flush();
+    // A play before the rewind lands could start at the take's end and stop at once.
+    expect(log).toEqual(['seek:1:0']);
+    const held = heldSeeks;
+    heldSeeks = null;
+    held.forEach((done) => done());
+    await flush();
+    expect(log).toEqual(['seek:1:0', 'play:1']);
+  });
+
+  it('starts a take that never played at once, with no rewind', () => {
+    freshTakes = true;
+    const player = createExpoSoundPlayer();
+    player.load({ diceRoll: ['fresh'] });
+    freshTakes = false;
+    log.length = 0;
+    player.play('diceRoll');
+    expect(log).toEqual(['play:fresh']);
   });
 
   it('does nothing for a sound it has no takes for', () => {
@@ -103,7 +145,7 @@ describe('createExpoSoundPlayer', () => {
     await Promise.resolve();
   });
 
-  it('stays silent while the Sound setting is off', () => {
+  it('stays silent while the Sound setting is off', async () => {
     let soundOn = false;
     const player = gatedSoundPlayer(createExpoSoundPlayer(), () => soundOn);
     player.load({ diceRoll: [9] });
@@ -112,6 +154,7 @@ describe('createExpoSoundPlayer', () => {
     expect(log).toEqual([]);
     soundOn = true;
     player.play('diceRoll');
+    await flush();
     expect(log).toEqual(['seek:9:0', 'play:9']);
   });
 });

@@ -1,6 +1,6 @@
 import { getTheme } from '@tavli/themes';
 
-import { boardLayout } from './BoardCanvas';
+import { boardLayout } from './boardTheme';
 import { MIN_BOARD_DIE, boardDiceBox } from './boardDice';
 import { dicePlaces, doublePlaces } from './diceMotion';
 import { fitBoardWithShadow, toScreenRect } from './geometry';

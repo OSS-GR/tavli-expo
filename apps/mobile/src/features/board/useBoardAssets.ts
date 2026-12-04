@@ -1,6 +1,7 @@
 /**
  * Loads what the Skia board needs from a theme: its images and the badge font.
  */
+import { NUMBER_FONT_SIZE } from './skia/badgeText';
 import {
   Skia,
   loadData,
@@ -163,20 +164,22 @@ export function useBoardImages(theme: ThemeManifest, layout: BoardLayout): Board
   return cached ?? images;
 }
 
-/** A bold system font for numbers drawn on the board (count badges). */
-function useSystemNumberFont(size: number): SkFont | null {
-  const rounded = Math.max(6, Math.round(size));
+/**
+ * A bold system font for numbers drawn on the board (count badges), made at
+ * `NUMBER_FONT_SIZE`: the board scales it to each badge (`badgeText`).
+ */
+function useSystemNumberFont(): SkFont | null {
   return useMemo(() => {
     try {
       return matchFont({
         fontFamily: Platform.select({ ios: 'Helvetica Neue', default: 'sans-serif' }),
-        fontSize: rounded,
+        fontSize: NUMBER_FONT_SIZE,
         fontWeight: 'bold',
       });
     } catch {
       return null;
     }
-  }, [rounded]);
+  }, []);
 }
 
 /**
@@ -184,14 +187,11 @@ function useSystemNumberFont(size: number): SkFont | null {
  * finds nothing and the badges would show no number. The web loads the
  * app's own bold font file. `null` until it is loaded.
  */
-function useFileNumberFont(size: number): SkFont | null {
-  return useFont(
-    require('../../../assets/fonts/Piazzolla-Bold.ttf'),
-    Math.max(6, Math.round(size)),
-  );
+function useFileNumberFont(): SkFont | null {
+  return useFont(require('../../../assets/fonts/Piazzolla-Bold.ttf'), NUMBER_FONT_SIZE);
 }
 
 /** A bold font for numbers drawn on the board (count badges). */
-export const useNumberFont: (size: number) => SkFont | null = WEB_BOARD
+export const useNumberFont: () => SkFont | null = WEB_BOARD
   ? useFileNumberFont
   : useSystemNumberFont;

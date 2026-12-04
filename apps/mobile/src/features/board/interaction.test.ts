@@ -14,7 +14,7 @@ import {
 } from '@tavli/engine';
 import { getLayout, getTheme } from '@tavli/themes';
 
-import { boardLayout, portraitLayout } from './BoardCanvas';
+import { boardLayout, portraitLayout } from './boardTheme';
 import { layoutBoard, slotOfDestination, slotOfOrigin, type BoardView } from './boardModel';
 import { flowPaths } from './combined';
 import {
@@ -175,7 +175,7 @@ describe('buildSources', () => {
     );
     const enter = sourcesFor(whiteToMove([3, 4], board));
     expect(enter.map((s) => s.key)).toEqual(['bar:player']);
-    expect(enter[0]!.checker.r).toBeLessThan(geo.width * layout.checker.radius);
+    expect(enter[0]!.checker.r).toBeCloseTo(geo.width * layout.checker.radius, 6);
   });
 });
 
@@ -405,7 +405,7 @@ describe('moveFlights', () => {
     const [, hit] = flights;
     expect(hit).toMatchObject({ owner: 'black', delay: HIT_DELAY_MS, hide: 'bar:opponent:0' });
     expect(hit!.from).toMatchObject(stackPosition(geo, { kind: 'point', index: 7 }, 1, 0));
-    expect(hit!.toR).toBeLessThan(hit!.fromR);
+    expect(hit!.toR).toBeCloseTo(hit!.fromR, 6); // bar checkers are full size
   });
 
   // #179: after a hit, the hitter must still be touchable on its new point,

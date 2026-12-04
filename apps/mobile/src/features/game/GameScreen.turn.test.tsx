@@ -1,3 +1,4 @@
+import { fitScreenBoard } from '../../../test/boardRenderer';
 import { InlineBotRunner, createBot } from '@tavli/bot';
 import {
   createBoard,
@@ -15,7 +16,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-
 import type { ComponentProps } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
-import { fitBoardWithShadow, slotRect, stackPosition } from '@/features/board/geometry';
+import { slotRect, stackPosition } from '@/features/board/geometry';
 import { DEFAULT_SETTINGS } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
 import i18n from '@/i18n';
@@ -37,7 +38,7 @@ import { renderWithRoot } from '../../../test/render';
 import { LANDSCAPE_SE, PORTRAIT_SE, resetWindow, setWindow } from '../../../test/window';
 
 const SIZE = { width: 375, height: 500 };
-const geo = fitBoardWithShadow(getLayout(getTheme('walnut-kafeneio'), 'portrait-rotated'), SIZE);
+const geo = fitScreenBoard(getLayout(getTheme('walnut-kafeneio'), 'portrait-rotated'), SIZE);
 const PAN = 'game-board-pan';
 
 const center = (slot: Parameters<typeof slotRect>[1]) => {

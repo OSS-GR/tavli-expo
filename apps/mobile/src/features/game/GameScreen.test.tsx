@@ -1,3 +1,4 @@
+import { ON_3D_BOARD, throwsPlayed3D } from '../../../test/boardRenderer';
 import type { createRecordingFeedback, createRecordingSoundPlayer } from '@tavli/contracts';
 import { InlineBotRunner, createBot } from '@tavli/bot';
 import { createSeededRng, rollDie, type PerPlayer } from '@tavli/engine';
@@ -24,6 +25,9 @@ jest.mock('../dice-throw/ThrownDie', () => ({
     return null;
   },
 }));
+
+/** The throws played over the board (either renderer). */
+const thrown = () => (ON_3D_BOARD ? throwsPlayed3D() : mockThrownDice.length);
 
 const haptics = feedback as ReturnType<typeof createRecordingFeedback>;
 const sounds = sound as ReturnType<typeof createRecordingSoundPlayer>;
@@ -187,7 +191,7 @@ describe('<GameScreen /> dice', () => {
     expect(sounds.played).toEqual([]);
     // The button throws the dice over the board too (#183), with the same
     // cues as a swipe (the throw's knocks are sounds, so none here).
-    expect(mockThrownDice.length).toBeGreaterThan(0);
+    expect(thrown()).toBeGreaterThan(0);
   });
 
   it('rolls the opening die with a swipe over the card', async () => {
@@ -226,10 +230,10 @@ describe('<GameScreen /> dice', () => {
     // The throw played over the board (the mock plays it at once, so it has
     // already ended): the dice row shows the rolled dice, without a second
     // roll of its own (`rest`, see DiceRow).
-    const row = screen.getByTestId('dice-row', { includeHiddenElements: true });
-    expect(row.props.accessibilityLabel).toBe(`Dice ${game.state.dice!.join('-')}, 2 left to play`);
+    const label = `Dice ${game.state.dice!.join('-')}, 2 left to play`;
+    expect(screen.getByLabelText(label, { includeHiddenElements: true })).toBeTruthy();
     // The throw played over the board: the thrown dice rendered.
-    expect(mockThrownDice.length).toBeGreaterThan(0);
+    expect(thrown()).toBeGreaterThan(0);
   });
 
   it('rolls a board swipe only when the finger lifts (#625)', async () => {
@@ -258,14 +262,14 @@ describe('<GameScreen /> dice', () => {
       { canceled: true },
     );
     expect(store.getState().flow.game.state.dice).toBeNull();
-    expect(mockThrownDice.length).toBe(0);
+    expect(thrown()).toBe(0);
     // The same swipe, lifted: it rolls.
     await touch('game-board-pan', [
       { x: 20, y: 200 },
       { x: 120, y: 120 },
     ]);
     expect(store.getState().flow.game.state.dice).not.toBeNull();
-    expect(mockThrownDice.length).toBeGreaterThan(0);
+    expect(thrown()).toBeGreaterThan(0);
   });
 
   it('rolls with a swipe that starts outside the board (classic layout)', async () => {
@@ -303,9 +307,9 @@ describe('<GameScreen /> dice', () => {
     const { game } = store.getState().flow;
     expect(game.state.dice).not.toBeNull();
     // The throw played, and the dice row shows the rolled dice.
-    expect(mockThrownDice.length).toBeGreaterThan(0);
-    const row = screen.getByTestId('dice-row', { includeHiddenElements: true });
-    expect(row.props.accessibilityLabel).toBe(`Dice ${game.state.dice!.join('-')}, 2 left to play`);
+    expect(thrown()).toBeGreaterThan(0);
+    const label = `Dice ${game.state.dice!.join('-')}, 2 left to play`;
+    expect(screen.getByLabelText(label, { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('the area stays off while the move list shows, so its scroll never rolls', async () => {
@@ -385,7 +389,7 @@ describe('<GameScreen /> swiping while the bot waits', () => {
       ]);
     }
     expect(store.getState().flow.game.state.dice).toBeNull();
-    expect(mockThrownDice.length).toBe(0);
+    expect(thrown()).toBe(0);
     // The bot rolls itself when its wait is over, and its throw plays.
     await act(async () => {
       jest.advanceTimersByTime(3000);
@@ -393,6 +397,6 @@ describe('<GameScreen /> swiping while the bot waits', () => {
     const rolls = store.getState().flow.log.filter((e) => e.type === 'roll');
     expect(rolls.at(-1)?.player).toBe('black');
     expect(store.getState().flow.game.state.dice).not.toBeNull();
-    expect(mockThrownDice.length).toBeGreaterThan(0);
+    expect(thrown()).toBeGreaterThan(0);
   });
 });

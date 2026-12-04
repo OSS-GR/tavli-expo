@@ -18,6 +18,7 @@ import { View } from 'react-native';
 
 import type { DieView } from '@/features/game/gameStore';
 
+import { diceLabel } from './diceLabel';
 import { DIE_SIZE, dicePlaces, doublePlaces, type DicePlace } from './diceMotion';
 import { AnimatedDie } from './skia/AnimatedDie';
 import { useWarming, WarmDice } from './skia/WarmDice';
@@ -101,16 +102,7 @@ export function DiceRow({
   const lastRoller = double ? 1 : dice.length - 1;
 
   const tilt = theme.layouts['portrait-rotated'].dice.tilt;
-  const lost = dice.filter((d) => d.lost === true);
-  const rolled = t('game.dice.label', {
-    values: dice.map((d) => String(d.value)).join('-'),
-    left: dice.filter((d) => !d.used && d.lost !== true).length,
-  });
-  const label =
-    lost.length === 0
-      ? rolled
-      : `${rolled}. ${t('game.dice.lost', { count: lost.length, value: lost[0]?.value })}` +
-        (lostReason === undefined ? '' : `. ${lostReason}`);
+  const label = diceLabel(t, dice, lostReason);
   return (
     // The canvas always sits in this native view (`collapsable={false}`), so
     // it never moves to another native parent when a view around it changes.

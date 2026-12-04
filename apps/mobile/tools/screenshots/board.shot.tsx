@@ -65,6 +65,15 @@ const SHOTS: BoardShot[] = [
     width: 320,
     height: 524,
   },
+  // Carved Walnut: the board rendered in Blender, with real shadows.
+  {
+    file: 'board-midgame-carved-walnut.png',
+    theme: 'carved-walnut',
+    position: 'midgame',
+    view: { viewer: 'white', direction: 'contrary' },
+    width: 360,
+    height: 590,
+  },
   // Settings → Home board: bottom left (#175). The board is mirrored; the art is not.
   {
     file: 'board-start-home-left.png',

@@ -23,6 +23,9 @@ export default defineConfig({
           'node_modules/@shopify/react-native-skia/lib/commonjs/headless/index.js',
         ),
       },
+      // React Native's source is Flow, which Vite cannot read (#679 made the
+      // board scene import `Platform` and `PixelRatio`).
+      { find: /^react-native$/, replacement: path.join(here, 'reactNativeStub.ts') },
       { find: /^@\//, replacement: `${path.join(app, 'src')}/` },
     ],
   },

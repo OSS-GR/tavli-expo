@@ -75,6 +75,7 @@ const routes = {
   'game/[id]/match-end': stub('match end'),
   'game/[id]/review': stub('review'),
   'dev/board': stub('dev board'),
+  'dev/board3d': stub('dev board 3d'),
   'dev/online': stub('dev online'),
   'dev/race': stub('dev race'),
   'invite/[code]': stub('invite'),
@@ -177,7 +178,8 @@ describe('first launch', () => {
     expect(screen).toHavePathname('/welcome/board');
     expect(screen.getByLabelText('Step 3 of 3')).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Set up your board' })).toBeOnTheScreen();
-    expect(screen.getByRole('radio', { name: 'Walnut Kafeneio' })).toBeChecked();
+    // Jest's default board is Walnut Kafeneio (jest.setup.ts), no choice any more.
+    expect(screen.queryByRole('radio', { name: 'Walnut Kafeneio' })).toBeNull();
     expect(screen.getByRole('radio', { name: 'Bottom right' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Portrait' })).toBeChecked();
     await user.press(screen.getByRole('button', { name: 'Continue' }));

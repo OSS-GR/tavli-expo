@@ -149,11 +149,12 @@ describe('stacks', () => {
     expect(stackPosition(geo, slot, 9, 7)).toEqual(stackGeometry(geo, slot, 9).centers[4]);
   });
 
-  it('shrinks bar checkers to fit the bar', () => {
+  it('draws bar checkers as big as the others', () => {
     const r = barCheckerRadius(geo);
     const bar = toScreenRect(geo, layout.bar.rect);
-    expect(r).toBeLessThan(checkerRadius(geo));
-    expect(2 * r).toBeLessThanOrEqual(bar.height);
+    expect(r).toBe(checkerRadius(geo));
+    // The bar is thinner than a checker: it sits over the bar's edges a little.
+    expect(2 * r - bar.height).toBeLessThan(0.25 * 2 * r);
     const stack = stackGeometry(geo, { kind: 'bar', side: 'player' }, 2);
     expect(stack.radius).toBeCloseTo(r, 6);
     const half = slotRect(geo, { kind: 'bar', side: 'player' });

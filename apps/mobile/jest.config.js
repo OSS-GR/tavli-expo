@@ -29,7 +29,7 @@ module.exports = {
   // pnpm keeps packages in node_modules/.pnpm, so we use Expo's pnpm pattern.
   // `standard-navigation` is ESM that expo-router/testing-library loads.
   transformIgnorePatterns: [
-    'node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|standard-navigation))',
+    'node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|standard-navigation|three/examples))',
   ],
   testPathIgnorePatterns: ['/node_modules/', '/.expo/', '/ios/', '/android/'],
   // The first screen test in a file loads and transforms many modules on its

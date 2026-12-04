@@ -1,9 +1,10 @@
+import { dragShownOf, targetRingsOf, fitScreenBoard } from '../../../test/boardRenderer';
 import type { createRecordingFeedback } from '@tavli/contracts';
 import { createSeededRng } from '@tavli/engine';
 import { getLayout, getTheme } from '@tavli/themes';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
-import { fitBoardWithShadow, slotRect, stackPosition } from '@/features/board/geometry';
+import { slotRect, stackPosition } from '@/features/board/geometry';
 import { DEFAULT_SETTINGS } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
 import { feedback } from '@/services';
@@ -14,11 +15,10 @@ import { GameScreen } from './GameScreen';
 import { runOnFakeTimers } from '../../../test/clock';
 import { touch } from '../../../test/gestureHandlerMock';
 import { renderWithRoot } from '../../../test/render';
-import { countNodes, findAllNodes, type JsonNode } from '../../../test/tree';
 
 const haptics = feedback as ReturnType<typeof createRecordingFeedback>;
 const SIZE = { width: 375, height: 500 };
-const geo = fitBoardWithShadow(getLayout(getTheme('walnut-kafeneio'), 'portrait-rotated'), SIZE);
+const geo = fitScreenBoard(getLayout(getTheme('walnut-kafeneio'), 'portrait-rotated'), SIZE);
 const PAN = 'game-board-pan';
 
 const point = (index: number) => {
@@ -53,19 +53,8 @@ async function whiteToMove61() {
 const played = (store: Awaited<ReturnType<typeof whiteToMove61>>) =>
   store.getState().flow.game.played.map((m) => `${m.from}/${m.to}`);
 
-/** The opacity of the checker under the finger (a shared value: 0 or 1). */
-function dragOpacity(): number {
-  const [board] = findAllNodes(
-    screen.toJSON() as JsonNode,
-    (n) => n.props['testID'] === 'game-board-canvas',
-  );
-  const groups = findAllNodes(
-    board ?? null,
-    (n) => n.type === 'Group' && typeof n.props['opacity'] === 'object',
-  );
-  expect(groups).toHaveLength(1);
-  return (groups[0]?.props['opacity'] as { value: number }).value;
-}
+/** Whether the checker under the finger shows (0 or 1). */
+const dragOpacity = () => dragShownOf(screen);
 
 // The opening result closes by itself after 3 s. On a real clock a slow
 // first render can take longer, and the card is gone before the tap.
@@ -102,11 +91,11 @@ describe('<GameScreen /> moves', () => {
     const store = await whiteToMove61();
     await touch(PAN, [top(8, 3)]);
     // 8/7 and 8/2: two dashed target rings.
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(2);
+    expect(targetRingsOf(screen)).toBe(2);
     expect(played(store)).toEqual([]);
     await touch(PAN, [point(7)]);
     expect(played(store)).toEqual(['8/7']);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
+    expect(targetRingsOf(screen)).toBe(0);
   });
 
   // #174: on a phone a quick tap never moves far enough to start the pan.
@@ -116,7 +105,7 @@ describe('<GameScreen /> moves', () => {
     const from = top(8, 3);
     // The finger wobbles 5 pt: still a tap, not a drag.
     await touch(PAN, [from, { x: from.x + 3, y: from.y + 4 }]);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(2);
+    expect(targetRingsOf(screen)).toBe(2);
     expect(haptics.calls).toEqual(['selection']);
     // Touch, wait one second, lift: still a tap.
     await touch(PAN, [point(7)], { holdMs: 1000 });
@@ -126,7 +115,7 @@ describe('<GameScreen /> moves', () => {
   it('ignores a touch held still for a long time', async () => {
     const store = await whiteToMove61();
     await touch(PAN, [top(8, 3)], { holdMs: 3000 });
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
+    expect(targetRingsOf(screen)).toBe(0);
     expect(played(store)).toEqual([]);
   });
 
@@ -141,9 +130,9 @@ describe('<GameScreen /> moves', () => {
   it('drops the selection on a second tap', async () => {
     const store = await whiteToMove61();
     await touch(PAN, [top(6, 5)]);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBeGreaterThan(0);
+    expect(targetRingsOf(screen)).toBeGreaterThan(0);
     await touch(PAN, [top(6, 5)]);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
+    expect(targetRingsOf(screen)).toBe(0);
     expect(played(store)).toEqual([]);
   });
 
@@ -155,7 +144,7 @@ describe('<GameScreen /> moves', () => {
     expect(store.getState().flow.game.phase).toBe('awaiting-confirm');
     // Nothing is movable now: a tap selects nothing.
     await touch(PAN, [top(6, 5)]);
-    expect(countNodes(screen.toJSON() as JsonNode, 'DashPathEffect')).toBe(0);
+    expect(targetRingsOf(screen)).toBe(0);
   });
 
   it('hides the dragged checker after the move that ends the turn', async () => {

@@ -8,13 +8,13 @@
  * The first-launch board step keeps the list with descriptions
  * (`BoardThemePicker`); here the big preview above shows the pick.
  */
-import { getTheme, listThemeIds } from '@tavli/themes';
+import { BOARD_CHOICES, getTheme } from '@tavli/themes';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 
 import { Icon } from '@/components/Icon';
-import { boardLayout } from '@/features/board/BoardCanvas';
+import { boardLayout } from '@/features/board/boardTheme';
 import type { BoardView } from '@/features/board/boardModel';
 import { SAMPLE_POSITIONS } from '@/features/board/positions';
 import { StaticBoard } from '@/features/board/StaticBoard';
@@ -37,7 +37,7 @@ export function BoardThemeStrip({ testID }: { testID: string }) {
       accessibilityRole="radiogroup"
       accessibilityLabel={t('settings.boardTheme.label')}
       style={styles.row}>
-      {listThemeIds().map((id) => {
+      {BOARD_CHOICES.map((id) => {
         const theme = getTheme(id);
         const selected = id === value;
         const aspectRatio = boardLayout(theme, 'classic', homeSide).aspectRatio;

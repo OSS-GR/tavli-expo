@@ -57,6 +57,9 @@ interface Callbacks {
 
 interface PanConfig extends Callbacks {
   minDistance?: number;
+  /** A pan for two fingers (the 3D board's turn) never sees a one-finger touch. */
+  minPointers?: number;
+  maxPointers?: number;
 }
 
 interface TapConfig extends Callbacks {
@@ -64,7 +67,11 @@ interface TapConfig extends Callbacks {
   maxDuration?: number;
 }
 
-type Gesture = { kind: 'pan'; config: PanConfig } | { kind: 'tap'; config: TapConfig };
+type Gesture =
+  | { kind: 'pan'; config: PanConfig }
+  | { kind: 'tap'; config: TapConfig }
+  /** Two fingers only: `touch` (one finger) never drives it. */
+  | { kind: 'pinch'; config: Callbacks };
 
 /** Gesture Handler's defaults. */
 const PAN_MIN_DISTANCE = 10;
@@ -104,7 +111,19 @@ export function useTapGesture(config: TapConfig): Gesture {
   return gesture;
 }
 
-export function useCompetingGestures(...gestures: Gesture[]): Gesture[] {
+export function usePinchGesture(config: Callbacks): Gesture {
+  const gesture: Gesture = { kind: 'pinch', config };
+  remember(gesture);
+  return gesture;
+}
+
+/** Gestures that may run together. One finger drives at most one of them here. */
+export function useSimultaneousGestures(...gestures: Gesture[]): Gesture[] {
+  return gestures;
+}
+
+export function useCompetingGestures(...nested: (Gesture | Gesture[])[]): Gesture[] {
+  const gestures = nested.flat();
   const ids = idsOf(gestures);
   for (const id of ids) races.set(id, ids);
   return gestures;
@@ -121,7 +140,7 @@ export function GestureDetector({
   children: ReactNode;
 }) {
   const outer = useContext(Around);
-  const own = idsOf(Array.isArray(gesture) ? gesture : [gesture]);
+  const own = idsOf(Array.isArray(gesture) ? gesture.flat() : [gesture]);
   for (const id of own) around.set(id, outer);
   return <Around.Provider value={[...own, ...outer]}>{children}</Around.Provider>;
 }
@@ -133,6 +152,9 @@ export function GestureHandlerRootView(props: ViewProps) {
 export interface Point {
   x: number;
   y: number;
+  /** Pan only: the finger speed (pt/s) at this point, when a test needs one. */
+  velocityX?: number;
+  velocityY?: number;
 }
 
 type State = 'began' | 'active' | 'done';
@@ -153,7 +175,9 @@ export async function touch(
   const ids = new Set([...(races.get(testID) ?? [testID]), ...(around.get(testID) ?? [])]);
   const gestures = [...ids]
     .flatMap((id) => latest.get(id) ?? [])
-    .filter((g) => g.config.enabled !== false);
+    .filter((g) => g.config.enabled !== false)
+    // One finger: a pinch or a two-finger pan never begins.
+    .filter((g) => g.kind !== 'pinch' && !(g.kind === 'pan' && (g.config.minPointers ?? 1) > 1));
   const start = path[0];
   if (start === undefined) throw new Error('A touch needs a point');
   // Native pan events also carry the move since touch down.
@@ -192,6 +216,7 @@ export async function touch(
       const distance = Math.hypot(p.x - first.x, p.y - first.y);
       for (const g of gestures) {
         const state = states.get(g);
+        if (g.kind === 'pinch') continue;
         if (g.kind === 'tap') {
           const max = g.config.maxDistance;
           if (state === 'began' && max !== undefined && distance > max) fail(g, p);

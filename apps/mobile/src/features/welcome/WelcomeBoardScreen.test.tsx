@@ -66,6 +66,9 @@ afterAll(async () => {
 
 describe('WelcomeBoardScreen', () => {
   it('shows the three choices with the defaults picked', async () => {
+    // A new install gets Carved Walnut; Jest's default board is Walnut
+    // Kafeneio (jest.setup.ts), which is no choice any more.
+    await act(async () => settingsStore.setState({ boardTheme: 'carved-walnut' }));
     await renderScreen();
 
     expect(screen.getByRole('header', { name: 'Set up your board' })).toBeOnTheScreen();
@@ -73,8 +76,10 @@ describe('WelcomeBoardScreen', () => {
     expect(screen.getByText(/You can change it later in Settings/)).toBeOnTheScreen();
 
     const themes = within(screen.getByTestId('welcome-board-theme')).getAllByRole('radio');
-    expect(themes).toHaveLength(3);
-    expect(screen.getByRole('radio', { name: 'Walnut Kafeneio' })).toBeChecked();
+    expect(themes).toHaveLength(3); // Carved Walnut first: it replaced Walnut Kafeneio
+    expect(themes[0]).toHaveAccessibleName('Carved Walnut');
+    expect(screen.getByRole('radio', { name: 'Carved Walnut' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: 'Walnut Kafeneio' })).toBeNull();
     expect(screen.getByRole('radio', { name: 'Bottom right' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Bottom left' })).not.toBeChecked();
     expect(screen.getByRole('radio', { name: 'Portrait' })).toBeChecked();
@@ -145,10 +150,11 @@ describe('WelcomeBoardScreen', () => {
     await act(async () => {
       await i18n.changeLanguage('el');
     });
+    await act(async () => settingsStore.setState({ boardTheme: 'carved-walnut' }));
     await renderScreen();
     expect(screen.getByRole('header', { name: 'Στήσε το ταμπλό σου' })).toBeOnTheScreen();
     expect(screen.getByLabelText('Βήμα 3 από 3')).toBeOnTheScreen();
-    expect(screen.getByRole('radio', { name: getTheme('walnut-kafeneio').name.el })).toBeChecked();
+    expect(screen.getByRole('radio', { name: getTheme('carved-walnut').name.el })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Κάτω δεξιά' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Κατακόρυφο' })).toBeChecked();
     expect(screen.getByRole('button', { name: 'Συνέχεια' })).toBeOnTheScreen();

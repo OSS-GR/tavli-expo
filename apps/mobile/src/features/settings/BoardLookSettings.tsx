@@ -1,6 +1,7 @@
 /**
  * Settings → Board & look (#501, Figma "08 Settings"): a big preview of
- * the board as picked, a row of the board themes, the app colors right
+ * the board as picked (the live 3D board when the game draws one, ADR-0012:
+ * the only GL view on the page; the pickers stay pictures), a row of the board themes, the app colors right
  * under them (they follow the board by default), Board starting position
  * (Portrait or Landscape, with pictures, #623), Your home
  * and Pass-and-play view. Every pick saves at once and shows in the
@@ -23,9 +24,10 @@ import { SectionHeader } from '@/components/SectionHeader';
 import { OptionList, type ListOption } from '@/components/settings/OptionList';
 import { SegmentedControl, type SegmentOption } from '@/components/settings/SegmentedControl';
 import { Surface } from '@/components/Surface';
-import { boardLayout, useBoardTheme } from '@/features/board/BoardCanvas';
+import { boardLayout, useBoardTheme } from '@/features/board/boardTheme';
 import { SAMPLE_POSITIONS } from '@/features/board/positions';
 import { StaticBoard } from '@/features/board/StaticBoard';
+import { useBoard3D } from '@/features/board3d/useBoard3D';
 
 import { BoardLayoutPicker } from './BoardLayoutPicker';
 import { BoardThemeStrip } from './BoardThemeStrip';
@@ -48,6 +50,7 @@ export function BoardLookSettings({ onBack }: { onBack?: () => void }) {
   const appTheme = useSettings((s) => s.theme);
   const boardThemeId = useSettings((s) => s.boardTheme);
   const setSetting = useSettings((s) => s.setSetting);
+  const { Board3D, onRendererFailed } = useBoard3D();
 
   const homeOptions: SegmentOption<HomeBoardSide>[] = HOME_BOARD_SIDES.map((side) => ({
     value: side,
@@ -87,12 +90,32 @@ export function BoardLookSettings({ onBack }: { onBack?: () => void }) {
           style={{ aspectRatio }}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants">
-          <StaticBoard
-            testID="settings-board-preview"
-            board={SAMPLE_POSITIONS.start}
-            view={{ viewer: 'white', direction: 'contrary' }}
-            layout="classic"
-          />
+          {Board3D !== null ? (
+            // A picture to look at: no touch reaches it, so the page scrolls over it.
+            <View style={styles.still} pointerEvents="none" collapsable={false}>
+              <Board3D
+                testID="settings-board-preview"
+                theme={boardTheme}
+                layout="classic"
+                board={SAMPLE_POSITIONS.start}
+                view={PREVIEW_VIEW}
+                mover="white"
+                legal={[]}
+                positionKey="settings-preview"
+                flights={[]}
+                onFlightDone={() => {}}
+                onMove={() => false}
+                onRendererFailed={onRendererFailed}
+              />
+            </View>
+          ) : (
+            <StaticBoard
+              testID="settings-board-preview"
+              board={SAMPLE_POSITIONS.start}
+              view={PREVIEW_VIEW}
+              layout="classic"
+            />
+          )}
         </View>
       </Surface>
 
@@ -169,9 +192,14 @@ export function BoardLookSettings({ onBack }: { onBack?: () => void }) {
   );
 }
 
+const PREVIEW_VIEW = { viewer: 'white', direction: 'contrary' } as const;
+
 const styles = StyleSheet.create((theme) => ({
   preview: {
     padding: theme.space.md,
+  },
+  still: {
+    flex: 1,
   },
   group: {
     gap: theme.space.sm,

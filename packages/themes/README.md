@@ -11,6 +11,7 @@ This package is pure TypeScript plus assets. It has no React, no network and no 
 | `walnut-kafeneio` (default) | Walnut Kafeneio / Καρυδιά Καφενείου | Worn dark walnut, ebony and bone points, brass hinges, a warm lamp (Concept B)                            | ~1.1 MB |
 | `olive-inlay`               | Olive Inlay / Ελιά με ένθετα        | Light olive wood, inlaid wenge and mahogany points, dog-tooth banding, a Greek key on the bar (Concept A) | ~1.1 MB |
 | `kafeneio-night`            | Kafeneio Night / Νυχτερινό Καφενείο | Deep mahogany field, black walnut frame with brass corner plates and nails, rosewood and pale ash points  | ~0.9 MB |
+| `carved-walnut`             | Carved Walnut / Σκαλιστή καρυδιά    | A walnut box rendered in Blender: carved fields with real shadows, Walnut Kafeneio's points (prototype)   | ~2.2 MB |
 
 All themes share **one geometry**: the same points, bar, trays, dice area and checker size (`themes.test.ts` checks it). Olive Inlay and Kafeneio Night import the geometry from `tools/walnut-kafeneio/design.mjs`. Only the art differs, so the hit test, the tutorial and the rules pictures work the same on every board.
 
@@ -31,6 +32,7 @@ packages/themes/
     ...
   olive-inlay/             The second theme, same layout of files
   kafeneio-night/          The third theme, same layout of files
+  carved-walnut/           The fourth theme, rendered in Blender (prototype)
   tools/
     build-assets.mjs       Builds the images and the layout block of theme.json
     preview.mjs            Renders preview/*.png from the manifest
@@ -38,6 +40,7 @@ packages/themes/
     walnut-kafeneio/       Art source of one theme: design.mjs, textures/, prepare_textures.py
     olive-inlay/           Art source of Olive Inlay: design.mjs, textures/
     kafeneio-night/        Art source of Kafeneio Night: design.mjs, textures/, prepare_textures.py
+    carved-walnut/         field_wear.mjs (field wear, run first), Blender scripts build_board.py (board and shade) and build_dice.py (die sprites)
   preview/                 Preview renders (not shipped)
   LICENSES.md              Source and license of every asset
 ```

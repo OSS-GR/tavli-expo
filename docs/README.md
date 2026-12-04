@@ -68,6 +68,9 @@
 | [Wireframes](design/wireframes.md) | MVP1 screens, user flow, portrait board layout |
 | [Game screen layout proposals](design/game-layout-proposals.md) | Portrait A and B, landscape, today's layout, for the owner to pick (#184, #185) |
 | [Dice throw spike](design/dice-throw-spike.md) | Swipe to throw the dice onto the board: prototype, cost, risks, recommendation (#183) |
+| [Carved Walnut and the Blender work](design/carved-walnut-prototype.md) | The Blender board, 3D dice, intro video, 3D checkers and live light: what is in the app, what is a preview, decisions, how to rebuild |
+| [The 3D board: parity list](design/board-3d-parity.md) | Everything the Skia board does, and the phase that brings it to the 3D board (ADR-0012) |
+| [A 3D engine for the board](design/board-3d-engine.md) | The three.js try-out with shadow maps (`/dev/board3d`): what it is, how it is built, compared with the Skia board |
 | [App icon and splash](design/app-icon.md) | Three icon concepts, the pick, files and rebuild |
 
 ## Decisions (ADRs)
@@ -85,5 +88,6 @@
 | [0009](decisions/0009-play-ranked.md) | Play ranked: 2-minute turns, two time outs in a row lose the match | Accepted |
 | [0010](decisions/0010-web-version.md) | Web version: the same Expo app, built for the browser too | Proposed |
 | [0011](decisions/0011-chat.md) | Chat in online games: free text for saved accounts, with a filter, mute, block and report | Accepted |
+| [0012](decisions/0012-3d-board.md) | A real-time 3D board (three.js) replaces the Skia board | Proposed |
 
 New ADRs: copy [0000-template.md](decisions/0000-template.md).

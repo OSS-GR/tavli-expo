@@ -1,10 +1,11 @@
+import { carvedWalnut } from './carved-walnut';
 import { kafeneioNight } from './kafeneio-night';
 import { oliveInlay } from './olive-inlay';
 import type { AppTheme } from './types';
 import { walnutKafeneio } from './walnut-kafeneio';
 
 export type * from './types';
-export { kafeneioNight, oliveInlay, walnutKafeneio };
+export { carvedWalnut, kafeneioNight, oliveInlay, walnutKafeneio };
 
 /**
  * All themes, keyed by id. To add a theme:
@@ -19,6 +20,7 @@ export const themes = {
   'walnut-kafeneio': walnutKafeneio,
   'olive-inlay': oliveInlay,
   'kafeneio-night': kafeneioNight,
+  'carved-walnut': carvedWalnut,
 } as const satisfies Record<string, AppTheme>;
 
 export type ThemeId = keyof typeof themes;
@@ -26,7 +28,7 @@ export type ThemeId = keyof typeof themes;
 export const THEME_IDS = Object.keys(themes) as ThemeId[];
 
 /** The theme to use when nothing else picks one. */
-export const DEFAULT_THEME_ID: ThemeId = 'walnut-kafeneio';
+export const DEFAULT_THEME_ID: ThemeId = 'carved-walnut';
 
 export function isThemeId(value: unknown): value is ThemeId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(themes, value);
@@ -40,7 +42,16 @@ export const MATCH_BOARD = 'match-board';
 
 export type ThemeChoice = ThemeId | typeof MATCH_BOARD;
 
-export const THEME_CHOICES: readonly ThemeChoice[] = [MATCH_BOARD, ...THEME_IDS];
+/**
+ * The choices Settings lists. Walnut Kafeneio's colors stay (a test board and
+ * old saves use them), but Carved Walnut replaced it (owner, 2026-12-04).
+ */
+export const THEME_CHOICES: readonly ThemeChoice[] = [
+  MATCH_BOARD,
+  'carved-walnut',
+  'olive-inlay',
+  'kafeneio-night',
+];
 
 export function isThemeChoice(value: unknown): value is ThemeChoice {
   return value === MATCH_BOARD || isThemeId(value);

@@ -10,7 +10,7 @@ import { BoardLookSettings } from './BoardLookSettings';
 import { settingsStore } from './store';
 
 const olive = getTheme('olive-inlay');
-const walnut = getTheme('walnut-kafeneio');
+const carved = getTheme('carved-walnut');
 const night = getTheme('kafeneio-night');
 
 /** Point fills drawn inside one canvas. */
@@ -37,7 +37,8 @@ async function layout(testID: string) {
 
 beforeEach(async () => {
   await act(async () => {
-    settingsStore.setState({ ...DEFAULT_SETTINGS });
+    // A new install's board: Jest's default, Walnut Kafeneio (jest.setup.ts), is no choice any more.
+    settingsStore.setState({ ...DEFAULT_SETTINGS, boardTheme: 'carved-walnut' });
     await i18n.changeLanguage('en');
   });
 });
@@ -48,21 +49,22 @@ describe('Settings → Board & look → Board', () => {
     await render(<BoardLookSettings />);
 
     expect(screen.getByRole('header', { name: 'Board' })).toBeOnTheScreen();
+    // Carved Walnut replaced Walnut Kafeneio.
     expect(within(screen.getByTestId('settings-board-theme')).getAllByRole('radio')).toHaveLength(
       3,
     );
     // The app colors below name the same themes (#528), so look in the strip.
     const strip = () => within(screen.getByTestId('settings-board-theme'));
-    const walnutRow = strip().getByRole('radio', { name: 'Walnut Kafeneio' });
+    const carvedRow = strip().getByRole('radio', { name: 'Carved Walnut' });
     const oliveRow = strip().getByRole('radio', { name: 'Olive Inlay' });
     const nightRow = strip().getByRole('radio', { name: 'Kafeneio Night' });
-    expect(walnutRow).toBeChecked();
+    expect(carvedRow).toBeChecked();
     expect(oliveRow).not.toBeChecked();
     expect(nightRow).not.toBeChecked();
 
     // Each preview draws its own theme, whatever the saved choice is.
     const sortedFills = (t: typeof olive) => [t.points.dark.fill, t.points.light.fill].sort();
-    for (const theme of [walnut, olive, night]) {
+    for (const theme of [carved, olive, night]) {
       await layout(`settings-board-theme-${theme.id}-preview`);
       expect(pointFills(`settings-board-theme-${theme.id}-preview-canvas`)).toEqual(
         sortedFills(theme),
@@ -72,7 +74,7 @@ describe('Settings → Board & look → Board', () => {
     await user.press(oliveRow);
     expect(settingsStore.getState().boardTheme).toBe('olive-inlay');
     expect(strip().getByRole('radio', { name: 'Olive Inlay' })).toBeChecked();
-    expect(strip().getByRole('radio', { name: 'Walnut Kafeneio' })).not.toBeChecked();
+    expect(strip().getByRole('radio', { name: 'Carved Walnut' })).not.toBeChecked();
 
     await user.press(nightRow);
     expect(settingsStore.getState().boardTheme).toBe('kafeneio-night');
@@ -91,7 +93,7 @@ describe('Settings → Board & look → Board', () => {
     expect(screen.getByRole('header', { name: 'Ταμπλό' })).toBeOnTheScreen();
     const strip = within(screen.getByTestId('settings-board-theme'));
     expect(strip.getByRole('radio', { name: olive.name.el })).toBeOnTheScreen();
-    expect(strip.getByRole('radio', { name: walnut.name.el })).toBeOnTheScreen();
+    expect(strip.getByRole('radio', { name: carved.name.el })).toBeOnTheScreen();
     expect(strip.getByRole('radio', { name: night.name.el })).toBeOnTheScreen();
   });
 });

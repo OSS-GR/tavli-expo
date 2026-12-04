@@ -10,7 +10,8 @@
     ".": "./src/index.ts",
     "./walnut-kafeneio/*": "./walnut-kafeneio/*",
     "./olive-inlay/*": "./olive-inlay/*",
-    "./kafeneio-night/*": "./kafeneio-night/*"
+    "./kafeneio-night/*": "./kafeneio-night/*",
+    "./carved-walnut/*": "./carved-walnut/*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

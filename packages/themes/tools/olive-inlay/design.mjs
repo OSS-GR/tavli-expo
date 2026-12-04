@@ -298,9 +298,9 @@ function coreTriangle(pt) {
 }
 
 /** Layer 2: the point cores and the frame's inner shadow (transparent elsewhere). */
-export function shadeSVG(g, tex) {
+/** Inlaid cores: a wenge point gets a mahogany core and the other way round. */
+function coresSVG(g) {
   const s = [];
-  // Inlaid cores: a wenge point gets a mahogany core and the other way round.
   for (const pt of g.points) {
     const tri = poly(coreTriangle(pt));
     const wood = pt.tone === 'dark' ? 'coreMahogany' : 'coreWenge';
@@ -312,6 +312,11 @@ export function shadeSVG(g, tex) {
       `<polygon points="${tri}" fill="none" stroke="${C.seam}" stroke-width="0.35" stroke-opacity="0.6" stroke-linejoin="miter"/>`,
     );
   }
+  return s.join('\n');
+}
+
+export function shadeSVG(g, tex) {
+  const s = [coresSVG(g)];
   const recesses = [...g.fields, g.trays.player.rect, g.trays.opponent.rect];
   recesses.forEach((r, i) => {
     s.push(`<clipPath id="rc${i}"><rect ${rectAttrs(r)}/></clipPath>`);
@@ -325,4 +330,13 @@ export function shadeSVG(g, tex) {
     );
   });
   return svgDoc(g, defs(g, tex), s.join('\n'));
+}
+
+/**
+ * The 3D board's inlay (ADR-0012, `inlay3d.mjs`): the banding, the meander
+ * and the point cores, flat and with no light, bevel or shadow on them. The
+ * Blender board under it has the woods; the 3D engine lights it all.
+ */
+export function inlay3dSVG(g, tex) {
+  return svgDoc(g, defs(g, tex), `${inlaySVG(g)}\n${coresSVG(g)}`);
 }

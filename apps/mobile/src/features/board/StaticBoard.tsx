@@ -13,13 +13,8 @@ import type { HomeBoardSide } from '@/features/settings/settings';
 
 import type { BoardShape } from './screenLayout';
 
-import {
-  BoardCanvas,
-  boardLayout,
-  useBoardSpace,
-  useBoardTheme,
-  useHomeBoardSide,
-} from './BoardCanvas';
+import { BoardCanvas } from './BoardCanvas';
+import { boardLayout, useBoardSpace, useBoardTheme, useHomeBoardSide } from './boardTheme';
 import { layoutBoard, type BoardMarks, type BoardView } from './boardModel';
 import { fitBoardWithShadow } from './geometry';
 import { hintHighlights } from './hintMarks';

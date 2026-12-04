@@ -17,7 +17,7 @@ import { DiceThrowBoard } from './DiceThrowBoard';
 const SEED = 11;
 const SIZE = { width: 360, height: 590 };
 
-async function setup(layout: BoardLayoutMode = 'tall') {
+async function setup(layout: BoardLayoutMode = 'tall', dice3d = false) {
   const events: FeedbackEvent[] = [];
   const feedback = { event: (e: FeedbackEvent) => events.push(e) };
   await renderWithRoot(
@@ -28,6 +28,7 @@ async function setup(layout: BoardLayoutMode = 'tall') {
       theme={getTheme('walnut-kafeneio')}
       layout={layout}
       feedback={feedback}
+      dice3d={dice3d}
     />,
   );
   await fireEvent(screen.getByTestId('dice-throw'), 'layout', {
@@ -169,5 +170,24 @@ describe('DiceThrowBoard (dice throw spike, #183)', () => {
     await fireEvent.press(screen.getByTestId('dice-throw-roll'));
     const [first] = expectedRolls(1);
     expect(resultText()).toBe(`Rolled ${first![0]} and ${first![1]}.`);
+  });
+
+  it('tumbles the dice in 3D with dice3d and shows the same values (3D prototype)', async () => {
+    await setup('tall', true);
+    await touch('dice-throw-tap', [
+      { x: 60, y: 450 },
+      { x: 180, y: 445 },
+      { x: 300, y: 440 },
+    ]);
+    const [first] = expectedRolls(1);
+    expect(resultText()).toBe(`Rolled ${first![0]} and ${first![1]}.`);
+    expect(dicePlaces()).toHaveLength(2);
+    // The cube's outline is a path that follows the turn.
+    const outlines = findAllNodes(screen.toJSON() as JsonNode | null, (n) => {
+      const path = n.props.path as { get?: () => unknown } | undefined;
+      return n.type === 'Path' && typeof path?.get === 'function';
+    });
+    expect(outlines.length).toBeGreaterThanOrEqual(2);
+    expect((outlines[0]!.props.path as { get: () => string }).get()).toMatch(/^M /);
   });
 });
