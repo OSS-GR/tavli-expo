@@ -4,10 +4,14 @@
 import { ONLINE_GAME_CHOICES, ASYNC_TURN_TIME_MS, type OnlineGameChoice } from '@tavli/contracts';
 import {
   applyMatchAction,
+  applyMoveToBoard,
   createSeededRng,
   currentBoard,
+  getVariant,
   opponent,
+  VARIANT_REGISTRY,
   type MatchFlow,
+  type Move,
 } from '@tavli/engine';
 import { createMemoryGameServer } from '@tavli/online';
 import { closedOut, lastBearOff, openMemoryGame, pickTurn } from '@tavli/online/testing';
@@ -160,6 +164,78 @@ describe('remoteTurn', () => {
     const [move] = pickTurn(mine.game, createSeededRng(1));
     const moved = applyMatchAction(mine, { type: 'move', player: 'white', move: move! });
     expect(remoteTurn(moved, later, 'white')).toBeNull();
+  });
+});
+
+describe('remoteTurn after a skipped turn (#728)', () => {
+  // The crash of build 48 (Sentry TAVLI-EXPO-3 and -4): you (White) are
+  // closed out, so the server skips you and the other player rolls again.
+  // `lastTurn` still holds their turn before, which the board shows already.
+  it('does not fly their last turn again when they roll after your skip', async () => {
+    const { server, gameId } = await serverWithGame('portes', 3, 5, false);
+    const closed = closedOut(viewFlow(server.getGame(gameId)!), 'white');
+    server.setFlowForTest(gameId, {
+      ...closed,
+      game: {
+        ...closed.game,
+        opening: null,
+        starter: 'black',
+        state: { ...closed.game.state, toMove: 'black' },
+      },
+    });
+    const bot = server.transportFor('bot');
+    // Their turn: one that empties a point, so a second replay cannot play it.
+    let view = server.getGame(gameId)!;
+    await bot.rollDice({ gameId, expectedVersion: view.version });
+    view = server.getGame(gameId)!;
+    const state = view.game.state;
+    const direction = state.rules.movement.direction;
+    const turns = getVariant(VARIANT_REGISTRY, state.variant).legalTurns(state, state.dice!);
+    const twice = (moves: readonly Move[]) => {
+      try {
+        let board = state.board;
+        for (let pass = 0; pass < 2; pass++) {
+          for (const move of moves) board = applyMoveToBoard(board, 'black', move, direction);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const moves = turns.map((turn) => turn.moves).find((m) => m.length > 0 && !twice(m));
+    expect(moves).toBeDefined();
+    await bot.sendTurn({ gameId, expectedVersion: view.version, moves: moves! });
+    const skipped = viewFlow(server.getGame(gameId)!);
+    expect(skipped.game.skipped).toBe('white');
+    expect(skipped.game.state.toMove).toBe('black');
+    // They roll again: their old turn must not fly a second time.
+    await bot.rollDice({ gameId, expectedVersion: server.getGame(gameId)!.version });
+    const rolled = viewFlow(server.getGame(gameId)!);
+    expect(rolled.game.lastTurn?.moves).toEqual(skipped.game.lastTurn?.moves);
+    expect(remoteTurn(skipped, rolled, 'white')).toBeNull();
+    expect(remoteSteps(skipped, rolled, 'white')).toBeNull();
+  });
+
+  it('gives null, never an engine error, for moves that do not fit the board', async () => {
+    const { server, gameId } = await serverWithGame();
+    while (server.getGame(gameId)!.waitingFor !== 'black') await playServerTurn(server, gameId);
+    const before = viewFlow(server.getGame(gameId)!);
+    await playServerTurn(server, gameId);
+    const after = viewFlow(server.getGame(gameId)!);
+    // A turn from a point with no black checker on the board before.
+    const empty = before.game.state.board.points.findIndex((p, i) => i > 0 && p.black === 0);
+    const bad: MatchFlow = {
+      ...after,
+      game: {
+        ...after.game,
+        lastTurn: {
+          ...after.game.lastTurn!,
+          moves: [{ from: empty, to: empty - 1, die: 1 } as Move],
+        },
+      },
+    };
+    expect(() => remoteSteps(before, bad, 'white')).not.toThrow();
+    expect(remoteSteps(before, bad, 'white')).toBeNull();
   });
 });
 

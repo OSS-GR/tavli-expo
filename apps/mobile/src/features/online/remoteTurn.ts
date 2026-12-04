@@ -9,7 +9,10 @@
  * on it with the engine's `applyMoveToBoard` and checks that they end on
  * the new board. Moves the draft showed already do not fly again. Anything
  * else (a new game, a missed view, a turn of yours) gives `null`: the
- * board just shows the new position.
+ * board just shows the new position. So does a view with no new turn: a
+ * skipped turn (#728) keeps `lastTurn`, so only a higher turn number says
+ * a turn ended. A move that does not fit the board gives `null` too, never
+ * an engine error (#762).
  *
  * Live moves (#374): while they move, each draft adds or takes back moves
  * on the same view. `remoteSteps` gives those too: the new moves fly from
@@ -63,11 +66,30 @@ function startsWith(moves: readonly Move[], start: readonly Move[]): boolean {
   return start.length <= moves.length && start.every((move, i) => sameMove(move, moves[i] as Move));
 }
 
-function replay(board: BoardState, game: GameFlow, player: PlayerId, moves: readonly Move[]) {
+/**
+ * The board after `moves`, or `null` when a move does not fit the board
+ * (the engine throws then). A flight is only for show: a turn that does
+ * not fit must never break the screen (Sentry TAVLI-EXPO-3, #762).
+ */
+function replay(
+  board: BoardState,
+  game: GameFlow,
+  player: PlayerId,
+  moves: readonly Move[],
+): BoardState | null {
   const direction = game.state.rules.movement.direction;
   let end = board;
-  for (const move of moves) end = applyMoveToBoard(end, player, move, direction);
+  try {
+    for (const move of moves) end = applyMoveToBoard(end, player, move, direction);
+  } catch {
+    return null;
+  }
   return end;
+}
+
+/** True when `replay` gives a board and it is `end`. */
+function endsOn(start: BoardState | null, end: BoardState): boolean {
+  return start !== null && sameBoard(start, end);
 }
 
 /** Phases of a turn that has its roll. */
@@ -79,19 +101,23 @@ export function remoteTurn(before: MatchFlow, after: MatchFlow, me: PlayerId): R
   if (last === null || last.player === me || last.moves.length === 0) return null;
   const begun = IN_TURN.has(before.game.phase) || before.game.phase === 'awaiting-roll';
   if (!begun || before.game.state.toMove !== last.player) return null;
+  // A turn ended between the two views only if the turn number went up. A
+  // skipped turn (#728) keeps `lastTurn`: after it, the same player rolls
+  // again, and their last turn is on the board already. It must not fly again.
+  if (after.game.state.turnNumber <= before.game.state.turnNumber) return null;
   const end = currentBoard(after.game);
   // Their draft showed the first moves already (#374): only the rest flies.
   const shown = before.game.played;
   if (shown.length > 0 && startsWith(last.moves, shown)) {
     const start = currentBoard(before.game);
     const moves = last.moves.slice(shown.length);
-    if (sameBoard(replay(start, after.game, last.player, moves), end)) {
+    if (endsOn(replay(start, after.game, last.player, moves), end)) {
       return moves.length === 0 ? null : { player: last.player, moves, before: start };
     }
   }
   // The whole turn, from its start (with no draft, the board before).
   const start = before.game.state.board;
-  if (!sameBoard(replay(start, after.game, last.player, last.moves), end)) return null;
+  if (!endsOn(replay(start, after.game, last.player, last.moves), end)) return null;
   return { player: last.player, moves: last.moves, before: start };
 }
 
