@@ -15,6 +15,12 @@ name: iOS store build
 #   name is secret, and a local build cannot read a secret EAS variable.
 #   Without the repo secret the build skips the Sentry upload, so crash
 #   reports of that build do not point to our source.
+# - for the upload (#766): the `ASC_API_KEY_P8` repo secret (the App Store
+#   Connect API key file) and the `ASC_API_KEY_ID` and `ASC_API_ISSUER_ID`
+#   repo variables. With them the build goes straight to Apple with
+#   `xcrun altool` (seconds). Without them it goes through `eas submit`,
+#   which waits in Expo's queue (once over 30 minutes).
+# The .ipa is kept as a run artifact, so a failed upload needs no new build.
 # See docs/process/running-the-app.md, part 4.
 on:
   workflow_dispatch:
@@ -90,9 +96,38 @@ jobs:
           eas build --profile production --platform ios --local --non-interactive \
             --output "$RUNNER_TEMP/tavlaki.ipa"
 
+      # Kept before the upload: a failed upload can send this file again
+      # (download it, then `xcrun altool --upload-app`) with no new build.
+      - name: Keep the .ipa
+        uses: actions/upload-artifact@v7
+        with:
+          name: tavlaki-ios-${{ github.run_number }}
+          path: ${{ runner.temp }}/tavlaki.ipa
+          retention-days: 14
+          if-no-files-found: error
+
+      # Straight to Apple with the App Store Connect API key (#766). The key
+      # file lives only in the runner's temp home, never in the logs.
       - name: Submit to App Store Connect
         if: inputs.submit
         working-directory: apps/mobile
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_ID: ${{ vars.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ vars.ASC_API_ISSUER_ID }}
         run: |
-          eas submit --profile production --platform ios --non-interactive \
-            --path "$RUNNER_TEMP/tavlaki.ipa"
+          if [ -z "$ASC_API_KEY_P8" ] || [ -z "$ASC_API_KEY_ID" ] || [ -z "$ASC_API_ISSUER_ID" ]; then
+            echo "::warning::No App Store Connect API key (ASC_API_KEY_P8, ASC_API_KEY_ID, ASC_API_ISSUER_ID): sending through eas submit."
+            eas submit --profile production --platform ios --non-interactive \
+              --path "$RUNNER_TEMP/tavlaki.ipa"
+            exit 0
+          fi
+          export HOME="$RUNNER_TEMP/asc-home"
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s\n' "$ASC_API_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_API_KEY_ID.p8"
+          chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_API_KEY_ID.p8"
+          status=0
+          xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/tavlaki.ipa" \
+            --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_API_ISSUER_ID" || status=$?
+          rm -rf "$HOME/.appstoreconnect"
+          exit "$status"
