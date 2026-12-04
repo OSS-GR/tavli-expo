@@ -22,6 +22,7 @@ export type { Direction, PointNumber } from './numbering';
 export {
   EMPTY_POINT,
   applyMoveToBoard,
+  takeBackMove,
   checkersAt,
   checkersOnPoints,
   createBoard,
