@@ -1302,3 +1302,50 @@ describe('Play ranked: two time outs in a row lose the match (#529, ADR-0009)', 
     expect(loser.rating).toBeLessThan(NEW_RATING.rating);
   });
 });
+
+describe('a player who cannot move with any roll (#728)', () => {
+  it('skips White on the real functions, and Black can roll and play again', async () => {
+    const { VARIANT_REGISTRY, getVariant } = await import('@tavli/engine');
+    const t = setup();
+    const gameId = await createGame(t, 'portes', 5);
+    await t.run(async (ctx) => {
+      const doc = await ctx.db.get(gameId);
+      if (doc === null) throw new Error('no game');
+      const closed = closedOut(loadFlow(doc.flow), 'white');
+      const flow = {
+        ...closed,
+        game: { ...closed.game, state: { ...closed.game.state, toMove: 'black' as const } },
+      };
+      await ctx.db.patch(gameId, { flow: storeFlow(flow, null) });
+    });
+    let skips = 0;
+    for (let turn = 0; turn < 20; turn++) {
+      let v = await view(t, gameId);
+      if (v.waitingFor === 'white') break;
+      expect(v.waitingFor).toBe('black');
+      const rolled = await as(t, BOB).mutation(api.games.rollDice, {
+        gameId,
+        expectedVersion: v.version,
+      });
+      expect(rolled).toEqual({ ok: true, version: v.version + 1 });
+      v = await view(t, gameId);
+      if (v.game.phase !== 'moving') continue;
+      const { state } = v.game;
+      const turns = getVariant(VARIANT_REGISTRY, state.variant).legalTurns(state, state.dice!);
+      const keep =
+        turns.find((x) => x.moves.every((m) => typeof m.from !== 'number' || m.from > 6)) ??
+        turns[0]!;
+      const moved = await as(t, BOB).mutation(api.games.makeMove, {
+        gameId,
+        expectedVersion: v.version,
+        moves: keep.moves.map(({ from, to, die, capture }) => ({ from, to, die, capture })),
+      });
+      expect(moved).toEqual({ ok: true, version: v.version + 1 });
+      const after = await view(t, gameId);
+      const seen = await as(t, BOB).query(api.games.getGame, { gameId });
+      expect(seen?.version).toBe(after.version);
+      if (after.game.skipped === 'white') skips += 1;
+    }
+    expect(skips).toBeGreaterThan(0);
+  });
+});
