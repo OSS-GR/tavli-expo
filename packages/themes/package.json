@@ -20,6 +20,6 @@
     "preview": "node tools/preview.mjs"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6"
+    "@types/node": "^26.6.11"
   }
 }
