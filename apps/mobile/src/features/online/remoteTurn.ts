@@ -14,6 +14,13 @@
  * a turn ended. A move that does not fit the board gives `null` too, never
  * an engine error (#762).
  *
+ * Coming back (#764): when the screen opens on the other player's turn,
+ * or a view comes while the app is away, there is no view before.
+ * `catchUpTurn` then rebuilds the board before their last turn from the
+ * view alone (`takeBackMove`), and `remoteTurnDecides` says when
+ * `remoteTurn` gave the answer already. The phone keeps the last turn it
+ * showed (`seenTurns.ts`), so a turn flies only once.
+ *
  * Live moves (#374): while they move, each draft adds or takes back moves
  * on the same view. `remoteSteps` gives those too: the new moves fly from
  * the board before, and the moves taken back fly back, the last one first.
@@ -21,6 +28,7 @@
 import {
   applyMoveToBoard,
   currentBoard,
+  takeBackMove,
   type BoardState,
   type GameFlow,
   type GamePhase,
@@ -161,4 +169,84 @@ export function remoteSteps(before: MatchFlow, after: MatchFlow, me: PlayerId): 
   if (turn !== null) return { ...turn, undo: false };
   if (before.match.games.length !== after.match.games.length) return null;
   return draftSteps(before.game, after.game, me);
+}
+
+/**
+ * True when `remoteTurn` is the one to say whether the turn of `after`
+ * flies: `before` is that turn of the other player (their roll, or their
+ * draft) and the turn ended between the two flows. Its `null` is then an
+ * answer, not a gap: a turn their draft showed whole (#374) must not fly
+ * again as a catch-up (#764).
+ */
+export function remoteTurnDecides(before: MatchFlow, after: MatchFlow): boolean {
+  const last = after.game.lastTurn;
+  if (last === null) return true;
+  if (before.match.games.length !== after.match.games.length) return false;
+  const begun = IN_TURN.has(before.game.phase) || before.game.phase === 'awaiting-roll';
+  return (
+    begun &&
+    before.game.state.toMove === last.player &&
+    after.game.state.turnNumber > before.game.state.turnNumber
+  );
+}
+
+/** A short text hash (FNV-1a), so a saved mark stays small. */
+function hash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * A mark for the last turn that `flow` shows (#764), or `null` when it
+ * shows none: the game number, the turn and the board it ended on. The
+ * phone keeps the mark of the last turn it showed for each game, so the
+ * same turn never flies twice.
+ */
+export function shownTurnMark(flow: MatchFlow): string | null {
+  const last = flow.game.lastTurn;
+  if (last === null) return null;
+  const board = flow.game.state.board;
+  const points = board.points.map((p) => `${p.white}.${p.black}.${p.pinned ?? ''}`).join(',');
+  const sides = SIDES.map((s) => `${board.bar[s]}.${board.off[s]}.${board.outside[s]}`).join(',');
+  const moves = last.moves.map((m) => `${m.from}>${m.to}:${m.die}${m.capture}`).join(',');
+  const turn = `${last.player}:${last.dice.join('-')}:${moves}`;
+  return `${flow.match.games.length}:${hash(`${turn}|${points}|${sides}`)}`;
+}
+
+/** Phases where the board shows the end of the last turn, with no draft on it. */
+const AT_TURN_END: ReadonlySet<GamePhase> = new Set(['awaiting-roll', 'moving']);
+
+/**
+ * The other player's last turn, rebuilt from `flow` alone (#764): for a
+ * player who comes back to an online game (the app was closed, a push
+ * opened it, the screen was not open). Its moves are taken back from the
+ * board with the engine's `takeBackMove`, last first, and played forward
+ * again: they must land on the board `flow` shows, or nothing flies.
+ *
+ * `null` when there is nothing to show: no last turn, your own turn, a
+ * pass, a game that is over, a draft on the board, or dice you rolled
+ * already (you saw the board then).
+ */
+export function catchUpTurn(flow: MatchFlow, me: PlayerId): RemoteTurn | null {
+  const { game } = flow;
+  const last = game.lastTurn;
+  if (last === null || last.player === me || last.moves.length === 0) return null;
+  if (game.result !== null || !AT_TURN_END.has(game.phase) || game.played.length > 0) return null;
+  if (game.phase === 'moving' && game.state.toMove === me) return null;
+  const end = game.state.board;
+  const direction = game.state.rules.movement.direction;
+  let start = end;
+  try {
+    for (const move of [...last.moves].reverse()) {
+      start = takeBackMove(start, last.player, move, direction);
+    }
+  } catch {
+    return null;
+  }
+  if (!endsOn(replay(start, game, last.player, last.moves), end)) return null;
+  return { player: last.player, moves: last.moves, before: start };
 }

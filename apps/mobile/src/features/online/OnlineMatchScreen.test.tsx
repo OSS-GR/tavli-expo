@@ -8,7 +8,14 @@ import {
 } from '@tavli/contracts';
 import { applyMatchAction, createSeededRng, type MatchFlow } from '@tavli/engine';
 import { advance, createMemoryGameServer, type MemoryGameServer } from '@tavli/online';
-import { closedOut, guestNumberOf, lastBearOff, markNamed } from '@tavli/online/testing';
+import {
+  closedOut,
+  guestNumberOf,
+  lastBearOff,
+  markNamed,
+  openMemoryGame,
+  pickTurn,
+} from '@tavli/online/testing';
 import { getLayout, getTheme } from '@tavli/themes';
 import { themes } from '@tavli/ui';
 import { act, fireEvent, screen } from '@testing-library/react-native';
@@ -30,9 +37,12 @@ import { DEFAULT_SETTINGS } from '@/features/settings/settings';
 import { settingsStore } from '@/features/settings/store';
 import { botRunner, feedback, sound } from '@/services';
 
+import { sendAppState } from '../../../test/appState';
+
 import { ONLINE_BOT_ROLL_MS, startOnlineBot, type OnlineBot } from './onlineBot';
 import { OnlineMatchScreen } from './OnlineMatchScreen';
 import { viewFlow } from './onlineStore';
+import { newAppRunForTest, resetSeenTurnsForTest } from './seenTurns';
 
 import { center } from '../../../test/boardPlay';
 import { runOnFakeTimers, setupUser } from '../../../test/clock';
@@ -67,10 +77,30 @@ jest.mock('@/features/dice-throw/BoardThrow', () => {
   };
 });
 
+// Records the id of each whole turn that flies (#255): `r…` for the other
+// player's turn as it arrives, `c…` for the catch-up when you come back
+// (#764).
+const mockTurnFlights: string[] = [];
+jest.mock('@/features/board/flights', () => {
+  const actual = jest.requireActual<typeof import('@/features/board/flights')>(
+    '@/features/board/flights',
+  );
+  return {
+    ...actual,
+    turnFlights: (...args: Parameters<typeof actual.turnFlights>) => {
+      mockTurnFlights.push(args[5].id);
+      return actual.turnFlights(...args);
+    },
+  };
+});
+const catchUps = () => mockTurnFlights.filter((id) => id.startsWith('c'));
+const liveTurns = () => mockTurnFlights.filter((id) => id.startsWith('r'));
+
 runOnFakeTimers();
 
 beforeEach(() => {
   mockThrows.length = 0;
+  mockTurnFlights.length = 0;
 });
 
 let bot: OnlineBot | null = null;
@@ -101,7 +131,7 @@ async function openGame(
   botThinkMs = BOT_THINK_MS,
   meTransport: (server: MemoryGameServer) => GameTransport = (server) => server.transportFor('me'),
   /** Changes the game before anyone watches it (`setFlowForTest`). */
-  prepare?: (server: MemoryGameServer, gameId: string) => void,
+  prepare?: (server: MemoryGameServer, gameId: string) => void | Promise<void>,
   /** Rolls your opening die on the screen and waits for the card to close (#379). */
   playOpening = true,
   /** The `Safety` port for the menu's Report or block (#435). None: no such row. */
@@ -124,7 +154,7 @@ async function openGame(
     turnTimeMinutes,
     options.ranked === undefined ? {} : { ranked: options.ranked },
   );
-  prepare?.(server, gameId);
+  await prepare?.(server, gameId);
   bot = startOnlineBot({
     transport: server.transportFor('bot'),
     gameId,
@@ -1478,5 +1508,158 @@ describe('a player who cannot move with any roll (#728)', () => {
       expect(screen.queryByText(/did not reach the server|not accepted/i)).toBeNull();
     }
     expect(skips).toBeGreaterThan(0);
+  });
+});
+
+describe('the other player’s last turn when you come back (#764)', () => {
+  /** The bot waits this long: it never plays while a test watches. */
+  const SLOW_BOT_MS = 10 * 60 * 1000;
+
+  /**
+   * Plays the game on the server, before the screen opens, until the
+   * server waits for `until` to roll and `last` played the last turn with moves.
+   */
+  const playUntil =
+    (until: 'white' | 'black', last: 'white' | 'black') =>
+    async (server: MemoryGameServer, id: string) => {
+      await openMemoryGame(server, id);
+      const rng = createSeededRng(12);
+      for (let i = 0; i < 100; i++) {
+        let now = server.getGame(id)!;
+        const lastTurn = now.game.lastTurn;
+        if (
+          now.waitingFor === until &&
+          now.game.phase === 'awaiting-roll' &&
+          lastTurn?.player === last &&
+          lastTurn.moves.length > 0
+        ) {
+          return;
+        }
+        const side = now.waitingFor;
+        const transport = server.transportFor(side === 'white' ? 'me' : 'bot');
+        if (now.game.phase === 'awaiting-roll') {
+          await transport.rollDice({ gameId: id, expectedVersion: now.version });
+          now = server.getGame(id)!;
+          if (now.waitingFor !== side || now.game.phase !== 'moving') continue;
+        }
+        await transport.sendTurn({
+          gameId: id,
+          expectedVersion: now.version,
+          moves: pickTurn(now.game, rng),
+        });
+      }
+      throw new Error('never got there');
+    };
+  const botMoved = playUntil('white', 'black');
+
+  /** The game screen again, on the same server (the screen opened again). */
+  async function showAgain(game: Game) {
+    await act(async () => {
+      screen.unmount();
+    });
+    await renderWithRoot(
+      <OnlineMatchScreen
+        gameId={game.gameId}
+        transport={game.server.transportFor('me')}
+        me="me"
+        onExit={jest.fn()}
+        onSettings={jest.fn()}
+        onRules={jest.fn()}
+        onMatchOver={jest.fn()}
+        onReview={jest.fn()}
+      />,
+    );
+    const board = await screen.findByTestId('game-board', { includeHiddenElements: true });
+    await act(async () => {
+      fireEvent(board, 'layout', { nativeEvent: { layout: { x: 0, y: 0, ...SIZE } } });
+    });
+    await wait(3000);
+  }
+
+  it('flies their last turn once when you open the game, from Home or a push', async () => {
+    const game = await openGame('portes', 1, 5, SLOW_BOT_MS, undefined, botMoved, false);
+    await wait(3000);
+    expect(catchUps()).toHaveLength(1);
+    expect(liveTurns()).toEqual([]);
+    expect(screen.queryByText(/something went wrong/i)).toBeNull();
+    // The screen opens again: you saw it.
+    await showAgain(game);
+    expect(catchUps()).toHaveLength(1);
+    // A new app run reads what this phone saved: still seen.
+    newAppRunForTest();
+    await showAgain(game);
+    expect(catchUps()).toHaveLength(1);
+    // Another phone (nothing saved) shows it.
+    resetSeenTurnsForTest();
+    await showAgain(game);
+    expect(catchUps()).toHaveLength(2);
+  });
+
+  it('flies nothing when you open the game after your own turn', async () => {
+    await openGame('portes', 1, 5, SLOW_BOT_MS, undefined, playUntil('black', 'white'), false);
+    await wait(3000);
+    expect(catchUps()).toEqual([]);
+  });
+
+  it('flies nothing at the start of a match', async () => {
+    await openGame('portes', 1, 5, SLOW_BOT_MS);
+    await wait(3000);
+    expect(catchUps()).toEqual([]);
+  });
+
+  it('flies a turn you watched only live, and not again when the screen opens again', async () => {
+    const game = await openGame('portes', 1, 5, BOT_THINK_MS, undefined, botMoved, false);
+    await wait(3000);
+    expect(catchUps()).toHaveLength(1);
+    await untilYourTurn(game);
+    await playTurnByTaps(game);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('confirm-button'));
+    });
+    await untilYourTurn(game, { roll: false });
+    expect(liveTurns().length).toBeGreaterThan(0);
+    expect(catchUps()).toHaveLength(1);
+    await showAgain(game);
+    expect(catchUps()).toHaveLength(1);
+  });
+
+  it('holds a turn that ends while the app is away, and flies it once you are back', async () => {
+    const game = await openGame('portes', 1, 5, BOT_THINK_MS, undefined, botMoved, false);
+    await wait(3000);
+    expect(catchUps()).toHaveLength(1);
+    await untilYourTurn(game);
+    await playTurnByTaps(game);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('confirm-button'));
+    });
+    await act(async () => sendAppState('background'));
+    const live = liveTurns().length;
+    for (let i = 0; i < 100 && view(game).waitingFor !== 'white'; i++) await wait(500);
+    await wait(3000);
+    expect(view(game).waitingFor).toBe('white');
+    // Nothing flew while away.
+    expect(liveTurns()).toHaveLength(live);
+    expect(catchUps()).toHaveLength(1);
+    await act(async () => sendAppState('active'));
+    await wait(3000);
+    expect(catchUps()).toHaveLength(2);
+    // Away and back again with nothing new: nothing flies.
+    await act(async () => sendAppState('background'));
+    await act(async () => sendAppState('active'));
+    await wait(3000);
+    expect(catchUps()).toHaveLength(2);
+    expect(screen.queryByText(/something went wrong/i)).toBeNull();
+  });
+
+  it('flies nothing when the app was away and back but no turn came', async () => {
+    const game = await openGame('portes', 1, 5, SLOW_BOT_MS, undefined, botMoved, false);
+    await wait(3000);
+    expect(catchUps()).toHaveLength(1);
+    await act(async () => sendAppState('inactive'));
+    await wait(1000);
+    await act(async () => sendAppState('active'));
+    await wait(3000);
+    expect(catchUps()).toHaveLength(1);
+    expect(view(game).waitingFor).toBe('white');
   });
 });

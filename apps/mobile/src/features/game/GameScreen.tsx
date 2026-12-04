@@ -159,6 +159,7 @@ import { BOARD_GESTURES, keepPeak, SWIPE_AREA, swipeEnd } from '@/features/board
 import { DiceRow } from '@/features/board/DiceRow';
 import { DICE_LAND_MS } from '@/features/board/diceMotion';
 import {
+  delayFlights,
   flightsEndMs,
   moveFlights,
   pathFlights,
@@ -178,7 +179,8 @@ import { bestRest, hintHasChoice } from '@/features/hint/hint';
 import { hintShortText, hintSpokenText } from '@/features/hint/hintText';
 import { onlineStoreEvents } from '@/features/online/onlineFeedback';
 import { remoteRoll } from '@/features/online/remoteRoll';
-import { remoteSteps } from '@/features/online/remoteTurn';
+import { remoteSteps, type RemoteTurn } from '@/features/online/remoteTurn';
+import { appInFront, useCatchUpTurn } from '@/features/online/useCatchUpTurn';
 import { useSettings } from '@/features/settings/store';
 import { SupportAskCard, SupportAskCover } from '@/features/support/SupportAskCard';
 import { useSupportAsk } from '@/features/support/supportAsk';
@@ -229,6 +231,12 @@ export const OPENING_RESULT_MS = 3000;
  * Then the opening card shows.
  */
 export const TABLE_INTRO_LEAD_MS = 150;
+/**
+ * The other player's last turn, shown to a player who comes back (#764),
+ * starts this long after the board is ready: the screen slides in first,
+ * and the board shows the turn's start for a moment.
+ */
+export const CATCH_UP_LEAD_MS = 700;
 const TABLE_INTRO_HOLD_MS = 250;
 export const TABLE_INTRO_FADE_MS = 350;
 /**
@@ -1321,7 +1329,9 @@ export function GameScreen({
   const remoteFlights = useRef(0);
   const flyRemoteTurn = useEffectEvent((before: MatchFlow, after: MatchFlow) => {
     const geo = geoRef.current;
-    if (me === null || geo === null) return;
+    // While the app is away nothing flies: the turn waits for the return
+    // (`useCatchUpTurn`, #764).
+    if (me === null || geo === null || !appInFront()) return;
     const turn = remoteSteps(before, after, me);
     if (turn === null) return;
     remoteFlights.current += 1;
@@ -1372,6 +1382,28 @@ export function GameScreen({
       throwRemoteRoll(before, flow);
     }
   }, [flow, isOnline]);
+  // Coming back (#764): the other player's last turn, when this screen
+  // did not fly it (it opened on that turn, or the app was away). It
+  // waits for the measured board, the end of the intro and anything that
+  // covers the board, and flies once (`useCatchUpTurn`). It starts a
+  // little later, so the board shows the turn's start first.
+  const flyCatchUp = (turn: RemoteTurn) => {
+    const geo = geoRef.current;
+    if (geo === null) return;
+    remoteFlights.current += 1;
+    const flying = turnFlights(geo, boardView, turn.player, turn.moves, turn.before, {
+      id: `c${remoteFlights.current}`,
+      direction,
+    });
+    setFlights(delayFlights(flying, CATCH_UP_LEAD_MS));
+  };
+  useCatchUpTurn({
+    flow,
+    me: isOnline ? me : null,
+    matchKey,
+    ready: freshGeo !== null && !showIntro && !paused && !covered,
+    fly: flyCatchUp,
+  });
 
   // The bot's turn. It starts when nothing covers the board, and stops when
   // the screen pauses (menu) or goes away. Same key = same turn. During a
