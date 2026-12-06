@@ -196,7 +196,13 @@ export function createAuth(ctx: AuthCtx) {
     return fresh ? true : logKeyRefusal('nonce-used');
   }
 
+  // The site URL (`https://….convex.site`), set by Convex on every
+  // deployment; the same origin the JWT issuer uses (`auth.config.ts`).
+  // Without it Better Auth takes the origin from each request and warns.
+  const siteUrl = process.env['CONVEX_SITE_URL'];
+
   return betterAuth({
+    ...(siteUrl === undefined || siteUrl === '' ? {} : { baseURL: siteUrl }),
     trustedOrigins: APP_ORIGINS,
     disabledPaths: DISABLED_PATHS,
     database: authComponent.adapter(ctx),
