@@ -7,6 +7,10 @@
  * The game screen says when its intro shows (`setIntroShowing`); the game
  * route, which owns the screen's `orientation` option, locks it
  * (`useIntroOrientationLock`).
+ *
+ * Face-to-face (#394) holds the screen upright for the whole game: the
+ * phone lies flat between the players, so it must not turn when one of
+ * them bumps it (`setFaceToFaceShowing`).
  */
 import {
   getOrientationAsync,
@@ -63,6 +67,20 @@ export function useIntroShowing(): boolean {
   return useSyncExternalStore(subscribe, () => showing);
 }
 
+let faceToFace = false;
+
+/** A face-to-face game shows (`true`) or not any more (`false`). */
+export function setFaceToFaceShowing(on: boolean): void {
+  if (faceToFace === on) return;
+  faceToFace = on;
+  for (const l of [...listeners]) l();
+}
+
+/** Whether a face-to-face game shows now. */
+export function useFaceToFaceShowing(): boolean {
+  return useSyncExternalStore(subscribe, () => faceToFace);
+}
+
 const EXPO_LOCKS: Readonly<Record<OrientationLock, ExpoLock>> = {
   portrait_up: ExpoLock.PORTRAIT_UP,
   portrait_down: ExpoLock.PORTRAIT_DOWN,
@@ -97,10 +115,20 @@ export interface OrientationOptions {
 /**
  * Locks the route's orientation while the intro shows, then lets it turn
  * with the phone again (`default`, as `TURNS_WITH_PHONE` in the root layout).
+ * A face-to-face game holds it upright, also after the intro.
  */
 export function useIntroOrientationLock(navigation: OrientationOptions): void {
   const on = useIntroShowing();
+  const upright = useFaceToFaceShowing();
   useEffect(() => {
+    if (Platform.OS === 'web' || !upright) return;
+    navigation.setOptions({ orientation: 'portrait_up' });
+    if (Platform.OS !== 'ios') return;
+    const nudge = setTimeout(() => nudgeIos('portrait_up'), ORIENTATION_NUDGE_MS);
+    return () => clearTimeout(nudge);
+  }, [upright, navigation]);
+  useEffect(() => {
+    if (upright) return;
     if (Platform.OS === 'web') return;
     let live = true;
     let nudge: ReturnType<typeof setTimeout> | undefined;
@@ -120,5 +148,5 @@ export function useIntroOrientationLock(navigation: OrientationOptions): void {
       live = false;
       clearTimeout(nudge);
     };
-  }, [on, navigation]);
+  }, [on, upright, navigation]);
 }

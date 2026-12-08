@@ -118,7 +118,7 @@ Both layouts:
 - **Round buttons** under the board, in thumb reach (Figma "18 Game · Portrait and landscape", `RailButton.tsx`): the main circle (64 pt, brass: Roll, then Confirm) in the middle of the screen, Undo (52 pt, dark with a brass line) left of it, the hint (52 pt too, a lightbulb, no label; with a large font its label shows too) right of it. Each circle sits in a 64 pt box (`circleBox`), so the three circles share one center line and the labels one top line. Undo (or Fast forward) and the hint each sit in a 76 pt wide place (`sideSlot`), 74 pt from the main circle's center: a long label (Greek «Γρήγορο τέλος») wraps under its circle and never pushes the circle away. When the Fast forward label wraps, the row keeps room for two lines for the rest of the race (`raceRoom`), so the board does not shrink and grow back on each roll. Before the roll "or swipe the board" sits left of Roll, in Undo's place, and the hint's place stays empty (#619): the hint shows only with Undo and Confirm, as a dim circle when it cannot be used; in a race Fast forward takes Undo's place. While the bot, the other player online or fast forward plays, a short gold text ("Bot rolled 4-2 and is moving…") takes the row; fast forward keeps its Stop circle. The row keeps its height in every state (`controls`), so the board never moves.
 - Every text reads upright: nothing on the screen is turned; only the board art lies a quarter turn in Tall.
 
-Sizes (board, checker): Tall on an iPhone SE about 282 × 471 pt, checker 30 pt (before #184: 242 × 404 pt, 26 pt); on a Pro Max 412 × 688 pt, checker 44 pt (before: 372 × 621 pt, 39 pt). Classic on an iPhone SE about 363 × 217 pt, checker 23 pt; on a Pro Max 426 × 255 pt, checker 27 pt. Landscape: see [Landscape](#landscape-185). Not built: anything in the classic layout's free space (proposal question 5), face-to-face.
+Sizes (board, checker): Tall on an iPhone SE about 282 × 471 pt, checker 30 pt (before #184: 242 × 404 pt, 26 pt); on a Pro Max 412 × 688 pt, checker 44 pt (before: 372 × 621 pt, 39 pt). Classic on an iPhone SE about 363 × 217 pt, checker 23 pt; on a Pro Max 426 × 255 pt, checker 27 pt. Landscape: see [Landscape](#landscape-185). Not built: anything in the classic layout's free space (proposal question 5).
 
 ## Landscape (#185)
 
@@ -464,3 +464,15 @@ How the mirror works:
 - `board-start-home-left.png`: the Portes start with Settings → Your home on the bottom left (#175): the board mirrored, the art not.
 - `play-moving.png`: a turn in progress (wireframe 6c): 13/7 played, the checker on 8 picked up, its target lit, the used 6 faded. The strips and buttons are React Native views, so they are not in the picture.
 - Whole-screen pictures of both layouts (#184) and of landscape (#185) were made like the [proposals](../design/game-layout-proposals.md#how-the-pictures-were-made): the real `BoardScene` at the size each layout gives it, the strips and buttons as HTML with the app's styles. That script is not kept in the repo.
+
+## Face-to-face (#394)
+
+The pass-and-play view `faceToFace` is for a phone that lies flat on the table between the two players. Only pass-and-play reads it (`GameScreen` turns it off with a `bot` or `online` prop).
+
+- The board never turns: White sits at the bottom, as in Fixed (`viewer` stays `white`).
+- The Tall layout plays as Classic, so the board sits across the phone with room at both ends. Classic and the landscape boards stay as they are.
+- In portrait the button row (`game-controls`) sits at the edge of the player to move. On the top player's turns it moves into `face-top-controls` at the top edge, turned 180°, and an empty box as tall as the row keeps its place at the bottom, so the board never moves. The top box is always there (empty on the bottom player's turns).
+- The notes and the cards over the board (`hints`, the card or the pass inlay) sit in one box that turns 180° on the top player's turns. The box is always there, so a card never gets a new parent.
+- The game route holds the screen upright for the whole game (`setFaceToFaceShowing` in `introLock.ts`): a bump of a phone that lies flat must not turn it.
+- The opening roll keeps the buttons at the bottom: both players roll there.
+

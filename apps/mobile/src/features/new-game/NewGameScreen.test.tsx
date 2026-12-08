@@ -190,7 +190,7 @@ describe('<NewGameScreen /> pass-and-play', () => {
 });
 
 describe('<NewGameScreen /> board view', () => {
-  it('starts from Settings and changes Settings (face-to-face stays locked)', async () => {
+  it('starts from Settings and changes Settings, Face-to-face too (#394)', async () => {
     const user = userEvent.setup();
     await act(async () => {
       settingsStore.setState({ boardFlipMode: 'fixed' });
@@ -199,14 +199,19 @@ describe('<NewGameScreen /> board view', () => {
     await render(ui);
 
     expect(screen.getByRole('radio', { name: 'Fixed' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Face-to-face' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Face-to-face' })).toBeEnabled();
     expect(screen.getByText('The board stays the same for both players.')).toBeOnTheScreen();
 
     await user.press(screen.getByRole('radio', { name: 'Flip' }));
     expect(settingsStore.getState().boardFlipMode).toBe('flip');
     expect(screen.getByText('The board turns to the player whose turn it is.')).toBeOnTheScreen();
     await user.press(screen.getByRole('radio', { name: 'Face-to-face' }));
-    expect(settingsStore.getState().boardFlipMode).toBe('flip');
+    expect(settingsStore.getState().boardFlipMode).toBe('faceToFace');
+    expect(
+      screen.getByText(
+        'The phone lies flat between you. The board stays still, and the buttons turn to the player whose turn it is.',
+      ),
+    ).toBeOnTheScreen();
   });
 
   it('is not shown vs the bot (the human always sits at the bottom)', async () => {

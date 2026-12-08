@@ -29,14 +29,17 @@ import { BOT_SPEEDS, type BotSpeed } from '@/features/bot/botSpeed';
 import { LANGUAGE_PREFERENCES, type LanguagePreference } from '@/i18n/languages';
 
 /**
- * How the board turns in pass-and-play.
+ * How the board turns in pass-and-play. Games vs the bot and online never
+ * read it.
  * - `flip`: it turns to the player whose turn it is.
+ * - `faceToFace` (#394): the phone lies flat between the players. The
+ *   board never turns; the buttons and the cards turn to the player whose
+ *   turn it is, on that player's side of the phone.
  * - `fixed`: it never turns.
- * Face-to-face (phone flat between the players) comes later.
  */
-export type BoardFlipMode = 'flip' | 'fixed';
+export type BoardFlipMode = 'flip' | 'faceToFace' | 'fixed';
 
-export const BOARD_FLIP_MODES: readonly BoardFlipMode[] = ['flip', 'fixed'];
+export const BOARD_FLIP_MODES: readonly BoardFlipMode[] = ['flip', 'faceToFace', 'fixed'];
 
 /**
  * The move list next to the board (#134): one button per legal move.

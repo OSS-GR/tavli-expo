@@ -148,6 +148,7 @@ export function MatchScreen({
             : null
         }
         rulesLabel={t('game.menu.rules', { game: playing })}
+        boardView={setup.mode !== 'bot'}
         onResignGame={() => setOverlay('resignGame')}
         onResignMatch={() => setOverlay('resignMatch')}
         onRules={() => {

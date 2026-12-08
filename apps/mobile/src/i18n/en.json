@@ -180,7 +180,7 @@
       "fixed": "Fixed",
       "flipHint": "The board turns to the player whose turn it is.",
       "fixedHint": "The board stays the same for both players.",
-      "faceToFaceSoon": "Face-to-face view comes in a later update.",
+      "faceToFaceViewHint": "The phone lies flat between you. The board stays still, and the buttons turn to the player whose turn it is.",
       "faceToFaceHint": "For two players across a table"
     },
     "botSpeed": {
@@ -1409,6 +1409,11 @@
         "title": "See the turn you missed",
         "body": "Come back to an online game after the other player moved, and their last turn plays on the board, once, so you see what changed.",
         "where": "Home › Your games"
+      },
+      "faceToFace": {
+        "title": "Face-to-face",
+        "body": "Lay the phone flat between you in a pass-and-play game. The board stays still, and the buttons turn to the player whose turn it is.",
+        "where": "New game › Pass-and-play › Board view, or the game menu"
       }
     }
   },
