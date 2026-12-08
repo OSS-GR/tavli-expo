@@ -463,6 +463,7 @@ A tavli board is wide (about 1.6 : 1). A portrait phone is tall (about 1 : 2.2).
 - Option B does not suit this. Both homes are at the same end, so the top player's home and tray would be far from them.
 - Option A suits it well. Each player's home row faces them, like a real board. The top player's strip and buttons are turned 180°.
 - So face-to-face uses the **Option A layout**. The theme holds both layouts as data (ADR-0005: "board layout is data").
+- Built in #394: only the buttons and the cards turn to the top player, on that player's turns; the strips stay. See "Face-to-face" in `docs/architecture/board-screen.md`.
 
 ### Pick: Option B (rotated) as the main layout
 

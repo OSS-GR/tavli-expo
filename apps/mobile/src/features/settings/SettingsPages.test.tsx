@@ -159,31 +159,33 @@ describe('Settings → Board & look', () => {
     ).toBeTruthy();
   });
 
-  it('changes the pass-and-play view: Flip or Fixed', async () => {
+  it('changes the pass-and-play view: Flip, Face-to-face or Fixed', async () => {
     const user = userEvent.setup();
     await render(<BoardLookSettings />);
 
     const group = screen.getByTestId('settings-board-view');
     expect(group).toHaveAccessibleName('Pass-and-play view');
     expect(within(group).getByRole('radio', { name: 'Flip' })).toBeChecked();
-    expect(within(group).queryByRole('radio', { name: 'Face-to-face' })).toBeNull();
+    expect(within(group).getByRole('radio', { name: 'Face-to-face' })).toBeEnabled();
 
     await user.press(within(group).getByRole('radio', { name: 'Fixed' }));
     expect(settingsStore.getState().boardFlipMode).toBe('fixed');
     expect(screen.getByText('The board stays the same for both players.')).toBeOnTheScreen();
   });
 
-  it('shows Face-to-face as a locked row that says it comes later', async () => {
+  it('picks Face-to-face for pass-and-play (#394)', async () => {
     const user = userEvent.setup();
     await render(<BoardLookSettings />);
 
-    const row = screen.getByTestId('settings-face-to-face');
-    expect(row).toHaveAccessibleName('Face-to-face');
-    expect(row.props.accessibilityHint).toBe('Face-to-face view comes in a later update.');
-    expect(row).toBeDisabled();
-    expect(within(row).getByText('Soon')).toBeOnTheScreen();
-    await user.press(row);
-    expect(settingsStore.getState().boardFlipMode).toBe('flip');
+    expect(screen.queryByTestId('settings-face-to-face')).toBeNull();
+    const group = screen.getByTestId('settings-board-view');
+    await user.press(within(group).getByRole('radio', { name: 'Face-to-face' }));
+    expect(settingsStore.getState().boardFlipMode).toBe('faceToFace');
+    expect(
+      screen.getByText(
+        'The phone lies flat between you. The board stays still, and the buttons turn to the player whose turn it is.',
+      ),
+    ).toBeOnTheScreen();
   });
 
   it('picks where your home is: bottom right by default, or bottom left (#175)', async () => {

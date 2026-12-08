@@ -92,7 +92,7 @@ describe('settings store', () => {
         state: {
           sound: 'yes',
           language: 'de',
-          boardFlipMode: 'faceToFace',
+          boardFlipMode: 'sideways',
           moveList: true,
           theme: 'neon',
         },
@@ -101,6 +101,16 @@ describe('settings store', () => {
 
     const store = createSettingsStore(storage);
     expect(store.getState()).toMatchObject(DEFAULT_SETTINGS);
+  });
+
+  it('loads Face-to-face as a pass-and-play view (#394)', () => {
+    const storage = createMemoryStorage({
+      [SETTINGS_STORAGE_KEY]: JSON.stringify({
+        version: SETTINGS_VERSION,
+        state: { boardFlipMode: 'faceToFace' },
+      }),
+    });
+    expect(createSettingsStore(storage).getState().boardFlipMode).toBe('faceToFace');
   });
 
   it('survives broken JSON', () => {

@@ -317,6 +317,27 @@ describe('<MatchScreen /> vs bot', () => {
     expect(props.onExit).toHaveBeenCalled();
   });
 
+  it('changes the pass-and-play view from the menu (#394)', async () => {
+    const user = setupUser();
+    const s = session(defaultSetup('local'));
+    startWith(s, 'white');
+    await show(s).view;
+    await user.press(button('Game menu'));
+    const picker = within(screen.getByTestId('menu-board-view'));
+    await user.press(picker.getByRole('radio', { name: 'Face-to-face' }));
+    expect(settingsStore.getState().boardFlipMode).toBe('faceToFace');
+    expect(screen.getByTestId('face-top-controls', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('has no pass-and-play view in the menu vs the bot (#394)', async () => {
+    const user = setupUser();
+    const s = session(defaultSetup('bot'));
+    startWith(s, 'white');
+    await show(s).view;
+    await user.press(button('Game menu'));
+    expect(screen.queryByTestId('menu-board-view')).toBeNull();
+  });
+
   it('shows the game as the title, the score with checkers, safe actions first (#515)', async () => {
     const user = setupUser();
     const s = session(defaultSetup('bot'));

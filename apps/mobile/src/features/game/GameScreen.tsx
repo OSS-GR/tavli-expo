@@ -192,7 +192,7 @@ import {
   stateHasChosenDouble,
   turnAnnouncement,
 } from './announcements';
-import { setIntroShowing } from './introLock';
+import { setFaceToFaceShowing, setIntroShowing } from './introLock';
 import { useConfirmHint, useTurnNote } from './confirmHint';
 import { lostLine, lostReason } from './lostNote';
 import { DoubleChoices } from './DoubleChoices';
@@ -524,7 +524,16 @@ export function GameScreen({
   const setSetting = useSettings((s) => s.setSetting);
   const showMoveList = useMoveListShown();
   const moveListAsked = useMoveListAsked();
-  const { layout: windowLayout, rails, spaceKey: liveSpaceKey } = useScreenLayout();
+  const { layout: screenLayout, rails, spaceKey: screenSpaceKey } = useScreenLayout();
+  // Face-to-face (#394): pass-and-play with the phone flat between the two
+  // players. The board never turns; the buttons and the cards turn to the
+  // player whose turn it is, on that player's side. It plays on the classic
+  // board (the tall one would point both homes at one short edge), and the
+  // game route holds the screen upright (`introLock.ts`).
+  const faceToFace = flipMode === 'faceToFace' && bot === undefined && online === undefined;
+  const faceClassic = faceToFace && screenLayout === 'tall';
+  const windowLayout: ScreenLayout = faceClassic ? 'classic' : screenLayout;
+  const liveSpaceKey = faceClassic ? `${screenSpaceKey}:face` : screenSpaceKey;
   // The intro keeps the layout it started in (owner, 2026-12-03): a fold of
   // the iPhone Duo mid-way shows the same scene on the bigger screen, on
   // the same board, and the layout follows the window once it ends.
@@ -629,6 +638,13 @@ export function GameScreen({
   // on the fixed board, the bot on top), the roller may sit on the opposite
   // wall from the viewer (#183).
   const nearEnd: 'top' | 'bottom' = sideOf(view.toMove, boardView) === 'player' ? 'bottom' : 'top';
+  // Face-to-face: on the turns of the player across the table (at the top),
+  // the buttons, the cards and the notes turn upside down to face them. The
+  // opening roll is for both players, so it stays as it is.
+  const turnedUp = faceToFace && phase !== 'opening-roll' && active !== viewer;
+  // The height of the button row, so the empty edge keeps the same room and
+  // the board never moves when the buttons change sides.
+  const [controlsHeight, setControlsHeight] = useState(0);
 
   // The opening card: while rolling (a tie stays until the next roll), then
   // the result until a tap or for a moment (#176).
@@ -677,6 +693,10 @@ export function GameScreen({
     setIntroShowing(showIntro);
     return () => setIntroShowing(false);
   }, [showIntro]);
+  useEffect(() => {
+    setFaceToFaceShowing(faceToFace);
+    return () => setFaceToFaceShowing(false);
+  }, [faceToFace]);
   useEffect(() => {
     if (introMatch !== null) markMatchIntroPlayed(introMatch, store);
   }, [introMatch, store]);
@@ -2731,63 +2751,6 @@ export function GameScreen({
     </View>
   );
 
-  // Before the board: the seats row in portrait, the left rail in landscape.
-  // Both hold the same parts: the menu, the seats and the score between them.
-  let lead = null;
-  if (landscape) {
-    // The left rail (Figma "18"): the menu at the top, then the other seat,
-    // the score and your seat, as the portrait row stood on its end.
-    lead = (
-      <ScrollView
-        testID="game-left"
-        style={styles.rail(rails.left)}
-        contentContainerStyle={styles.railContent}
-        alwaysBounceVertical={false}>
-        {menuButton}
-        <Animated.View
-          testID="game-intro-fade-lead"
-          style={[styles.introFadeRail, introUiStyle]}
-          pointerEvents={introUiTouch}
-          collapsable={false}>
-          {chatButton}
-          <View style={styles.railSeats}>
-            {strip(top, 'strip-top')}
-            {scoreBlock}
-            {strip(viewer, 'strip-bottom')}
-          </View>
-        </Animated.View>
-      </ScrollView>
-    );
-  } else {
-    // Portrait: the menu, then both seats side by side with the score once
-    // between them.
-    lead = (
-      <View
-        style={styles.lead(rows, cameraColumn)}
-        onLayout={sideRail ? (e) => setLeadHeight(e.nativeEvent.layout.height) : undefined}>
-        <View style={styles.topRow(rows)}>
-          {menuButton}
-          <Animated.View
-            testID="game-intro-fade-lead"
-            style={[styles.introFadeRow, introUiStyle]}
-            pointerEvents={introUiTouch}
-            collapsable={false}>
-            {strip(viewer, 'strip-bottom')}
-            {scoreBlock}
-            {strip(top, 'strip-top')}
-            {chatButton}
-          </Animated.View>
-        </View>
-        {/* Classic (#184) has room for the game label; tall leaves it to the menu. */}
-        {classic ? (
-          <Animated.View style={introUiStyle} collapsable={false}>
-            {gameLabelText}
-          </Animated.View>
-        ) : null}
-      </View>
-    );
-  }
-
   // After the board: the round buttons, under it in portrait, on the right
   // rail in landscape, in the same order: Undo (or Fast forward), the main
   // circle, the hint. Both keep their size in every state, so the board
@@ -2823,6 +2786,7 @@ export function GameScreen({
     ) : (
       <Animated.View
         testID="game-controls"
+        onLayout={(e) => setControlsHeight(e.nativeEvent.layout.height)}
         style={[
           styles.controls,
           (status === null || mainButton !== null) && styles.controlsTop,
@@ -2858,6 +2822,81 @@ export function GameScreen({
         )}
       </Animated.View>
     );
+
+  // Face-to-face in portrait (#394): the button row sits at the edge of the
+  // player to move. On the turns of the player at the top it moves to the
+  // top edge, upside down, and an empty box as tall as the row keeps its
+  // place at the bottom, so the board stays where it is. The top box is
+  // there on every turn (empty on the bottom player's turns), so the board
+  // keeps the middle of the screen.
+  const faceRows = faceToFace && !landscape && !sideRail;
+  const faceTop = faceRows ? (
+    <View
+      testID="face-top-controls"
+      style={turnedUp ? styles.faceTurned : { height: controlsHeight }}
+      collapsable={false}>
+      {turnedUp ? trail : null}
+    </View>
+  ) : null;
+  const bottomTrail = faceRows && turnedUp ? <View style={{ height: controlsHeight }} /> : trail;
+
+  // Before the board: the seats row in portrait, the left rail in landscape.
+  // Both hold the same parts: the menu, the seats and the score between them.
+  let lead = null;
+  if (landscape) {
+    // The left rail (Figma "18"): the menu at the top, then the other seat,
+    // the score and your seat, as the portrait row stood on its end.
+    lead = (
+      <ScrollView
+        testID="game-left"
+        style={styles.rail(rails.left)}
+        contentContainerStyle={styles.railContent}
+        alwaysBounceVertical={false}>
+        {menuButton}
+        <Animated.View
+          testID="game-intro-fade-lead"
+          style={[styles.introFadeRail, introUiStyle]}
+          pointerEvents={introUiTouch}
+          collapsable={false}>
+          {chatButton}
+          <View style={styles.railSeats}>
+            {strip(top, 'strip-top')}
+            {scoreBlock}
+            {strip(viewer, 'strip-bottom')}
+          </View>
+        </Animated.View>
+      </ScrollView>
+    );
+  } else {
+    // Portrait: the menu, then both seats side by side with the score once
+    // between them.
+    lead = (
+      <View
+        style={styles.lead(rows, cameraColumn)}
+        onLayout={sideRail ? (e) => setLeadHeight(e.nativeEvent.layout.height) : undefined}>
+        {faceTop}
+        <View style={styles.topRow(rows)}>
+          {menuButton}
+          <Animated.View
+            testID="game-intro-fade-lead"
+            style={[styles.introFadeRow, introUiStyle]}
+            pointerEvents={introUiTouch}
+            collapsable={false}>
+            {strip(viewer, 'strip-bottom')}
+            {scoreBlock}
+            {strip(top, 'strip-top')}
+            {chatButton}
+          </Animated.View>
+        </View>
+        {/* Classic (#184) has room for the game label; tall leaves it to the menu. */}
+        {classic ? (
+          <Animated.View style={introUiStyle} collapsable={false}>
+            {gameLabelText}
+          </Animated.View>
+        ) : null}
+      </View>
+    );
+  }
 
   // Every layout keeps the board at the same place in the tree (the second
   // child, then the board frame), so turning the phone or changing the
@@ -2912,11 +2951,18 @@ export function GameScreen({
               {boardLayer}
             </View>
             {landscape || sideRail ? fadedMoveList : null}
-            {showIntro ? null : hints}
-            {cardOverlay ?? inlay}
+            {/* Face-to-face: the notes and the cards turn with the turn. The
+              box is always here, so a card never moves to a new parent. */}
+            <View
+              style={turnedUp ? styles.turnedLayer : styles.flatLayer}
+              pointerEvents="box-none"
+              collapsable={false}>
+              {showIntro ? null : hints}
+              {cardOverlay ?? inlay}
+            </View>
           </View>
           {landscape || sideRail ? null : fadedMoveList}
-          {trail}
+          {bottomTrail}
         </View>
       </GestureDetector>
       {chat?.peek && !hideScreen ? (
@@ -3214,6 +3260,16 @@ const styles = StyleSheet.create((theme, rt) => ({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: theme.colors.background,
+  },
+  flatLayer: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  turnedLayer: {
+    ...StyleSheet.absoluteFillObject,
+    transform: [{ rotate: '180deg' }],
+  },
+  faceTurned: {
+    transform: [{ rotate: '180deg' }],
   },
   hintRow: {
     position: 'absolute',

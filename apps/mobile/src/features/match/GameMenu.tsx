@@ -8,6 +8,8 @@
  *   "Portes · vs Bot (Easy) · You 0 – 0 Bot · first to 1".
  * - Safe actions first, in one card: How to play, Settings, Report or
  *   block (online), Exit to Home.
+ * - Pass-and-play: the board view (Flip, Face-to-face, Fixed), so the two
+ *   players change it on the spot (#394).
  * - Then the two resigns in a card of their own, in coral with a flag.
  * - Resume, the main button, at the bottom.
  */
@@ -23,6 +25,7 @@ import { CheckerAvatar } from '@/components/CheckerAvatar';
 import { RoundButton } from '@/components/RoundButton';
 import { SectionCard, SectionRow } from '@/components/SectionCard';
 import { useFocusOnShow } from '@/features/accessibility/focus';
+import { BoardViewPicker } from '@/features/settings/BoardViewPicker';
 
 /** The match score for the menu's score line. */
 export interface MenuScore {
@@ -69,6 +72,11 @@ export interface GameMenuProps {
   onOpponentCard?: () => void;
   /** The hint of the card row: "Rating, friend request, report or block". */
   opponentCardHint?: string;
+  /**
+   * Pass-and-play: shows the board view picker (#394). It edits the same
+   * setting as New game and Settings, and the game turns at once.
+   */
+  boardView?: boolean;
   /** Dev builds: plays the game-start intro again (no row without it). */
   onReplayIntro?: () => void;
   onExit: () => void;
@@ -174,6 +182,11 @@ export function GameMenu(props: GameMenuProps) {
           onPress={props.onExit}
         />
       </SectionCard>
+      {props.boardView ? (
+        <SectionCard testID="menu-board-view-card" title={t('newGame.boardView')} padded>
+          <BoardViewPicker testID="menu-board-view" />
+        </SectionCard>
+      ) : null}
       <SectionCard testID="menu-resigns">
         {props.onResignGame ? (
           <SectionRow

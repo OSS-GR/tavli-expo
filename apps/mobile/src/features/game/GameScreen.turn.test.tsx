@@ -331,6 +331,69 @@ describe('<GameScreen /> turn indicator', () => {
   });
 });
 
+// Face-to-face (#394): the phone lies flat between the players. The board
+// stays still; the buttons and the cards go to the player whose turn it is.
+describe('<GameScreen /> face-to-face (#394)', () => {
+  const playWhiteTurn = async (store: GameStore) => {
+    while (store.getState().flow.game.phase === 'moving') {
+      const next = legalNextMoves(store.getState().flow.game)[0];
+      if (next === undefined) break;
+      await act(async () => {
+        store.getState().dispatch({ type: 'move', player: 'white', move: next.moves[0]! });
+      });
+    }
+    await act(async () => {
+      store.getState().dispatch({ type: 'confirm', player: 'white' });
+    });
+  };
+
+  it('turns the buttons to the top player on their turn, and the board stays', async () => {
+    await act(async () => {
+      settingsStore.getState().setSetting('boardFlipMode', 'faceToFace');
+    });
+    const store = await annMoves61();
+    const faceTop = () => screen.getByTestId('face-top-controls');
+    // Ann's turn: the buttons are at the bottom, the top box is empty.
+    expect(within(faceTop()).queryByTestId('game-controls')).toBeNull();
+    expect(screen.getByTestId('game-controls')).toBeOnTheScreen();
+    expect(faceTop()).not.toHaveStyle({ transform: [{ rotate: '180deg' }] });
+
+    await playWhiteTurn(store);
+    expect(store.getState().flow.game.state.toMove).toBe('black');
+    // Bob's turn: the buttons are at the top edge, upside down.
+    expect(within(faceTop()).getByTestId('game-controls')).toBeOnTheScreen();
+    expect(faceTop()).toHaveStyle({ transform: [{ rotate: '180deg' }] });
+    expect(within(faceTop()).getByTestId('roll-button')).toBeOnTheScreen();
+    // The board does not turn: Ann keeps the bottom seat.
+    expect(within(screen.getByTestId('strip-bottom')).getByText('Ann')).toBeOnTheScreen();
+  });
+
+  it('keeps the buttons at the bottom in Flip view', async () => {
+    const store = await annMoves61();
+    await playWhiteTurn(store);
+    expect(screen.queryByTestId('face-top-controls')).toBeNull();
+    expect(within(screen.getByTestId('strip-bottom')).getByText('Bob')).toBeOnTheScreen();
+  });
+
+  it('is off vs the bot: the human sits at the bottom', async () => {
+    await act(async () => {
+      settingsStore.getState().setSetting('boardFlipMode', 'faceToFace');
+    });
+    const store = newStore();
+    store.getState().dispatch({ type: 'rollOpening', player: 'white', die: 6 });
+    store.getState().dispatch({ type: 'rollOpening', player: 'black', die: 1 });
+    const bot: BotSeat = {
+      player: 'black',
+      difficulty: 'easy',
+      runner: new InlineBotRunner(createBot()),
+      rng: createSeededRng(1),
+      timing: { beforeRollMs: 0, moveMs: 0, thinkMs: () => 0 },
+    };
+    await show(store, { bot });
+    expect(screen.queryByTestId('face-top-controls')).toBeNull();
+  });
+});
+
 // The strips show no pip count (#238): the owner removed it.
 describe('<GameScreen /> strips without a pip count (#238)', () => {
   afterEach(async () => {

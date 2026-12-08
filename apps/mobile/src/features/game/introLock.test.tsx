@@ -4,6 +4,7 @@ import { Orientation, OrientationLock } from 'expo-screen-orientation';
 import {
   lockFor,
   ORIENTATION_NUDGE_MS,
+  setFaceToFaceShowing,
   setIntroShowing,
   useIntroOrientationLock,
 } from './introLock';
@@ -27,6 +28,7 @@ describe('lockFor', () => {
 describe('useIntroOrientationLock', () => {
   afterEach(() => {
     setIntroShowing(false);
+    setFaceToFaceShowing(false);
     setOrientation(Orientation.PORTRAIT_UP);
   });
 
@@ -74,5 +76,28 @@ describe('useIntroOrientationLock', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('holds a face-to-face game upright, intro or not (#394)', async () => {
+    const setOptions = jest.fn();
+    function Route() {
+      useIntroOrientationLock({ setOptions });
+      return null;
+    }
+    setOrientation(Orientation.LANDSCAPE_RIGHT);
+    await render(<Route />);
+    await act(async () => {
+      setFaceToFaceShowing(true);
+      setIntroShowing(true);
+    });
+    expect(setOptions).toHaveBeenLastCalledWith({ orientation: 'portrait_up' });
+    await act(async () => {
+      setIntroShowing(false);
+    });
+    expect(setOptions).toHaveBeenLastCalledWith({ orientation: 'portrait_up' });
+    await act(async () => {
+      setFaceToFaceShowing(false);
+    });
+    expect(setOptions).toHaveBeenLastCalledWith({ orientation: 'default' });
   });
 });

@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 
-import { SectionCard, SectionRow } from '@/components/SectionCard';
+import { SectionCard } from '@/components/SectionCard';
 import { SectionHeader } from '@/components/SectionHeader';
 import { OptionList, type ListOption } from '@/components/settings/OptionList';
 import { SegmentedControl, type SegmentOption } from '@/components/settings/SegmentedControl';
@@ -31,6 +31,7 @@ import { useBoard3D } from '@/features/board3d/useBoard3D';
 
 import { BoardLayoutPicker } from './BoardLayoutPicker';
 import { BoardThemeStrip } from './BoardThemeStrip';
+import { BOARD_VIEW_HINTS } from './BoardViewPicker';
 import { BlockHint } from './SettingBlock';
 import {
   BOARD_FLIP_MODES,
@@ -38,7 +39,6 @@ import {
   type BoardFlipMode,
   type HomeBoardSide,
 } from './settings';
-import { SettingsChip } from './SettingsChip';
 import { SettingsPage } from './SettingsPage';
 import { useSettings } from './store';
 
@@ -168,25 +168,7 @@ export function BoardLookSettings({ onBack }: { onBack?: () => void }) {
           value={flipMode}
           onChange={(mode) => setSetting('boardFlipMode', mode)}
         />
-        <BlockHint>
-          {flipMode === 'flip'
-            ? t('settings.boardView.flipHint')
-            : t('settings.boardView.fixedHint')}
-        </BlockHint>
-      </SectionCard>
-
-      <SectionCard>
-        <SectionRow
-          testID="settings-face-to-face"
-          icon="flipVertical"
-          iconLook="bare"
-          label={t('settings.boardView.faceToFace')}
-          hint={t('settings.boardView.faceToFaceHint')}
-          disabled
-          accessibilityLabel={t('settings.boardView.faceToFace')}
-          accessibilityHint={t('settings.boardView.faceToFaceSoon')}
-          right={<SettingsChip label={t('settings.soon')} />}
-        />
+        <BlockHint>{t(BOARD_VIEW_HINTS[flipMode])}</BlockHint>
       </SectionCard>
     </SettingsPage>
   );
